@@ -7,6 +7,7 @@ import { drawBossBar, drawEnemies, drawLoot, drawMultiplier, drawShip, drawShots
 import { drawWarp } from './canvas/warp.js';
 import { drawCraftPortrait } from './canvas/warp-craft.js';
 import { drawWarpHud } from './canvas/warp-hud.js';
+import { drawVeil } from './canvas/warp-lighting.js';
 import { drawCameo, drawLabels, drawMeters, drawRally, drawServeCountdown } from './canvas/hud.js';
 import { drawBall, drawExtraBalls, drawGhostFog, drawHazards, drawPaddle, drawPickups, drawTrail } from './canvas/scene.js';
 import { THEME } from './canvas/theme.js';
@@ -448,6 +449,7 @@ export class CanvasRenderer {
     // The course is painted a way past the board's edges, so a shake never shows them.
     drawWarp(ctx, state, config, now, glows, effects.reducedMotion);
     effects.draw(ctx);
+    drawVeil(ctx, config);
     // A race's time is saved once its results are off the board, so these are the records before it.
     drawWarpHud(ctx, state, config, effects.popAmount, this.preferences.get().warpTimes ?? []);
     drawMeters(ctx, state, config, now);

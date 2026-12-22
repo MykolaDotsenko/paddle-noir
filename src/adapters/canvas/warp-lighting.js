@@ -291,7 +291,6 @@ export function drawJumpLighting(ctx, { x, y, groundY, glow }) {
   ctx.restore();
 }
 
-
 /**
  * Cached edge-weighted color grade and vignette, applied before HUD.
  * @param {Scene} scene
@@ -404,4 +403,21 @@ export function drawFlightAtmosphere({ ctx, race, look, now, still }, { x, y, gl
   }
   ctx.stroke();
   ctx.restore();
+}
+
+/** How far past the board's edges the veil reaches, in board units. */
+const VEIL_PAST = 24;
+
+/**
+ * Lights add up on the course until they are white, and pure white is the ball's alone. A veil
+ * too thin to see over the whole board takes the last of it off: with this much of a dark over
+ * it, no channel ends above 250, and a paddle's core color stays what it is.
+ *
+ * @param {CanvasRenderingContext2D} ctx
+ * @param {{ width: number, height: number }} config
+ */
+export function drawVeil(ctx, { width, height }) {
+  ctx.fillStyle = 'rgba(5, 9, 17, 0.024)';
+  // Past the edges too, where a shake shows the course.
+  ctx.fillRect(-VEIL_PAST, -VEIL_PAST, width + VEIL_PAST * 2, height + VEIL_PAST * 2);
 }
