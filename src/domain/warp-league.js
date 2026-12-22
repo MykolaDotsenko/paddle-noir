@@ -10,6 +10,40 @@ const BOUNTY_POINTS = 300;
 function resupply(race, rules) {
   race.rockets = Math.min(rules.loadout.rockets, race.rockets + 1);
   race.nitro = Math.min(rules.loadout.nitroBars, race.nitro + 1);
+  race.hull = Math.min(rules.loadout.hull, race.hull + rules.repairHull / 2);
+}
+
+/**
+ * What the booth has to say of the fight, the rarest first.
+ *
+ * @param {WarpState} race
+ * @param {WarpConfig} rules
+ * @param {readonly GameEvent[]} events
+ * @returns {string}
+ */
+function fightCall(race, rules, events) {
+  /** @param {GameEvent['type']} type */
+  const saw = (type) => events.find((event) => event.type === type);
+  const { trench } = rules.courses[race.race];
+  const vent = saw('vent');
+  const dodge = saw('dodge');
+
+  if (vent?.type === 'vent' && vent.grade === 'perfect') {
+    return 'DIRECT HIT! Right down the shaft! The core is gone!';
+  }
+  if (saw('wreck')) {
+    return 'WRECKED! The crew bolts on a new hull. Get back in there!';
+  }
+  if (saw('hyper')) {
+    return 'Off the charts! Our cameras cannot follow through hyperspace!';
+  }
+  if (dodge?.type === 'dodge' && dodge.by === 'roll') {
+    return 'Return to sender! What a roll!';
+  }
+  if (saw('hostile-launch')) {
+    return 'Rocket on your tail! Roll as it hits: steer twice, or flick down!';
+  }
+  return trench && race.z >= trench[0] - 90 && race.z < trench[0] - 84 ? 'TRENCH AHEAD! Turrets on the walls. Line up with the core shaft!' : '';
 }
 
 /**
@@ -35,7 +69,7 @@ export function advanceWarpLeague(race, rules, events, from, seconds) {
     const relay = race.course.length * fraction;
     if (from < relay && race.z >= relay) {
       resupply(race, rules);
-      call = 'SERVICE RELAY! Rockets and nitro topped up within capacity.';
+      call = 'SERVICE RELAY! Rockets, nitro and hull topped up within capacity.';
     }
   }
 
@@ -49,6 +83,9 @@ export function advanceWarpLeague(race, rules, events, from, seconds) {
   const marker = race.course.length * 0.12;
   if (!call && from < marker && race.z >= marker && !story.bountyClaimed) {
     call = `OUTLAW BOUNTY: take down ${bounty} for 300 points and supplies!`;
+  }
+  if (!call && story.leagueTime < 3) {
+    call = fightCall(race, rules, events);
   }
   if (!call && story.leagueTime === 0) {
     if (events.some((event) => event.type === 'final-stretch')) {

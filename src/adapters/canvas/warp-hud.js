@@ -6,7 +6,7 @@ import { FONT, roundedRect, THEME } from './theme.js';
  * What is written over a Warp race: the place, with the worst place that goes through, and
  * under it what the craft has to fight with (the nitro in its tank, the rockets aboard, the
  * shields up); how far along the course everyone is; the speed; and the flow, once tricks
- * multiply. Before a race the course's name and the start lights; after it, the order everyone
+ * multiply; and what is left of its hull, with the chips it has picked up. Before a race the course's name and the start lights; after it, the order everyone
  * came in and whether the player goes through. Nothing here is the pure white kept for the ball.
  *
  * @import { GameConfig, GameState, WarpConfig, WarpState } from '../../domain/types.js'
@@ -20,6 +20,9 @@ const PAPER = 'rgba(248, 250, 252, 0.95)';
 const NITRO = '125, 211, 252';
 const ROCKET = '251, 146, 60';
 const SHIELD = '96, 165, 250';
+const MEND = '74, 222, 128';
+/** How many cells the craft's hull is shown in. */
+const HULL_CELLS = 10;
 // A fragment of the story's signal, recovered: the green the mission turns once it is done.
 const RECOVERED = '190, 242, 100';
 
@@ -91,6 +94,7 @@ export function drawWarpHud(ctx, state, config, pop, records = []) {
   drawFlow(ctx, race, rules, config);
   drawProgress(ctx, race, rules, config);
   drawArsenal(ctx, race, rules);
+  drawHullState(ctx, race, rules, config);
   ctx.restore();
 
   const record = records[race.race] ?? 0;
@@ -179,6 +183,52 @@ function drawArsenal(ctx, race, rules) {
   ctx.fillRect(left, top + 51, 112, 3);
   ctx.fillStyle = `rgba(125, 211, 252, ${charged ? 0.96 : 0.55})`;
   ctx.fillRect(left, top + 51, 112 * (1 - Math.min(1, seconds / signature.cooldown)), 3);
+}
+
+/**
+ * How much of the craft's hull is left, in cells that go out one by one, green, then amber,
+ * then red; and the chips picked up.
+ *
+ * @param {CanvasRenderingContext2D} ctx
+ * @param {WarpState} race
+ * @param {WarpConfig} rules
+ * @param {GameConfig} config
+ */
+function drawHullState(ctx, race, rules, config) {
+  const right = config.width - 18;
+  const top = 112;
+  const left = clamp(race.hull / rules.loadout.hull, 0, 1);
+  const rgb = left > 0.6 ? MEND : left > 0.34 ? THEME.amber : THEME.red;
+
+  ctx.textAlign = 'right';
+  ctx.font = `800 9px ${FONT}`;
+  ctx.fillStyle = `rgb(${rgb})`;
+  ctx.fillText('HULL', right - HULL_CELLS * 8 - 4, top + 8);
+
+  for (let cell = 0; cell < HULL_CELLS; cell += 1) {
+    const full = clamp(left * HULL_CELLS - cell, 0, 1);
+    const x = right - (HULL_CELLS - cell) * 8;
+    ctx.fillStyle = `rgba(${rgb}, 0.2)`;
+    ctx.fillRect(x, top, 6, 9);
+    ctx.fillStyle = `rgba(${rgb}, 0.96)`;
+    ctx.fillRect(x, top, 6 * full, 9);
+  }
+
+  if (race.chips > 0) {
+    ctx.font = `900 13px ${FONT}`;
+    ctx.fillStyle = `rgb(${THEME.amber})`;
+    ctx.fillText(String(race.chips), right, top + 27);
+    const x = right - ctx.measureText(String(race.chips)).width - 11;
+    ctx.beginPath();
+
+    for (let corner = 0; corner < 6; corner += 1) {
+      const angle = (Math.PI / 3) * corner + Math.PI / 6;
+      ctx.lineTo(x + Math.cos(angle) * 6, top + 22.5 + Math.sin(angle) * 6);
+    }
+
+    ctx.closePath();
+    ctx.fill();
+  }
 }
 
 /**

@@ -1,5 +1,7 @@
+import { inTrench } from '../../domain/warp.js';
 import { mixRgb, THEME } from './theme.js';
 import { drawSkyLighting, LIGHT_FLOOR, LIGHT_SWAY, lightShift, paintSkyLight } from './warp-lighting.js';
+import { backdropPictures, drawBackdropPicture, drawProp, propPicture } from './warp-props.js';
 import { drawBackdrop, drawDistantInfrastructure, drawPlanetaryLandmark } from './warp-backdrop.js';
 import { drawWorldArchitecture } from './warp-materials.js';
 
@@ -9,7 +11,7 @@ import { drawWorldArchitecture } from './warp-materials.js';
  * `canvas/warp.js` projects the course and paints the lane and what is on it; the painters here
  * are handed that frame as a scene. Nothing here is the pure white kept for the ball.
  *
- * @import { CourseTheme, GameConfig, WarpState } from '../../domain/types.js'
+ * @import { CourseTheme, GameConfig, WarpConfig, WarpState } from '../../domain/types.js'
  * @import { GlowSprites } from './court.js'
  *
  * @typedef {object} Spot where something on the course is on the board
@@ -55,7 +57,11 @@ import { drawWorldArchitecture } from './warp-materials.js';
  * @property {readonly (readonly string[])[] | null} ground
  * @property {string} edgeGlow
  * @property {string} edgeCore
- * @property {string} stripe
+ * @property {string} strip a panel of the rumble strips that is lit, and one that is not
+ * @property {string} stripDim
+ * @property {readonly string[]} wall the walls along the lane, from near to lost in the distance
+ * @property {readonly string[]} wallTop
+ * @property {readonly string[]} trench the plates of a trench's walls
  * @property {string} dash
  * @property {string} grid
  * @property {string} skirt
@@ -63,6 +69,7 @@ import { drawWorldArchitecture } from './warp-materials.js';
  * @typedef {object} Scene one frame of the race, as its painters need it
  * @property {CanvasRenderingContext2D} ctx
  * @property {Look} look
+ * @property {CourseTheme} theme
  * @property {Palette} palette
  * @property {View} view
  * @property {WarpState} race
@@ -71,6 +78,7 @@ import { drawWorldArchitecture } from './warp-materials.js';
  * @property {GlowSprites} glows
  * @property {boolean} still whether motion is reduced
  * @property {Trail[]} [trails] the rivals' slipstreams on the lane
+ * @property {{ x: number, z: number, rgb: string }[]} [lit] the craft low over the lane, whose light it catches
  *
  * @typedef {object} Trail a rival's slipstream, as it lies on the lane behind the rival
  * @property {number} x across the lane, in half lanes
@@ -86,6 +94,8 @@ import { drawWorldArchitecture } from './warp-materials.js';
 export const HORIZON = 272;
 /** How far past the board's edges the sky and the ground are painted, for when the camera leans. */
 export const PAD = 110;
+/** How the picture of a course's sky lies on the board. */
+const BACKDROP = Object.freeze({ horizon: HORIZON, pad: PAD, sway: LIGHT_SWAY, floor: LIGHT_FLOOR });
 /** Shades between a color near the eye and the same color lost in the distance. */
 const FOG_STEPS = 8;
 const NIGHT = '5, 6, 15';
@@ -238,7 +248,11 @@ export function paletteOf(look) {
     ground: look.ground ? look.ground.map(shades) : null,
     edgeGlow: `rgba(${look.edge}, 0.2)`,
     edgeCore: `rgb(${look.edge})`,
-    stripe: `rgba(${look.stripe}, 0.8)`,
+    strip: `rgba(${look.stripe}, 0.5)`,
+    stripDim: `rgba(${look.stripe}, 0.14)`,
+    wall: shades(mixRgb(look.lane[1], look.edge, 0.12)),
+    trench: shades(mixRgb(look.lane[0], '148, 163, 184', 0.16)),
+    wallTop: shades(mixRgb(look.lane[1], '148, 163, 184', 0.42)),
     dash: `rgba(${look.edge}, 0.4)`,
     grid: look.grid ? `rgba(${look.grid}, 0.2)` : '',
     skirt: `rgb(${mixRgb(look.stripe, NIGHT, 0.78)})`,
@@ -293,6 +307,14 @@ function paintSkyColors(ctx, look, height, left, right, top, bottom) {
 export function drawSky(scene) {
   const { ctx, look, view, config, now, still, glows } = scene;
   const { width, height } = config;
+
+  if (drawBackdropPicture(scene, BACKDROP, lightShift(look, view.heading))) {
+    if (look.ground) {
+      paintSkyColors(ctx, look, height, -PAD, width + PAD, LIGHT_FLOOR, height + PAD);
+      drawHorizonGlow(ctx, look, width, 0.5);
+    }
+    return;
+  }
 
   // The sky, the top of the ground and the course's light glowing in it never change during a
   // race, so they are painted once and copied each frame, slid with the light as the lane turns.
@@ -359,10 +381,21 @@ export function drawSky(scene) {
   // Atmospheric scatter sits behind the track, but over the distant skyline.
   drawSkyLighting(scene);
 
-  // A glow along the horizon.
+  drawHorizonGlow(ctx, look, width, 1);
+}
+
+/**
+ * A glow along the horizon.
+ *
+ * @param {CanvasRenderingContext2D} ctx
+ * @param {Look} look
+ * @param {number} width
+ * @param {number} strength 0 to 1
+ */
+function drawHorizonGlow(ctx, look, width, strength) {
   const haze = ctx.createLinearGradient(0, HORIZON - 18, 0, HORIZON + 30);
   haze.addColorStop(0, `rgba(${look.haze}, 0)`);
-  haze.addColorStop(0.4, `rgba(${look.haze}, 0.38)`);
+  haze.addColorStop(0.4, `rgba(${look.haze}, ${0.38 * strength})`);
   haze.addColorStop(1, `rgba(${look.haze}, 0)`);
   ctx.fillStyle = haze;
   ctx.fillRect(-PAD, HORIZON - 18, width + PAD * 2, 48);
@@ -722,7 +755,12 @@ const SIDE_EVERY = Object.freeze({ palms: 18, cliffs: 12, pylons: 20, station: 3
  * @returns {Sprite[]}
  */
 export function roadside(scene) {
-  const { look, view } = scene;
+  const { look, view, glows } = scene;
+
+  if (glows.studio?.opens()) {
+    return pictured(scene);
+  }
+
   const every = SIDE_EVERY[look.side];
   /** @type {Sprite[]} */
   const sprites = [];
@@ -784,6 +822,143 @@ export function roadside(scene) {
       case 'tunnel':
       default:
         stand(z, 0, 0, (spot) => drawTunnelRing(scene, z, every, index, spot));
+    }
+  }
+
+  return sprites;
+}
+
+/** Model units to half a lane: an arch as wide as this puts its feet just outside the barriers. */
+const HALF_LANE = 54;
+
+/** @typedef {readonly [kind: string, across: number, size: number, sharp: number]} Stand */
+
+/**
+ * What stands beside each course: how far apart along it, what is close to the lane, taken in
+ * turn on alternate sides, what is farther out, on both, and how often something spans it.
+ *
+ * @type {Readonly<Record<CourseTheme, { every: number, near: readonly Stand[], far: readonly Stand[], span: number, float: readonly Stand[] }>>}
+ */
+const ROADSIDE = Object.freeze({
+  sunset: { every: 17, near: [['mast', 1.42, 1, 1], ['mast', 1.42, 1, 1], ['block', 2.7, 1.7, 0.8]], far: [['tower-step', 3.3, 2.1, 0.8], ['tower-twin', 4.6, 2.3, 0.8], ['tower-drum', 3.6, 2, 0.8], ['tower-step', 5.6, 3, 0.8], ['block', 2.9, 2, 0.8], ['tower-twin', 3.5, 1.8, 0.8]], span: 9, float: [] },
+  canyon: { every: 13, near: [['cliff', 1.86, 1.3, 1], ['cliff-low', 1.8, 1.2, 0.9], ['cliff-low', 1.7, 0.8, 0.9], ['mast', 1.42, 0.9, 1]], far: [['cliff', 3.4, 2.4, 1], ['cliff', 4.6, 2.9, 1], ['cliff-low', 3, 2, 0.9]], span: 13, float: [] },
+  clouds: { every: 21, near: [['buoy', 1.44, 1, 1], ['buoy', 1.44, 1, 1]], far: [['tower-drum', 4.4, 2.3, 0.8], ['tower-twin', 6, 2.6, 0.8]], span: 8, float: [] },
+  orbit: { every: 24, near: [['panel', 1.8, 1, 1], ['mast', 1.42, 1, 1]], far: [], span: 4, float: [['rock-a', 3.2, 1.5, 1], ['rock-b', 4.6, 2.6, 1], ['rock-a', 5.4, 2.1, 1]] },
+  tunnel: { every: 26, near: [['mast', 1.42, 0.9, 1]], far: [], span: 5, float: [] },
+  ice: { every: 13, near: [['ice', 1.78, 0.95, 1], ['ice', 1.86, 1.25, 1], ['mast', 1.42, 0.9, 1]], far: [['ice', 3.2, 2.3, 1], ['ice', 4.6, 3, 1]], span: 13, float: [] },
+  lava: { every: 13, near: [['basalt', 1.9, 1, 0.9], ['basalt', 1.98, 1.35, 0.9], ['mast', 1.42, 0.9, 1]], far: [['basalt', 3.3, 2.5, 0.9], ['basalt', 4.8, 3.2, 0.9]], span: 13, float: [] },
+  scrap: { every: 17, near: [['wreck', 2.1, 1.1, 0.9], ['mast', 1.42, 0.9, 1], ['wreck', 2.3, 1.4, 0.9]], far: [['block', 3.2, 2.2, 0.8], ['wreck', 4, 2.6, 0.9], ['tower-step', 5.2, 2.1, 0.8]], span: 10, float: [] },
+});
+
+/**
+ * Has the pictures of a course taken while another is on the board, so that it is all there
+ * when its race begins: its sky and horizon, and what stands beside its lane.
+ *
+ * @param {Scene} scene the course on the board now
+ * @param {CourseTheme} theme the one to come
+ */
+export function prepareCourse({ glows: { studio }, config }, theme) {
+  if (!studio) {
+    return;
+  }
+
+  const look = LOOKS[theme];
+  const { near, far, float } = ROADSIDE[theme];
+  backdropPictures(studio, theme, look, config, BACKDROP);
+  propPicture(studio, theme, look, 'arch');
+
+  for (const [kind, , , sharp] of [...near, ...far, ...float]) {
+    propPicture(studio, theme, look, kind, undefined, sharp);
+  }
+}
+
+/**
+ * What stands beside the lane where there is a studio to picture it: solid things, a different
+ * run of them on each course, with an arch over the lane now and then and traffic in the air.
+ *
+ * @param {Scene} scene
+ * @returns {Sprite[]}
+ */
+function pictured(scene) {
+  const { ctx, look, view, theme, now, still, glows, race, config } = scene;
+  const rules = /** @type {WarpConfig} */ (config.warp);
+  const { every, near, far, span, float } = ROADSIDE[theme];
+  /** @type {Sprite[]} */
+  const sprites = [];
+  /**
+   * @param {number} z
+   * @param {Stand} stand
+   * @param {number} side
+   * @param {number} lift
+   * @param {number} [turn]
+   */
+  const put = (z, [kind, across, size, sharp], side, lift, turn = 0) => {
+    const spot = view.project(z, side * across, lift);
+
+    if (spot) {
+      sprites.push({ depth: spot.depth, draw: () => {
+        ctx.globalAlpha = fade(spot.scale);
+        drawProp(scene, kind, spot.x, spot.y, (view.reach * spot.scale * size) / HALF_LANE, { mirror: side < 0, turn, sharp });
+        ctx.globalAlpha = 1;
+      } });
+    }
+  };
+
+  for (let index = Math.ceil(view.eye / every); index * every <= view.far; index += 1) {
+    const z = index * every;
+    const side = index % 2 === 0 ? -1 : 1;
+    // Under a lane in the air its towers rise out of the cloud.
+    const foot = look.ground ? 0 : -0.7;
+
+    const walled = inTrench(rules.courses[race.race], z - 6) || inTrench(rules.courses[race.race], z + 6);
+
+    if (walled) {
+      // Between a trench's walls there is only room for what is on them.
+    } else if (((index % span) + span) % span === span - 1) {
+      put(z, ['arch', 0, 1, 1], 1, 0);
+    } else {
+      const stand = near[Math.floor(hash(index, 60) * near.length)];
+      put(z, [stand[0], stand[1] + hash(index, 62) * (stand[1] - 1.42) * 0.4, stand[2], stand[3]], side, 0);
+    }
+
+    if (far.length > 0) {
+      for (const [at, away] of /** @type {const} */ ([[0, side], [0.5, -side]])) {
+        const stand = far[Math.floor(hash(index, 63 + away) * far.length)];
+        put(z + at * every, [stand[0], stand[1] + hash(index, 65 + away) * 1.2, stand[2] * (0.8 + hash(index, 67 + away) * 0.5), stand[3]], away, foot);
+      }
+    }
+
+    for (const [rock, stand] of float.entries()) {
+      put(z + rock * 7, [stand[0], stand[1] + hash(index, 68 + rock) * 2, stand[2] * (0.4 + hash(index, 71 + rock)), stand[3]], hash(index, 74 + rock) > 0.5 ? 1 : -1, -0.6 + hash(index, 77 + rock) * 2.4, hash(index, 80 + rock) * 6 + (still ? 0 : now / (4000 + rock * 900)));
+    }
+  }
+
+  // Traffic in lanes of its own, to either side and overhead: out of the haze, and back into it.
+  if (theme === 'sunset' || theme === 'clouds' || theme === 'orbit' || theme === 'scrap') {
+    const time = still ? 0 : now / 1000;
+
+    for (let flight = 0; flight < 9; flight += 1) {
+      const coming = flight % 2 === 0;
+      const run = view.far - view.eye;
+      const z = view.eye + (((hash(flight, 90) * run + time * (coming ? -34 : 26) - (coming ? 0.35 : 0) * view.eye) % run) + run) % run;
+      const spot = view.project(z, (coming ? -1 : 1) * (2.1 + (flight % 3) * 0.55), 0.95 + (flight % 4) * 0.34);
+
+      if (spot && spot.depth > 9) {
+        const size = (view.reach * spot.scale * 0.95) / HALF_LANE;
+        sprites.push({ depth: spot.depth, draw: () => {
+          ctx.globalAlpha = fade(spot.scale);
+          drawProp(scene, 'shuttle', spot.x, spot.y, size);
+          // Its lamps, seen far beyond its hull: white coming, red going.
+          ctx.globalCompositeOperation = 'lighter';
+          const lamp = glows.get(coming ? '254, 215, 170' : THEME.red);
+          const reach = 9 * size + 2.4;
+          for (const lampSide of [-1, 1]) {
+            ctx.drawImage(lamp, spot.x + lampSide * 4.4 * size - reach, spot.y - 4 * size - reach, reach * 2, reach * 2);
+          }
+          ctx.globalCompositeOperation = 'source-over';
+          ctx.globalAlpha = 1;
+        } });
+      }
     }
   }
 

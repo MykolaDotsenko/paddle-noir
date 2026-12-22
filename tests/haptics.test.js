@@ -141,3 +141,19 @@ test('the craft\'s weapons are felt when they do something once, never the guns 
 
   assert.deepEqual(calls, [[15, 20, 40], 15, 30, 45, 12, [25, 20, 35], 20, [20, 30, 20, 30, 50], 18, [15, 40, 15]]);
 });
+
+test('the fight is felt: a lock, a rocket coming, a hit, a wreck; a miss that was never close is not', () => {
+  const { haptics, calls } = setup();
+  const at = { z: 0, x: 0, points: 80 };
+
+  haptics.handle([
+    { type: 'hunted', pilot: 0, ...at }, { type: 'hostile-launch', pilot: 0, ...at }, { type: 'roll', way: 1, ...at },
+    { type: 'dodge', by: 'roll', ...at }, { type: 'dodge', by: 'swerve', ...at, points: 0 }, { type: 'deflect', ...at },
+    { type: 'hull-hit', by: 'rocket', left: 10, ...at }, { type: 'hull-hit', by: 'bolt', left: 10, ...at }, { type: 'wreck', ...at },
+    { type: 'vent', grade: 'perfect', ...at }, { type: 'vent', grade: 'miss', ...at }, { type: 'hyper', ...at },
+    { type: 'chip', run: 1, whole: false, ...at }, { type: 'chip', run: 6, whole: true, ...at }, { type: 'redline', level: 1, ...at },
+    { type: 'turret-fire', ...at }, { type: 'strike-miss', ...at },
+  ]);
+
+  assert.deepEqual(calls, [[12, 60, 12], [20, 40, 20, 40, 20], 10, 15, [10, 20, 25], 80, 40, [60, 40, 120], [40, 40, 80, 40, 60], [20, 20, 40, 20, 80], 15, [15, 20, 40]]);
+});

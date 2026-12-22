@@ -60,7 +60,28 @@ function patternFor(event) {
       return event.by === 'ram' ? [25, 20, 35] : 20;
     // The guns fire several times a second and are not felt; what the craft does once is.
     case 'nitro':
+    case 'redline':
       return [15, 20, 40];
+    case 'roll':
+      return 10;
+    case 'hunted':
+      return [12, 60, 12];
+    case 'hostile-launch':
+      return [20, 40, 20, 40, 20];
+    case 'dodge':
+      return event.points > 0 ? 15 : null;
+    case 'deflect':
+      return [10, 20, 25];
+    case 'hull-hit':
+      return event.by === 'rocket' ? 80 : 40;
+    case 'wreck':
+      return [60, 40, 120];
+    case 'vent':
+      return event.grade === 'perfect' ? [40, 40, 80, 40, 60] : null;
+    case 'hyper':
+      return [20, 20, 40, 20, 80];
+    case 'chip':
+      return event.whole ? 15 : null;
     case 'craft-ability':
       return [20, 30, 20, 30, 50];
     case 'warp-system':

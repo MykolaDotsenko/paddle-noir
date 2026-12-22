@@ -104,6 +104,7 @@ export function loadoutFor(catalog, spec, setup) {
     nitroSeconds: (12 + rated('nitro')) / 10,
     drift: (130 - 10 * rated('grip')) / 100,
     spin: (115 - 5 * armor) / 100,
+    hull: 70 + 10 * armor,
     shields: armor >= 7 ? 2 : armor >= 5 ? 1 : 0,
     damage: 25 + 10 * rated('guns'),
     rockets: 1 + Math.floor(rated('guns') / 3),

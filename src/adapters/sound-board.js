@@ -369,6 +369,75 @@ export class SoundBoard {
         this.tone({ frequency: 60, endFrequency: 34, duration: 0.3, type: 'square', volume: 0.24 });
         this.tone({ frequency: NOTE.G6, duration: 0.2, type: 'triangle', volume: 0.12, delay: 0.38 });
         return true;
+      case 'redline':
+        // Hotter each step: the same rush, a step higher.
+        this.tone({ frequency: 90 + event.level * 25, endFrequency: 2100 + event.level * 300, duration: 0.5, type: 'sawtooth', volume: 0.2 });
+        this.arpeggio([NOTE.C6, NOTE.E6, NOTE.G6].map((note) => note * 2 ** ((event.level - 1) / 6)), 0.045, 'square', 0.1);
+        return true;
+      case 'roll':
+        this.tone({ frequency: 320, endFrequency: 900, duration: 0.18, type: 'sine', volume: 0.14 });
+        this.tone({ frequency: 900, endFrequency: 260, duration: 0.24, type: 'sine', volume: 0.1, delay: 0.16 });
+        return true;
+      case 'hunted':
+        // Somebody's lock: two dull pips, not to be mistaken for the player's own.
+        this.arpeggio([620, 620], 0.12, 'square', 0.06);
+        return true;
+      case 'hostile-launch':
+        this.arpeggio([980, 740, 980, 740], 0.1, 'square', 0.1);
+        return true;
+      case 'dodge':
+        if (event.points > 0) {
+          this.tone({ frequency: 1500, endFrequency: 420, duration: 0.2, type: 'sine', volume: 0.14 });
+          this.arpeggio([NOTE.G5, NOTE.E6], 0.05, 'triangle', 0.16, 0.06);
+        }
+        return true;
+      case 'hull-hit':
+        this.tone({ frequency: event.by === 'rocket' ? 170 : 240, endFrequency: 45, duration: 0.32, type: 'sawtooth', volume: 0.3 });
+        this.tone({ frequency: 520, endFrequency: 130, duration: 0.12, type: 'square', volume: 0.16 });
+        return true;
+      case 'wreck':
+        this.tone({ frequency: 120, endFrequency: 22, duration: 0.9, type: 'sawtooth', volume: 0.42 });
+        this.tone({ frequency: 520, endFrequency: 45, duration: 0.7, type: 'square', volume: 0.2, delay: 0.06 });
+        return true;
+      case 'trap':
+        this.arpeggio([520, 390, 260], 0.05, 'square', 0.08);
+        return true;
+      case 'turret-fire':
+        this.tone({ frequency: 1250, endFrequency: 210, duration: 0.2, type: 'sawtooth', volume: 0.1 });
+        return true;
+      case 'strike-miss':
+        this.tone({ frequency: 420, endFrequency: 110, duration: 0.14, type: 'triangle', volume: 0.12 });
+        return true;
+      case 'deflect':
+        this.tone({ frequency: 700, endFrequency: 2400, duration: 0.14, type: 'square', volume: 0.12 });
+        this.tone({ frequency: NOTE.G6, duration: 0.14, type: 'triangle', volume: 0.14, delay: 0.06 });
+        return true;
+      case 'turret-down':
+        this.tone({ frequency: 190, endFrequency: 38, duration: 0.4, type: 'sawtooth', volume: 0.24 });
+        return true;
+      case 'vent':
+        if (event.grade === 'perfect') {
+          // The core goes: a drop into a long, low roar, and a fanfare out of it.
+          this.tone({ frequency: 880, endFrequency: 30, duration: 1.1, type: 'sawtooth', volume: 0.34 });
+          this.tone({ frequency: 70, endFrequency: 26, duration: 1.2, type: 'square', volume: 0.26, delay: 0.08 });
+          this.arpeggio([NOTE.C5, NOTE.G5, NOTE.C6, NOTE.E6], 0.09, 'triangle', 0.24, 0.3);
+        }
+        return true;
+      case 'hyper':
+        this.tone({ frequency: 48, endFrequency: 1500, duration: 0.7, type: 'sawtooth', volume: 0.22 });
+        this.tone({ frequency: 220, endFrequency: 3000, duration: 0.6, type: 'sine', volume: 0.16 });
+        return true;
+      case 'hyper-exit':
+        this.tone({ frequency: 1500, endFrequency: 70, duration: 0.42, type: 'sawtooth', volume: 0.2 });
+        return true;
+      case 'chip':
+        // Each of a run a step higher than the last.
+        this.tone({ frequency: NOTE.C6 * 2 ** ((event.whole ? 6 : event.run) / 12), duration: 0.05, type: 'triangle', volume: 0.12 });
+
+        if (event.whole) {
+          this.arpeggio([NOTE.G6, NOTE.C6 * 2], 0.05, 'triangle', 0.18, 0.05);
+        }
+        return true;
       case 'gun-fire':
         // Several a second: short and quiet.
         this.tone({ frequency: 760, endFrequency: 240, duration: 0.045, type: 'square', volume: 0.05 });
@@ -382,7 +451,7 @@ export class SoundBoard {
         this.tone({ frequency: 700, endFrequency: 70, duration: 0.3, type: 'square', volume: 0.2, delay: 0.01 });
         return true;
       case 'ammo':
-        this.arpeggio(event.kind === 'rocket' ? [NOTE.C6, NOTE.G6] : [NOTE.E6, NOTE.G6, NOTE.C6 * 2], 0.05, 'triangle', 0.16);
+        this.arpeggio(event.kind === 'rocket' ? [NOTE.C6, NOTE.G6] : event.kind === 'repair' ? [NOTE.C5, NOTE.E5, NOTE.G5, NOTE.C6] : [NOTE.E6, NOTE.G6, NOTE.C6 * 2], 0.05, 'triangle', 0.16);
         return true;
       case 'shield-hit':
         this.tone({ frequency: 1100, endFrequency: 260, duration: 0.3, type: 'sine', volume: 0.24 });

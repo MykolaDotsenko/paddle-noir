@@ -1,5 +1,6 @@
 import { FONT, roundedRect, THEME } from './theme.js';
 import { CRAFT_SCALE, muzzlesOf } from './warp-craft.js';
+import { drawProp } from './warp-props.js';
 
 /**
  * The weapons of the Warp game on the canvas: the crates and cells that arm the craft, the
@@ -59,6 +60,11 @@ export function drawCrate(scene, spot, unit) {
   const y = spot.y - unit * HOVER - size - (still ? 0 : Math.sin(now / 260) * unit * 0.03);
 
   pool(scene, ROCKET, spot, unit);
+
+  if (drawProp(scene, 'crate', spot.x, y + size, size / 10)) {
+    return;
+  }
+
   ctx.fillStyle = `rgba(${DARK}, 0.92)`;
   roundedRect(ctx, spot.x - size, y - size, size * 2, size * 2, size * 0.25);
   ctx.fill();
@@ -102,6 +108,11 @@ export function drawCell(scene, spot, unit) {
   const y = spot.y - unit * HOVER - tall - (still ? 0 : Math.sin(now / 260 + 2) * unit * 0.03);
 
   pool(scene, NITRO, spot, unit);
+
+  if (drawProp(scene, 'cell', spot.x, y + tall, tall / 11)) {
+    return;
+  }
+
   ctx.fillStyle = `rgba(${NITRO}, 0.3)`;
   roundedRect(ctx, spot.x - wide, y - tall, wide * 2, tall * 2, wide * 0.8);
   ctx.fill();
@@ -332,7 +343,8 @@ export function weapons(scene, state) {
     }
   }
 
-  const mark = race.aim ? spotOf(race.aim) : null;
+  const turret = race.aimTurret ? race.course.items.find((item) => item.id === race.aimTurret) : undefined;
+  const mark = race.aim ? spotOf(race.aim) : turret ? view.project(turret.z, turret.x, 0.5) : null;
 
   if (mark) {
     sprites.push({ depth: OVER_ALL, draw: () => drawTracers(scene, state, mark) });

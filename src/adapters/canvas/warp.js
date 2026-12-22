@@ -1,10 +1,12 @@
 import { curveAt, heightAt, ITEM_RADIUS, itemX, laneX, onRumble } from '../../domain/warp.js';
 import { FONT, mixRgb, roundedRect, SUPER_STYLE, THEME } from './theme.js';
 import { drawCell, drawCrate, drawHullBar, weapons } from './warp-combat.js';
-import { CRAFT_SCALE, drawHull, drawShield, drawUnderglow } from './warp-craft.js';
-import { airframeLight, drawCinematicGrade, drawEngineWake, drawFlightAtmosphere, drawJumpLighting, drawTrackLighting } from './warp-lighting.js';
-import { drawSurfaceMaterial } from './warp-materials.js';
-import { CORE_LIGHT, drawDust, drawSky, fogLevel, hash, HORIZON, LOOKS, PAD, paletteOf, roadside } from './warp-scenery.js';
+import { CRAFT_SCALE, drawHull, drawLamp, drawShield, drawUnderglow, spanOf } from './warp-craft.js';
+import { airframeLight, drawCinematicGrade, drawEngineWake, drawFlightAtmosphere, drawJumpLighting, modelLight } from './warp-lighting.js';
+import { drawChip, drawHyperGate, drawHyperspace, drawRepair, drawTurret, drawVent, duel } from './warp-duel.js';
+import { drawProp } from './warp-props.js';
+import { CORE_LIGHT, drawDust, drawSky, hash, HORIZON, LOOKS, paletteOf, prepareCourse, roadside } from './warp-scenery.js';
+import { DRAW_STRETCHES, LANE, lanePieces, quad, SLIP_ACROSS } from './warp-track.js';
 
 /**
  * The Warp game on the canvas, seen from just behind the player's craft: a neon lane that
@@ -18,30 +20,26 @@ import { CORE_LIGHT, drawDust, drawSky, fogLevel, hash, HORIZON, LOOKS, PAD, pal
  * coordinates, and does nothing in any other game. Nothing here is the pure white kept for the
  * ball.
  *
+ * @import { CraftStyle } from './warp-craft.js'
  * @import { Course, GameConfig, GameState, Pilot, Racer, TrackItem, WarpConfig, WarpState } from '../../domain/types.js'
  * @import { GlowSprites } from './court.js'
  * @import { Scene, Spot, Sprite, Trail, View } from './warp-scenery.js'
- *
- * @typedef {{ left: Spot, right: Spot, stretch: number }} Row the lane's two edges at the start of a stretch
  */
 
 /** The eye is this far behind the player's craft. */
 const EYE_BEHIND = 7;
 /** Things nearer the eye than this are out of sight. */
 const NEAR = 0.7;
-/** How far ahead the lane is drawn, in stretches. */
-const DRAW_STRETCHES = 64;
 /** How hard a bend of 1 turns the lane, across it, for each stretch along it. */
 const BEND = 0.02;
-/** The lane's edge, rumble strips and all, in half lanes from its middle. */
-const LANE = 1.08;
 /** How far the camera leans for a bend of 1, and at most, in radians. */
 const LEAN_PER_BEND = 0.022;
 const MAX_LEAN = 0.045;
+/** How much of a race is flown before the pictures of the next course are taken: its own are all there by then. */
+const PREPARE_FROM = 0.4;
 /** A rival's slipstream is drawn while it is this near ahead; where the player sits in it, as the game has it. */
 const TRAIL_METERS = 90;
 const SLIP_FROM = 1.5;
-const SLIP_ACROSS = 0.22;
 /** At speed the view stretches out ahead, from a little over cruising speed, by at most this. */
 const STRETCH_FROM = 1.04;
 const MAX_STRETCH = 0.2;
@@ -50,11 +48,12 @@ const JUMP_LIFT = 0.42;
 const AIR_RING_LIFT = 0.4;
 /** A rival's name shows above its craft while it is this near. */
 const NAME_TAG_METERS = 40;
+/** Rivals are drawn this much larger than the lane's own scale, in step with the player's craft. */
+const RIVAL_SIZE = 1.2;
+/** The white of condensed air off the wing tips: blue in it, never the ball's own white. */
+const VAPOR = '214, 233, 255';
 /** The blue of nitro: its fire, its light on the lane and its streaks. */
 const NITRO_LIGHT = '125, 211, 252';
-/** Lines on the ground beside the lane, in half lanes from its middle. */
-const GRID_LINES = Object.freeze([-9, -6.5, -4.5, -3, -2, 2, 3, 4.5, 6.5, 9]);
-const STRIP_DARK = 'rgba(5, 6, 15, 0.9)';
 const CHECKER = 'rgba(226, 232, 240, 0.85)';
 
 /** @type {WeakMap<Course, { at: Float64Array, slope: Float64Array }>} */
@@ -209,171 +208,88 @@ export function viewOf(race, config, still = false) {
  * beside it from the farthest to the nearest, the player's craft among them, and the dust in
  * the air. With motion reduced the camera does not lean and nothing streams past.
  *
+ * What it returns lights the lamp on the player's canopy once more: called when all that is
+ * laid over the course is down, it keeps the lamp the color the board is read by.
+ *
  * @param {CanvasRenderingContext2D} ctx
  * @param {GameState} state
  * @param {GameConfig} config
  * @param {number} now milliseconds
  * @param {GlowSprites} glows
  * @param {boolean} [reducedMotion]
+ * @returns {() => void}
  */
 export function drawWarp(ctx, state, config, now, glows, reducedMotion = false) {
   const race = state.warp;
   const rules = config.warp;
 
   if (!race || !rules) {
-    return;
+    return () => {};
   }
 
-  const look = LOOKS[rules.courses[race.race].theme];
+  const { theme } = rules.courses[race.race];
+  const look = LOOKS[theme];
   const view = viewOf(race, config, reducedMotion);
   /** @type {Scene} */
-  const scene = { ctx, look, palette: paletteOf(look), view, race, config, now, glows, still: reducedMotion, trails: trailsOf(state, config) };
+  const scene = { ctx, look, theme, palette: paletteOf(look), view, race, config, now, glows, still: reducedMotion, trails: trailsOf(state, config), lit: litBy(state, config) };
+
+  const lean = () => {
+    if (!reducedMotion && view.lean !== 0) {
+      // About the craft, so it stays where the paddle is.
+      ctx.translate(state.player.x, view.craftY);
+      ctx.rotate(view.lean);
+      ctx.translate(-state.player.x, -view.craftY);
+    }
+  };
 
   ctx.save();
+  lean();
 
-  if (!reducedMotion && view.lean !== 0) {
-    // About the craft, so it stays where the paddle is.
-    ctx.translate(state.player.x, view.craftY);
-    ctx.rotate(view.lean);
-    ctx.translate(-state.player.x, -view.craftY);
+  // Well inside hyperspace there is nothing else to see.
+  const inside = race.hyper > 0.3 && race.hyper < rules.hyperSeconds - 0.25;
+  /** @type {Sprite[]} */
+  const sprites = [];
+
+  if (!inside) {
+    drawSky(scene);
+    sprites.push(...lanePieces(scene), ...field(scene, state), ...roadside(scene));
   }
 
-  drawSky(scene);
+  if (race.hyper > 0) {
+    sprites.push({ depth: EYE_BEHIND + 0.02, draw: () => drawHyperspace(scene) });
+  }
 
-  const sprites = [...lanePieces(scene), ...field(scene, state), ...roadside(scene)];
+  const craft = craftStyle(scene, state);
+  sprites.push({ depth: EYE_BEHIND, draw: () => drawCraft(scene, state, craft) });
   sprites.sort((a, b) => b.depth - a.depth);
 
   for (const sprite of sprites) {
     sprite.draw();
   }
 
-  if (!reducedMotion) {
+  if (!reducedMotion && race.hyper === 0) {
     drawDust(scene);
   }
 
   ctx.restore();
 
-  if (!reducedMotion) {
+  if (!reducedMotion && race.hyper === 0) {
     drawRush(scene);
   }
   drawCinematicGrade(scene);
-}
 
-/**
- * The lane, a piece a stretch: each is painted in its turn among everything else, far to near.
- *
- * @param {Scene} scene
- * @returns {Sprite[]}
- */
-function lanePieces(scene) {
-  const { view } = scene;
-  const first = Math.floor(view.eye / view.segment);
-  /** @type {Row[]} */
-  const rows = [];
+  const next = rules.courses[race.race + 1];
 
-  for (let stretch = first; stretch <= first + DRAW_STRETCHES; stretch += 1) {
-    const left = view.project(stretch * view.segment, -LANE);
-    const right = view.project(stretch * view.segment, LANE);
-
-    if (left && right) {
-      rows.push({ left, right, stretch });
-    }
+  if (next && race.z > race.course.length * PREPARE_FROM) {
+    prepareCourse(scene, next.theme);
   }
 
-  return rows.slice(1).map((far, index) => ({ depth: far.left.depth, draw: () => drawPiece(scene, rows[index], far) }));
-}
-
-/**
- * A stretch of the course: the ground it lies on, with its grid, or the sides of the slab where
- * the lane hangs in the air; its surface, in bands that rush toward the craft; its rumble
- * strips and dashed lines; and its two glowing edges. A stretch over a crest, facing away, is
- * not there to be seen.
- *
- * @param {Scene} scene
- * @param {Row} near
- * @param {Row} far
- */
-function drawPiece(scene, near, far) {
-  const { ctx, palette, race, view, config } = scene;
-  if (far.left.y >= near.left.y) {
-    return;
-  }
-
-  const level = fogLevel(far.left.depth);
-  // Whole stretches, counted from before the start line too.
-  const band = (Math.floor(near.stretch / 2) & 1) === 0;
-  const finish = near.stretch * view.segment <= race.course.length && far.stretch * view.segment > race.course.length;
-
-  if (palette.ground) {
-    ctx.fillStyle = palette.ground[Math.floor(near.stretch / 4) & 1][level];
-    ctx.fillRect(-PAD, far.left.y, config.width + PAD * 2, near.left.y - far.left.y + 1);
-
-    if (palette.grid) {
-      const nearMiddle = (near.left.x + near.right.x) / 2;
-      const nearUnit = (near.right.x - near.left.x) / (LANE * 2);
-      const farMiddle = (far.left.x + far.right.x) / 2;
-      const farUnit = (far.right.x - far.left.x) / (LANE * 2);
-
-      ctx.strokeStyle = palette.grid;
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-
-      if (near.stretch % 3 === 0) {
-        ctx.moveTo(-PAD, near.left.y);
-        ctx.lineTo(config.width + PAD, near.left.y);
-      }
-
-      for (const offset of GRID_LINES) {
-        ctx.moveTo(nearMiddle + offset * nearUnit, near.left.y);
-        ctx.lineTo(farMiddle + offset * farUnit, far.left.y);
-      }
-
-      ctx.stroke();
-    }
-  } else {
-    // The lane is a slab hanging in the air: its sides show under its edges.
-    for (const side of /** @type {const} */ (['left', 'right'])) {
-      quad(ctx, near[side], far[side], { x: far[side].x, y: far[side].y + 18 * far[side].scale }, { x: near[side].x, y: near[side].y + 18 * near[side].scale }, palette.skirt);
-    }
-  }
-
-  // The surface.
-  quad(ctx, near.left, near.right, far.right, far.left, palette.lane[band ? 0 : 1][level]);
-  drawTrackLighting(scene, near, far);
-  drawSurfaceMaterial(scene, near, far);
-  drawTrails(scene, near, far);
-
-  // Rumble strips.
-  const strip = band ? palette.stripe : STRIP_DARK;
-  quad(ctx, near.left, inset(near, 0.05), inset(far, 0.05), far.left, strip);
-  quad(ctx, inset(near, 0.95), near.right, far.right, inset(far, 0.95), strip);
-
-  // Dashed lines a third of the way in from each edge.
-  if (band) {
-    for (const share of [0.355, 0.645]) {
-      quad(ctx, inset(near, share - 0.004), inset(near, share + 0.004), inset(far, share + 0.004), inset(far, share - 0.004), palette.dash);
-    }
-  }
-
-  if (finish) {
-    for (let square = 0; square < 12; square += 2) {
-      quad(ctx, inset(near, square / 12), inset(near, (square + 1) / 12), inset(far, (square + 1) / 12), inset(far, square / 12), CHECKER);
-    }
-  }
-
-  // The edges, glowing.
-  ctx.lineCap = 'round';
-
-  for (const [width, style] of /** @type {[number, string][]} */ ([[7, palette.edgeGlow], [2.4, palette.edgeCore]])) {
-    ctx.strokeStyle = style;
-    ctx.lineWidth = width;
-    ctx.beginPath();
-    ctx.moveTo(near.left.x, near.left.y);
-    ctx.lineTo(far.left.x, far.left.y);
-    ctx.moveTo(near.right.x, near.right.y);
-    ctx.lineTo(far.right.x, far.right.y);
-    ctx.stroke();
-  }
+  return () => {
+    ctx.save();
+    lean();
+    drawLamp(ctx, craft);
+    ctx.restore();
+  };
 }
 
 /**
@@ -403,71 +319,20 @@ export function trailsOf(state, config) {
 }
 
 /**
- * The trails where they cross a stretch of the lane, fading toward their far end.
+ * Every craft low over the lane lights the cells under it, in its own light.
  *
- * @param {Scene} scene
- * @param {Row} near
- * @param {Row} far
+ * @param {GameState} state
+ * @param {GameConfig} config
  */
-function drawTrails({ ctx, trails = [], view }, near, far) {
-  const z0 = near.stretch * view.segment;
-  const z1 = far.stretch * view.segment;
+function litBy(state, config) {
+  const race = /** @type {WarpState} */ (state.warp);
+  const rules = /** @type {WarpConfig} */ (config.warp);
+  const pilots = rules.courses[race.race].pilots;
 
-  for (const trail of trails) {
-    const from = Math.max(z0, trail.from);
-    const to = Math.min(z1, trail.to);
-
-    if (from >= to) {
-      continue;
-    }
-
-    /** Across the lane at a share, that far along the stretch between its two rows. */
-    const at = (/** @type {number} */ z, /** @type {number} */ share) => {
-      const t = (z - z0) / (z1 - z0);
-      const a = inset(near, share);
-      const b = inset(far, share);
-      return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
-    };
-    const middle = (trail.x + LANE) / (LANE * 2);
-    // Brightest just behind the rival, gone at the far end of its slipstream.
-    const fade = ((from + to) / 2 - trail.from) / (trail.to - trail.from);
-    const ribbon = (/** @type {number} */ half, /** @type {string} */ color) => quad(ctx,
-      at(from, middle - half), at(from, middle + half), at(to, middle + half), at(to, middle - half), color);
-
-    if (trail.lit > 0) {
-      ribbon(SLIP_ACROSS / (LANE * 2), `rgba(${trail.rgb}, ${(0.1 + 0.16 * trail.lit) * fade})`);
-    }
-
-    ribbon(0.028, `rgba(${trail.rgb}, ${(0.2 + 0.4 * trail.lit) * fade})`);
-  }
-}
-
-/**
- * @param {Row} row
- * @param {number} share from 0 at the lane's left edge to 1 at its right
- * @returns {{ x: number, y: number }} that far across the lane there
- */
-function inset(row, share) {
-  return { x: row.left.x + (row.right.x - row.left.x) * share, y: row.left.y };
-}
-
-/**
- * @param {CanvasRenderingContext2D} ctx
- * @param {{ x: number, y: number }} a
- * @param {{ x: number, y: number }} b
- * @param {{ x: number, y: number }} c
- * @param {{ x: number, y: number }} d
- * @param {string} color
- */
-function quad(ctx, a, b, c, d, color) {
-  ctx.fillStyle = color;
-  ctx.beginPath();
-  ctx.moveTo(a.x, a.y);
-  ctx.lineTo(b.x, b.y);
-  ctx.lineTo(c.x, c.y);
-  ctx.lineTo(d.x, d.y);
-  ctx.closePath();
-  ctx.fill();
+  return [
+    ...race.rivals.filter((rival) => rival.air === 0 && rival.z > race.z - 4 && rival.z < race.z + 40).map(({ x, z, pilot }) => ({ x, z, rgb: pilots[pilot].rgb })),
+    ...(race.air === 0 ? [{ x: laneX(state, config), z: race.z, rgb: race.nitroBurn > 0 ? NITRO_LIGHT : rules.loadout.glow }] : []),
+  ];
 }
 
 /**
@@ -493,6 +358,7 @@ function field(scene, state) {
   const { view, race, config } = scene;
   const rules = /** @type {WarpConfig} */ (config.warp);
   const pilots = rules.courses[race.race].pilots;
+  const across = laneX(state, config);
   /** @type {Sprite[]} */
   const sprites = [];
 
@@ -505,7 +371,7 @@ function field(scene, state) {
       const spot = view.project(item.z, itemX(item, race.time), item.air ? AIR_RING_LIFT : 0);
 
       if (spot) {
-        sprites.push({ depth: spot.depth, draw: () => drawItem(scene, item, spot) });
+        sprites.push({ depth: spot.depth, draw: () => drawItem(scene, item, spot, across) });
       }
     }
   }
@@ -525,8 +391,7 @@ function field(scene, state) {
     }
   }
 
-  sprites.push({ depth: EYE_BEHIND, draw: () => drawCraft(scene, state) });
-  return [...sprites, ...weapons(scene, state)];
+  return [...sprites, ...weapons(scene, state), ...duel(scene, state)];
 }
 
 /**
@@ -535,8 +400,9 @@ function field(scene, state) {
  * @param {Scene} scene
  * @param {TrackItem} item
  * @param {Spot} spot
+ * @param {number} across where the player is across the lane
  */
-function drawItem(scene, item, spot) {
+function drawItem(scene, item, spot, across) {
   const { ctx, view } = scene;
   const unit = view.reach * spot.scale;
 
@@ -567,6 +433,21 @@ function drawItem(scene, item, spot) {
       break;
     case 'cell':
       drawCell(scene, spot, unit);
+      break;
+    case 'chip':
+      drawChip(scene, item, spot, unit);
+      break;
+    case 'repair':
+      drawRepair(scene, spot, unit);
+      break;
+    case 'turret':
+      drawTurret(scene, item, spot, unit);
+      break;
+    case 'vent':
+      drawVent(scene, item, spot, unit, across);
+      break;
+    case 'hyper':
+      drawHyperGate(scene, spot, unit);
       break;
     case 'cargo':
     default:
@@ -803,10 +684,24 @@ function drawGate({ ctx, view, config, now, still }, item, { x, y, scale }, unit
  * @param {number} scale
  */
 function shadow(ctx, x, y, radius, scale) {
-  ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+  // Soft-edged, as the shadow of something above the ground is, a little off to the side away
+  // from the sky's light.
+  const cx = x + radius * 0.06;
+  const cy = y + 2 * scale;
+  const soft = ctx.createRadialGradient(cx, cy, 0, cx, cy, radius);
+
+  soft.addColorStop(0, 'rgba(0, 0, 0, 0.55)');
+  soft.addColorStop(0.6, 'rgba(0, 0, 0, 0.32)');
+  soft.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.scale(1, 0.22);
+  ctx.translate(-cx, -cy);
+  ctx.fillStyle = soft;
   ctx.beginPath();
-  ctx.ellipse(x, y + 2 * scale, radius, radius * 0.22, 0, 0, Math.PI * 2);
+  ctx.arc(cx, cy, radius, 0, Math.PI * 2);
   ctx.fill();
+  ctx.restore();
 }
 
 /**
@@ -817,7 +712,8 @@ function shadow(ctx, x, y, radius, scale) {
  * @param {Spot} spot
  * @param {number} unit
  */
-function drawMine({ ctx, glows, now, still }, item, { x, y, scale }, unit) {
+function drawMine(scene, item, { x, y, scale }, unit) {
+  const { ctx, glows, now, still } = scene;
   const radius = ITEM_RADIUS.mine * unit;
   const cy = y - radius * 1.6;
   const turn = still ? 0 : now / 900;
@@ -826,6 +722,16 @@ function drawMine({ ctx, glows, now, still }, item, { x, y, scale }, unit) {
   ctx.globalCompositeOperation = 'lighter';
   ctx.drawImage(glows.get(THEME.red), x - radius * 3, cy - radius * 3, radius * 6, radius * 6);
   ctx.globalCompositeOperation = 'source-over';
+
+  // Solid, rocking a little, its light beating.
+  if (drawProp(scene, 'mine', x, cy + radius * 1.3, radius / 9, { turn: still ? 0 : Math.sin(now / 700 + item.id) * 0.3 })) {
+    ctx.fillStyle = `rgba(${THEME.red}, ${still ? 0.5 : 0.35 + 0.35 * Math.sin(now / 170 + item.id)})`;
+    ctx.beginPath();
+    ctx.arc(x, cy, radius * 0.34, 0, Math.PI * 2);
+    ctx.fill();
+    return;
+  }
+
   ctx.strokeStyle = `rgb(${THEME.red})`;
   ctx.lineWidth = Math.max(1, 2 * scale);
 
@@ -856,12 +762,18 @@ function drawMine({ ctx, glows, now, still }, item, { x, y, scale }, unit) {
  * @param {Spot} spot
  * @param {number} unit
  */
-function drawDebris({ ctx, now, still }, item, { x, y, scale }, unit) {
+function drawDebris(scene, item, { x, y, scale }, unit) {
+  const { ctx, now, still } = scene;
   const radius = ITEM_RADIUS.debris * unit;
   const cy = y - radius * 1.3;
   const turn = (still ? 0 : now / 600) + item.id;
 
   shadow(ctx, x, y, radius, scale);
+
+  if (drawProp(scene, item.id % 2 === 0 ? 'rock-a' : 'rock-b', x, cy + radius, radius / 11, { turn })) {
+    return;
+  }
+
   ctx.beginPath();
 
   for (let corner = 0; corner < 7; corner += 1) {
@@ -892,12 +804,27 @@ function drawDebris({ ctx, now, still }, item, { x, y, scale }, unit) {
  * @param {Spot} spot
  * @param {number} unit
  */
-function drawCargo({ ctx, glows, now, still }, { x, y, scale }, unit) {
+function drawCargo(scene, { x, y, scale }, unit) {
+  const { ctx, glows, now, still } = scene;
   const half = ITEM_RADIUS.cargo * unit;
   const high = half * 0.62;
   const top = y - high - 10 * scale;
 
   shadow(ctx, x, y, half, scale);
+
+  if (drawProp(scene, 'hauler', x, y - 6 * scale, half / 26)) {
+    // Its engines, burning.
+    ctx.globalCompositeOperation = 'lighter';
+
+    for (const nozzle of [-0.62, 0, 0.62]) {
+      const reach = half * 0.42;
+      ctx.drawImage(glows.get('96, 165, 250'), x + nozzle * half - reach, y - 6 * scale - half * 0.38 - reach, reach * 2, reach * 2);
+    }
+
+    ctx.globalCompositeOperation = 'source-over';
+    return;
+  }
+
   ctx.fillStyle = '#16142c';
   roundedRect(ctx, x - half, top, half * 2, high, 6 * scale);
   ctx.fill();
@@ -987,14 +914,15 @@ function drawGantry({ ctx, look, view, now, still }, { x, y, scale }) {
  * @param {Spot} ground where the lane is under it
  */
 function drawRival(scene, rival, pilot, spot, ground) {
-  const { ctx, config, race, glows, now, still } = scene;
+  const { ctx, config, race, glows, now, still, look } = scene;
   const rules = /** @type {WarpConfig} */ (config.warp);
   const turn = rival.spin > 0 ? (rival.spin / 1.2) * Math.PI * 3 : clamp((rival.line - rival.x) * 1.4, -0.35, 0.35);
+  const size = spot.scale * RIVAL_SIZE;
 
   ctx.save();
   ctx.globalAlpha = Math.min(1, spot.scale * 4) * (spot.depth < EYE_BEHIND ? Math.max(0.2, spot.depth / EYE_BEHIND) : 1);
-  shadow(ctx, ground.x, ground.y + 12 * ground.scale, 30 * ground.scale, ground.scale);
-  drawUnderglow(ctx, pilot.rgb, ground.x, ground.y + 12 * ground.scale, 40 * ground.scale, 0.8);
+  shadow(ctx, ground.x, ground.y + 12 * ground.scale, 30 * ground.scale * RIVAL_SIZE, ground.scale);
+  drawUnderglow(ctx, pilot.rgb, ground.x, ground.y + 12 * ground.scale, 40 * ground.scale * RIVAL_SIZE, 0.8);
   drawHull(ctx, {
     kind: pilot.craft,
     paint: pilot.rgb,
@@ -1003,7 +931,7 @@ function drawRival(scene, rival, pilot, spot, ground) {
     cockpit: `rgb(${mixRgb(pilot.rgb, CORE_LIGHT, 0.55)})`,
     x: spot.x,
     y: spot.y,
-    scale: spot.scale,
+    scale: size,
     bank: turn,
     yaw: clamp((rival.line - rival.x) * 0.28, -0.24, 0.24),
     pitch: clamp((heightAt(race.course, rival.z + 28) - heightAt(race.course, rival.z)) * 0.04, -0.16, 0.16),
@@ -1014,6 +942,9 @@ function drawRival(scene, rival, pilot, spot, ground) {
     lighting: airframeLight(scene, pilot.rgb, rival.boost > 0, clamp(1 - rival.hull / rules.rivalHull, 0, 1)),
     now: still ? 0 : now + rival.id * 130,
     glows,
+    sky: look.haze,
+    world: modelLight(look),
+    angles: 'far',
   });
 
   // Under fire, it shows how much of its hull is left.
@@ -1026,11 +957,76 @@ function drawRival(scene, rival, pilot, spot, ground) {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'bottom';
     ctx.fillStyle = `rgba(${pilot.rgb}, ${0.85 * Math.min(1, (NAME_TAG_METERS - spot.depth) / 10)})`;
-    ctx.fillText(pilot.name.toUpperCase(), spot.x, spot.y - 34 * spot.scale - 4);
+    ctx.fillText(pilot.name.toUpperCase(), spot.x, spot.y - 34 * size - 4);
   }
 
   ctx.restore();
 }
+
+/**
+ * How the player's craft flies in a frame: where the paddle would be, in its paint, leaning as
+ * it steers, spinning when it is hit, all the way round in a roll, higher off a ramp.
+ *
+ * @param {Scene} scene
+ * @param {GameState} state
+ * @returns {CraftStyle}
+ */
+function craftStyle(scene, state) {
+  const { race, config, view, glows, now, still, look } = scene;
+  const rules = /** @type {WarpConfig} */ (config.warp);
+  const { loadout } = rules;
+  // On the rumble strips the craft judders.
+  const judder = onRumble(laneX(state, config)) && race.air === 0 && !still ? Math.sin(now / 16) * 1.6 : 0;
+  const lift = liftOf(race.air, rules);
+  const spinning = race.spin > 0 ? (race.spin / rules.spinSeconds) * Math.PI * 4 : 0;
+  // A roll goes all the way round, quickest in its middle.
+  const rolled = rolledOf(race, rules);
+  const rolling = rolled > 0 ? race.rollWay * Math.PI * 2 * (rolled * rolled * (3 - 2 * rolled)) : 0;
+  const nitro = race.nitroBurn > 0;
+  const blazing = race.burn > 0 || nitro || race.abilityTime > 0;
+
+  return {
+    kind: loadout.kind,
+    paint: loadout.paint,
+    decal: loadout.decal,
+    glow: loadout.glow,
+    cockpit: THEME.side.player.core,
+    x: state.player.x,
+    y: view.craftY - lift * view.reach + judder,
+    scale: CRAFT_SCALE,
+    bank: spinning || rolling || clamp(state.player.vx / 1500, -0.38, 0.38),
+    // Flight attitude follows the player's lateral velocity, the approaching slope and
+    // the climb after a ramp. The collision geometry remains untouched.
+    yaw: clamp(state.player.vx / 1800, -0.25, 0.25),
+    pitch: clamp((heightAt(race.course, race.z + 28) - heightAt(race.course, race.z)) * 0.04 + ((lift * view.reach - judder) / (JUMP_LIFT * view.reach)) * 0.14, -0.16, 0.22),
+    flame: blazing ? 1.4 : 0.5 + rushOf(race, rules) * 0.6 + (still ? 0 : 0.08 * Math.sin(now / 40)),
+    nitro,
+    rockets: race.rockets,
+    active: race.abilityTime > 0,
+    damage: race.spin > 0 ? Math.min(1, race.spin / rules.spinSeconds) : clamp(1 - race.hull / loadout.hull, 0, 1) * 0.7,
+    lighting: airframeLight(scene, loadout.glow, blazing, race.spin > 0 ? 1 : 0),
+    now: still ? 0 : now,
+    glows,
+    sky: look.haze,
+    world: modelLight(look),
+  };
+}
+
+/**
+ * How much of its roll is behind the craft, 0 while it is not rolling.
+ *
+ * @param {WarpState} race
+ * @param {WarpConfig} rules
+ */
+const rolledOf = (race, rules) => (race.roll > 0 ? 1 - race.roll / rules.rollSeconds : 0);
+
+/**
+ * How far past its cruising speed the craft is, 1 at a boost's.
+ *
+ * @param {WarpState} race
+ * @param {WarpConfig} rules
+ */
+const rushOf = (race, rules) => clamp((race.speed - rules.topSpeed) / (rules.boostSpeed - rules.topSpeed), 0, 1.2);
 
 /**
  * The player's craft where the paddle would be: the one chosen in the hangar, in its paint,
@@ -1043,28 +1039,27 @@ function drawRival(scene, rival, pilot, spot, ground) {
  *
  * @param {Scene} scene
  * @param {GameState} state
+ * @param {CraftStyle} style how it flies
  */
-function drawCraft(scene, state) {
+function drawCraft(scene, state, style) {
   const { ctx, race, config, view, glows, now, still } = scene;
   const rules = /** @type {WarpConfig} */ (config.warp);
   const colors = THEME.side.player;
-  const x = state.player.x;
+  const { x, y, bank } = style;
   const ground = view.craftY;
-  const across = laneX(state, config);
-  // On the rumble strips the craft judders.
-  const judder = onRumble(across) && race.air === 0 && !still ? Math.sin(now / 16) * 1.6 : 0;
-  const y = ground - liftOf(race.air, rules) * view.reach + judder;
-  const spinning = race.spin > 0 ? (race.spin / rules.spinSeconds) * Math.PI * 4 : 0;
-  const bank = spinning || clamp(state.player.vx / 1500, -0.38, 0.38);
-  const rush = clamp((race.speed - rules.topSpeed) / (rules.boostSpeed - rules.topSpeed), 0, 1.2);
+  const rolled = rolledOf(race, rules);
+  const rush = rushOf(race, rules);
   const high = (ground - y) / (JUMP_LIFT * view.reach);
   const { loadout } = rules;
   const nitro = race.nitroBurn > 0;
+  // How far out its wing tips are on the board; everything round the craft is placed by them.
+  const tip = spanOf(loadout.kind) * CRAFT_SCALE;
+  const size = CRAFT_SCALE / 1.2;
 
   ctx.save();
   // Its shadow stays on the lane, smaller the higher the craft is, and so does its light.
-  shadow(ctx, x, ground + 15, 36 * (1 - high * 0.4), 1);
-  drawUnderglow(ctx, nitro ? NITRO_LIGHT : loadout.glow, x, ground + 15, 58 * (1 - high * 0.4), nitro ? 1 : 0.85);
+  shadow(ctx, x, ground + 15, tip * 0.95 * (1 - high * 0.4), 1);
+  drawUnderglow(ctx, nitro ? NITRO_LIGHT : loadout.glow, x, ground + 15, 58 * size * (1 - high * 0.4), nitro ? 1 : 0.85);
   drawJumpLighting(ctx, { x, y, groundY: ground + 15, glow: nitro ? NITRO_LIGHT : loadout.glow });
 
   if (race.burn > 0) {
@@ -1075,18 +1070,20 @@ function drawCraft(scene, state) {
 
   ctx.lineCap = 'round';
 
-  if (rush > 0 && !still) {
-    // The air off its wing tips.
-    ctx.strokeStyle = `rgba(165, 243, 252, ${0.2 + rush * 0.4})`;
-    ctx.lineWidth = 1.6;
-    ctx.beginPath();
+  if (!still) {
+    drawVortices(ctx, { x, y, tip, bank, rush, nitro });
+  }
 
-    for (const side of [-1, 1]) {
-      ctx.moveTo(x + side * 38, y + 8);
-      ctx.lineTo(x + side * 42, y + 20 + rush * 34);
+  if (race.roll > 0) {
+    // What a roll turns away slides off a shell of light round the craft.
+    ctx.strokeStyle = `rgba(165, 243, 252, ${0.75 * Math.sin(Math.PI * rolled)})`;
+    ctx.lineWidth = 2.4;
+
+    for (const start of [bank, bank + Math.PI]) {
+      ctx.beginPath();
+      ctx.ellipse(x, y - 4, tip * 1.12, tip * 0.78, 0, start, start + 1.5);
+      ctx.stroke();
     }
-
-    ctx.stroke();
   }
 
   if (race.slip > 0) {
@@ -1097,7 +1094,7 @@ function drawCraft(scene, state) {
     for (let line = 0; line < 6; line += 1) {
       const side = line % 2 === 0 ? -1 : 1;
       const along = ((still ? 0 : now / 260) + line / 6) % 1;
-      const gap = 48 - race.slip * 16;
+      const gap = (48 - race.slip * 16) * size;
       ctx.beginPath();
       ctx.moveTo(x + side * gap, y - 40 + along * 60);
       ctx.lineTo(x + side * (gap - 4), y - 22 + along * 60);
@@ -1118,15 +1115,15 @@ function drawCraft(scene, state) {
     for (let spark = 0; spark < 6; spark += 1) {
       const angle = Math.PI / 2 + side * (0.2 + hash(spark, flicker) * 0.9);
       const reach = 8 + hash(flicker, spark) * 22 * (0.4 + race.drift);
-      ctx.moveTo(x + side * 36, y + 9);
-      ctx.lineTo(x + side * 36 + Math.cos(angle) * reach, y + 9 + Math.sin(angle) * reach);
+      ctx.moveTo(x + side * tip * 0.9, y + 9);
+      ctx.lineTo(x + side * tip * 0.9 + Math.cos(angle) * reach, y + 9 + Math.sin(angle) * reach);
     }
 
     ctx.stroke();
     ctx.strokeStyle = `rgba(${rgb}, 0.85)`;
     ctx.lineWidth = 3;
     ctx.beginPath();
-    ctx.arc(x, y + 2, 50, Math.PI * 0.2, Math.PI * (0.2 + 0.6 * race.drift));
+    ctx.arc(x, y + 2, 50 * size, Math.PI * 0.2, Math.PI * (0.2 + 0.6 * race.drift));
     ctx.stroke();
   }
 
@@ -1134,30 +1131,12 @@ function drawCraft(scene, state) {
 
   drawFlightAtmosphere(scene, { x, y, glow: nitro ? NITRO_LIGHT : loadout.glow, boost: nitro || race.burn > 0 || race.abilityTime > 0 });
 
+  if (race.hull < loadout.hull * 0.35 && race.hyper === 0) {
+    drawSmoke(ctx, x, y, race.hull / loadout.hull, still ? 0 : now);
+  }
+
   ctx.globalAlpha = race.ghost > 0 ? 0.5 : race.safe > 0 && race.spin === 0 ? 0.55 + (still ? 0 : 0.25 * Math.sin(now / 120)) : 1;
-  drawHull(ctx, {
-    kind: loadout.kind,
-    paint: loadout.paint,
-    decal: loadout.decal,
-    glow: loadout.glow,
-    cockpit: colors.core,
-    x,
-    y,
-    scale: CRAFT_SCALE,
-    bank,
-    // Flight attitude follows the player's lateral velocity, the approaching slope and
-    // the climb after a ramp. The collision geometry remains untouched.
-    yaw: clamp(state.player.vx / 1800, -0.25, 0.25),
-    pitch: clamp((heightAt(race.course, race.z + 28) - heightAt(race.course, race.z)) * 0.04 + high * 0.14, -0.16, 0.22),
-    flame: race.burn > 0 || nitro || race.abilityTime > 0 ? 1.4 : 0.5 + rush * 0.6 + (still ? 0 : 0.08 * Math.sin(now / 40)),
-    nitro,
-    rockets: race.rockets,
-    active: race.abilityTime > 0,
-    damage: race.spin > 0 ? Math.min(1, race.spin / rules.spinSeconds) : 0,
-    lighting: airframeLight(scene, loadout.glow, nitro || race.burn > 0 || race.abilityTime > 0, race.spin > 0 ? 1 : 0),
-    now: still ? 0 : now,
-    glows,
-  });
+  drawHull(ctx, style);
 
   if (race.shield > 0 || race.shieldTime > 0) {
     drawShield(ctx, x, y, CRAFT_SCALE, race.shieldTime > 0 ? 2 : race.shield, still ? 0 : now);
@@ -1167,11 +1146,83 @@ function drawCraft(scene, state) {
     ctx.strokeStyle = `rgba(${SUPER_STYLE.phantom.rgb}, ${still ? 0.7 : 0.5 + 0.3 * Math.sin(now / 90)})`;
     ctx.lineWidth = 1.5;
     ctx.beginPath();
-    ctx.ellipse(x, y - 2, 46, 24, 0, 0, Math.PI * 2);
+    ctx.ellipse(x, y - 2, 46 * size, 24 * size, 0, 0, Math.PI * 2);
     ctx.stroke();
   }
 
   ctx.restore();
+}
+
+/**
+ * Smoke off a craft that will not take much more, toward the eye, with a lick of flame at its
+ * root once it is nearly gone.
+ *
+ * @param {CanvasRenderingContext2D} ctx
+ * @param {number} x
+ * @param {number} y
+ * @param {number} left what is left of its hull, as a share
+ * @param {number} now
+ */
+function drawSmoke(ctx, x, y, left, now) {
+  for (let puff = 0; puff < 7; puff += 1) {
+    const age = (now / 900 + puff / 7) % 1;
+    const sway = Math.sin(puff * 2.4 + age * 3) * 9;
+    ctx.fillStyle = `rgba(${age < 0.14 && left < 0.2 ? '251, 146, 60' : '51, 48, 62'}, ${0.42 * (1 - age)})`;
+    ctx.beginPath();
+    ctx.arc(x + 15 + sway * age, y + 9 + age * 62, 4 + age * 17, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+/**
+ * The air the craft tears through: a vortex trailing back off each wing tip once it is going
+ * faster than it cruises, the outer one in a turn the stronger, and with nitro a cone of
+ * condensed vapor round its middle, as at the edge of the speed of sound. Not with motion
+ * reduced. Their white has a blue in it, never the ball's own.
+ *
+ * @param {CanvasRenderingContext2D} ctx
+ * @param {{ x: number, y: number, tip: number, bank: number, rush: number, nitro: boolean }} flight
+ */
+function drawVortices(ctx, { x, y, tip, bank, rush, nitro }) {
+  const strength = Math.min(1, rush + (nitro ? 0.5 : 0));
+
+  for (const side of [-1, 1]) {
+    // Leaning one way swings the other tip up and round, and its vortex is the stronger.
+    const pull = clamp(strength * 0.7 + Math.max(0, -side * bank) * 1.6, 0, 1);
+
+    if (pull <= 0.05) {
+      continue;
+    }
+
+    const fromX = x + side * tip * 0.97;
+    const fromY = y + 6 - side * bank * tip * 0.35;
+    const length = 26 + pull * 70;
+    const trail = ctx.createLinearGradient(0, fromY, 0, fromY + length);
+    trail.addColorStop(0, `rgba(${VAPOR}, ${0.55 * pull})`);
+    trail.addColorStop(1, `rgba(${VAPOR}, 0)`);
+    ctx.strokeStyle = trail;
+    ctx.lineWidth = 1.2 + pull * 1.2;
+    ctx.beginPath();
+    ctx.moveTo(fromX, fromY);
+    ctx.quadraticCurveTo(fromX + side * 3, fromY + length * 0.5, fromX + side * (5 + pull * 4), fromY + length);
+    ctx.stroke();
+  }
+
+  if (nitro) {
+    const cone = ctx.createRadialGradient(x, y - 2, tip * 0.35, x, y - 2, tip * 1.05);
+    cone.addColorStop(0, `rgba(${VAPOR}, 0)`);
+    cone.addColorStop(0.75, `rgba(${VAPOR}, 0.16)`);
+    cone.addColorStop(1, `rgba(${VAPOR}, 0)`);
+    ctx.save();
+    ctx.translate(x, y - 2);
+    ctx.scale(1, 0.42);
+    ctx.translate(-x, -(y - 2));
+    ctx.fillStyle = cone;
+    ctx.beginPath();
+    ctx.arc(x, y - 2, tip * 1.05, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
 }
 
 /**

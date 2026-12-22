@@ -19,10 +19,16 @@ const SPARKS = '254, 240, 138';
 const NITRO = '125, 211, 252';
 const ROCKET = '251, 146, 60';
 const SHIELD = '96, 165, 250';
+const GOLD = '251, 191, 36';
+const MEND = '74, 222, 128';
+const CORE_FIRE = '251, 146, 60';
+const PORTAL = '199, 210, 254';
+/** What a rocket sent after the player did instead of hitting them. */
+const DODGED = Object.freeze({ roll: 'SENT BACK!', swerve: 'DODGED!', mine: 'INTERCEPTED!' });
 // Where a change of place is called out, as a share of the board's height.
 const PLACE_CALLOUT = 0.38;
 /** What the board calls a rival taken down, by how. */
-const TAKEN_DOWN = Object.freeze({ guns: 'SHOT DOWN', rocket: 'BLOWN UP', ram: 'RAMMED', super: 'DOWN' });
+const TAKEN_DOWN = Object.freeze({ guns: 'SHOT DOWN', rocket: 'BLOWN UP', ram: 'RAMMED', super: 'DOWN', mine: 'MINED', core: 'IN THE BLAST' });
 
 /**
  * Where the player's craft is on the board.
@@ -186,7 +192,9 @@ export function playWarpEvent(effects, event, { config, state, random, jokes = f
       effects.burst({ x: at.x, y: at.y, color: `rgb(${rgb})`, count: 36, speed: 140 + 260 * at.scale, life: 0.7, size: 2.2 });
       effects.burst({ x: at.x, y: at.y, color: `rgb(${THEME.amber})`, count: 18, speed: 120 + 200 * at.scale, life: 0.5, size: 1.8 });
       effects.ring({ x: at.x, y: at.y, color: `rgb(${rgb})`, radius: 6, growth: 160 + 300 * at.scale, life: 0.5, width: 4 });
-      effects.label({ text: `${(pilot?.name ?? 'RIVAL').toUpperCase()} ${TAKEN_DOWN[event.by]}! +${event.points}`, x: width / 2, y: height * 0.42, color: `rgb(${THEME.amber})`, life: 0.9, size: 22, stack: true });
+      // Those a trench's core takes go down together, each on a line of its own under the hit's.
+      const y = event.by === 'core' ? height * 0.5 + event.pilot * 24 : height * 0.42;
+      effects.label({ text: `${(pilot?.name ?? 'RIVAL').toUpperCase()} ${TAKEN_DOWN[event.by]}! +${event.points}`, x: width / 2, y, color: `rgb(${THEME.amber})`, life: 0.9, size: 22, stack: true });
       effects.shake(event.by === 'ram' ? 0.6 : 0.4);
 
       if (event.by === 'ram') {
@@ -234,6 +242,111 @@ export function playWarpEvent(effects, event, { config, state, random, jokes = f
       effects.flashSparingly(`rgb(${NITRO})`, 0.1);
       effects.pulse(0.7);
       return true;
+    case 'redline':
+      effects.burst({ x: craft.x, y: craft.y + 14, color: `rgb(${THEME.red})`, count: 30, speed: 360, direction: Math.PI / 2, spread: 1.1, life: 0.42, size: 2.3 });
+      effects.ring({ x: craft.x, y: craft.y, color: `rgba(${THEME.red}, 0.9)`, radius: 26, growth: 460, life: 0.4, width: 5 });
+      effects.label({ text: event.level > 1 ? `REDLINE ×${event.level}!` : 'REDLINE!', x: width / 2, y: height * 0.46, color: `rgb(${THEME.red})`, life: 0.7, size: 28 + event.level * 2 });
+      effects.flashSparingly(`rgb(${THEME.red})`, 0.1);
+      effects.pulse(0.8);
+      return true;
+    case 'roll':
+      effects.ring({ x: craft.x, y: craft.y, color: `rgba(${NITRO}, 0.6)`, radius: 30, growth: 190, life: 0.35, width: 2 });
+      return true;
+    case 'hunted':
+      // The brackets round the craft say it.
+      return true;
+    case 'hostile-launch':
+      effects.label({ text: `${(pilots[event.pilot]?.name ?? 'RIVAL').toUpperCase()} FIRED AT YOU!`, x: width / 2, y: height * 0.44, color: `rgb(${THEME.red})`, life: 0.8, size: 20 });
+      return true;
+    case 'dodge': {
+      if (event.points === 0) {
+        return true;
+      }
+
+      const rgb = event.by === 'swerve' ? CYAN : THEME.lime;
+      effects.burst({ x: craft.x, y: craft.y - 6, color: `rgb(${rgb})`, count: event.by === 'swerve' ? 12 : 28, speed: 340, direction: -Math.PI / 2, spread: 2, life: 0.4, size: 2 });
+      effects.ring({ x: craft.x, y: craft.y, color: `rgba(${rgb}, 0.9)`, radius: 30, growth: 320, life: 0.35, width: 4 });
+      effects.label({ text: `${DODGED[event.by]} +${event.points}`, x: craft.x, y: craft.y - 92, color: `rgb(${rgb})`, life: 0.8, size: 20 });
+      return true;
+    }
+    case 'deflect':
+      effects.burst({ x: craft.x, y: craft.y - 10, color: `rgb(${THEME.lime})`, count: 22, speed: 380, direction: -Math.PI / 2, spread: 1.2, life: 0.35, size: 2 });
+      effects.label({ text: `DEFLECTED! +${event.points}`, x: craft.x, y: craft.y - 92, color: `rgb(${THEME.lime})`, life: 0.7, size: 19 });
+      return true;
+    case 'hull-hit': {
+      const rocket = event.by === 'rocket';
+      effects.burst({ x: craft.x, y: craft.y - 4, color: `rgb(${CORE_FIRE})`, count: rocket ? 34 : 18, speed: rocket ? 340 : 240, life: 0.5, size: 2.2 });
+      effects.ring({ x: craft.x, y: craft.y, color: `rgba(${THEME.red}, 0.9)`, radius: 20, growth: rocket ? 360 : 220, life: 0.35, width: 4 });
+      effects.shake(rocket ? 0.7 : 0.35);
+      effects.kick('player');
+
+      if (rocket) {
+        effects.flashSparingly(`rgb(${THEME.red})`, 0.16);
+      }
+      return true;
+    }
+    case 'wreck':
+      effects.clearLabels();
+      effects.burst({ x: craft.x, y: craft.y - 6, color: `rgb(${CORE_FIRE})`, count: 60, speed: 420, life: 0.9, size: 3 });
+      effects.burst({ x: craft.x, y: craft.y - 6, color: `rgb(${SPARKS})`, count: 30, speed: 260, life: 0.6, size: 2 });
+      effects.ring({ x: craft.x, y: craft.y, color: `rgb(${CORE_FIRE})`, radius: 14, growth: 620, life: 0.6, width: 8 });
+      effects.label({ text: 'WRECKED!', x: width / 2, y: height * 0.42, color: `rgb(${THEME.red})`, life: 1.2, size: 36 });
+      effects.label({ text: 'NEW HULL COMING UP', x: width / 2, y: height * 0.42 + 32, color: `rgb(${THEME.amber})`, life: 1.2, size: 15, stack: true });
+      effects.shake(1);
+      return true;
+    case 'trap':
+      effects.label({ text: 'MINE AWAY!', x: craft.x, y: craft.y - 92, color: `rgb(${THEME.amber})`, life: 0.6, size: 17 });
+      return true;
+    case 'turret-fire':
+      // The ring on the lane and the line down to it say where.
+      return true;
+    case 'strike-miss': {
+      const at = spotOf(state, config, event.z, event.x, effects.reducedMotion);
+      effects.burst({ x: at.x, y: craft.y + 12, color: `rgb(${CORE_FIRE})`, count: 12, speed: 220, direction: -Math.PI / 2, spread: 1.4, life: 0.3, size: 1.8 });
+      return true;
+    }
+    case 'turret-down': {
+      const at = spotOf(state, config, event.z, event.x, effects.reducedMotion);
+      effects.label({ text: `TURRET DOWN +${event.points}`, x: Math.max(110, Math.min(width - 110, at.x)), y: Math.max(height * 0.36, at.y - 60), color: `rgb(${THEME.amber})`, life: 0.7, size: 16 });
+      return true;
+    }
+    case 'vent': {
+      if (event.grade === 'miss') {
+        effects.label({ text: 'SHAFT MISSED', x: width / 2, y: height * 0.42, color: `rgb(${THEME.text})`, life: 0.7, size: 18 });
+        return true;
+      }
+
+      // The core goes up behind the craft and lights everything.
+      for (const [delay, growth, rgb] of /** @type {const} */ ([[0, 760, CORE_FIRE], [0.12, 560, SPARKS], [0.26, 900, THEME.red]])) {
+        effects.schedule(delay, () => effects.ring({ x: craft.x, y: craft.y + 6, color: `rgba(${rgb}, 0.9)`, radius: 18, growth, life: 0.7, width: 9 }));
+      }
+
+      effects.burst({ x: craft.x, y: craft.y + 10, color: `rgb(${CORE_FIRE})`, count: 70, speed: 520, life: 0.9, size: 3 });
+      effects.burst({ x: craft.x, y: craft.y + 10, color: `rgb(${SPARKS})`, count: 40, speed: 360, life: 0.7, size: 2.2 });
+      effects.label({ text: 'DIRECT HIT!', x: width / 2, y: height * 0.4, color: `rgb(${THEME.amber})`, life: 1.2, size: 36 });
+      effects.label({ text: `CORE DESTROYED +${event.points}`, x: width / 2, y: height * 0.4 + 30, color: `rgb(${CORE_FIRE})`, life: 1.2, size: 16, stack: true });
+      effects.flashSparingly(`rgb(${CORE_FIRE})`, 0.24);
+      effects.shake(1);
+      effects.pulse(1);
+      return true;
+    }
+    case 'hyper':
+      effects.clearLabels();
+      effects.label({ text: `HYPERSPACE! +${event.points}`, x: width / 2, y: height * 0.5, color: `rgb(${PORTAL})`, life: 1, size: 30 });
+      effects.flashSparingly(`rgb(${PORTAL})`, 0.2);
+      effects.pulse(1);
+      return true;
+    case 'hyper-exit':
+      effects.ring({ x: craft.x, y: craft.y, color: `rgba(${PORTAL}, 0.9)`, radius: 24, growth: 700, life: 0.5, width: 6 });
+      effects.shake(0.4);
+      return true;
+    case 'chip':
+      effects.burst({ x: craft.x, y: craft.y - 16, color: `rgb(${GOLD})`, count: event.whole ? 20 : 5, speed: event.whole ? 260 : 160, life: 0.3, size: 1.7 });
+
+      if (event.whole) {
+        effects.label({ text: `FULL RUN! +${event.points}`, x: craft.x, y: craft.y - 92, color: `rgb(${GOLD})`, life: 0.7, size: 19 });
+      }
+      return true;
     case 'gun-fire':
       // The rounds are drawn as they fly and land, with the lane: sparks here would add their
       // light to the rival under them, several times a second, and burn out to white.
@@ -255,7 +368,7 @@ export function playWarpEvent(effects, event, { config, state, random, jokes = f
       return true;
     }
     case 'ammo': {
-      const [text, rgb] = event.kind === 'rocket' ? ['ROCKET!', ROCKET] : ['NITRO +1', NITRO];
+      const [text, rgb] = event.kind === 'rocket' ? ['ROCKET!', ROCKET] : event.kind === 'repair' ? ['HULL REPAIRED', MEND] : ['NITRO +1', NITRO];
       effects.ring({ x: craft.x, y: craft.y - 14, color: `rgba(${rgb}, 0.9)`, radius: 20, growth: 260, life: 0.3, width: 3 });
       effects.label({ text, x: craft.x, y: craft.y - 86, color: `rgb(${rgb})`, life: 0.6, size: 17 });
       return true;

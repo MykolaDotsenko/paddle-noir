@@ -111,6 +111,8 @@ export class GlowSprites {
     this.cache = new Map();
     /** @type {Map<string, { key: string, canvas: HTMLCanvasElement }>} */
     this.layers = new Map();
+    /** @type {import('../model/studio.js').CraftStudio | null} where the craft of the Warp game are pictured */
+    this.studio = null;
   }
 
   /** @param {string} rgb "r, g, b" */

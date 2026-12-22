@@ -435,7 +435,7 @@ test('a course is laid out the same every time: its bends a stretch at a time, e
     assert.ok(course.items.every((item, at) => at === 0 || item.z >= course.items[at - 1].z), written.name);
     assert.ok(course.items[0].z > 60 && course.items.at(-1).z < written.length - 50, written.name);
     assert.equal(new Set(course.items.map((item) => item.id)).size, course.items.length);
-    assert.ok(course.items.every((item) => Math.abs(item.x) <= 0.8));
+    assert.ok(course.items.every((item) => Math.abs(item.x) <= 0.8 || item.kind === 'turret'), 'all of it on the lane, but for the turrets on a trench\'s walls');
 
     for (const kind of /** @type {const} */ (['rings', 'pads', 'mines', 'debris', 'cargo', 'ramps', 'gates', 'crates', 'cells'])) {
       const singular = { rings: 'ring', pads: 'pad', mines: 'mine', debris: 'debris', cargo: 'cargo', ramps: 'ramp', gates: 'gate', crates: 'crate', cells: 'cell' }[kind];

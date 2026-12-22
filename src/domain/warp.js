@@ -3,6 +3,10 @@ import { nextRandom } from './random.js';
 import { advanceWarpStory, startWarpStory } from './warp-story.js';
 import { advanceWarpLeague } from './warp-league.js';
 import { chargeMeter, isLoaded } from './supers.js';
+import { dropTrap, hunt, inTrench, passVent, runTrench, startRoll, tailOf, threatTo } from './warp-duel.js';
+import { crash, firstFrom, flowOf, ITEM_RADIUS, itemX, roll, rulesOf, takeDown, trick, TRICK_POINTS } from './warp-lap.js';
+
+export { flowOf, inTrench, ITEM_RADIUS, itemX, roll, threatTo, TRICK_POINTS };
 
 /**
  * The Warp game: a cup of five races, the paddle a racing craft. It flies on by itself, so the
@@ -24,6 +28,7 @@ import { chargeMeter, isLoaded } from './supers.js';
  * from -1 to 1. The player's place across the lane is the paddle's place across the court.
  * `game.js` runs the start lights and the end of the game around it.
  *
+ * @import { Lap } from './warp-lap.js'
  * @import {
  *   Course,
  *   CourseLayout,
@@ -31,7 +36,6 @@ import { chargeMeter, isLoaded } from './supers.js';
  *   GameEvent,
  *   GameState,
  *   Loadout,
- *   Missile,
  *   Racer,
  *   SuperKind,
  *   TrackItem,
@@ -39,25 +43,7 @@ import { chargeMeter, isLoaded } from './supers.js';
  *   WarpConfig,
  *   WarpState,
  * } from './types.js'
- *
- * @typedef {WarpState & { rivals: Racer[], drops: TrackItem[], missiles: Missile[] }} Race
- *
- * @typedef {object} Lap one step's changes to a race, gathered before they become a state
- * @property {GameState} state the state the step began with, the craft already steered
- * @property {Race} race
- * @property {number} seed
- * @property {number} lives
- * @property {number} charge the super meter's charge the step earned
- * @property {GameConfig} config
- * @property {GameEvent[]} events
  */
-
-/** How wide each hazard on the course is across the lane, as it is hit. */
-/** @type {Readonly<Record<TrackItemKind, number>>} */
-export const ITEM_RADIUS = Object.freeze({ ring: 0, pad: 0, ramp: 0, gate: 0, crate: 0, cell: 0, mine: 0.12, debris: 0.16, cargo: 0.3 });
-
-/** Points for what the player does on the course, besides the places at the finish. */
-export const TRICK_POINTS = Object.freeze({ perfect: 50, good: 20, nearMiss: 40, overtake: 50, slingshot: 80, takedown: 150, smash: 60, gate: 40, air: 60, drift: 40, start: 100 });
 
 // A course begins and ends clear of everything, so the start and the finish are a straight race,
 // and level, so the grid and the line stand on flat ground.
@@ -81,6 +67,8 @@ const PUSH_BEHIND = 45;
 const BAND = 0.1;
 // A rival behind pushes harder than one ahead eases off: being shot down is not the end of its race.
 const CHASE = 0.14;
+/** How much harder than that one left more than so far behind pushes, as a share of it. */
+const HARD = 1.2;
 // Racers touch within this distance along the course and across it.
 const CONTACT_Z = 2.2;
 const CONTACT_X = 0.24;
@@ -99,12 +87,28 @@ const MINE_TO = 70;
 const DROP_IDS = 9000;
 // What only the player takes from the course: rivals fly through these as if they were not there.
 /** @type {ReadonlySet<TrackItemKind>} */
-const PLAYERS_OWN = new Set(['ring', 'crate', 'cell']);
+const PLAYERS_OWN = new Set(['ring', 'crate', 'cell', 'chip', 'repair', 'turret', 'vent', 'hyper']);
+// Chips lie in runs, so far apart; one is left out where something solid stands in its way.
+export const CHIP_RUN = 6;
+const CHIP_GAP = 6;
+const CHIP_CLEAR = 0.36;
+// Turrets stand on the walls of a trench, on one side and then the other, so far apart; its
+// first is so far in, and its shaft so far before its end.
+const TURRET_APART = 34;
+const TURRET_IN = 46;
+const TURRET_X = 1.14;
+const VENT_BEFORE = 14;
+// What only an open lane has: nothing of it stands between the walls of a trench.
+/** @type {ReadonlySet<TrackItemKind>} */
+const OPEN_ONLY = new Set(['ramp', 'gate', 'cargo', 'debris']);
+// The gate to hyperspace hangs by the lane's edge, with a mine on the way to it where a course has any.
+const HYPER_MINE = Object.freeze({ before: 9, across: 0.34 });
+const HYPER_ROOM = 18;
+const HYPER_ID = 8000;
 // The guns do not bear on a rival right under the craft's nose, nor a rocket lock on to one;
-// the guns' fire is told of this often; and a rocket turns across the lane this fast.
+// and a rocket turns across the lane this fast.
 const GUN_NEAR = 3;
 const ROCKET_NEAR = 8;
-const GUN_EVERY = 0.11;
 const MISSILE_TURN = 2.2;
 // A rocket that has lost its rival flies on this far ahead of the craft, then is gone.
 const MISSILE_REACH = 200;
@@ -195,6 +199,9 @@ export const WARP_CONTROLS = Object.freeze(['nitro', 'guns', 'rockets', 'shield'
 /** A rocket fired by hand finds a rival this far ahead. Cooldowns are seconds of the race. */
 const MANUAL_ROCKET_RANGE = 150;
 
+/** @param {WarpState} race @returns {boolean} whether there is somebody, or a rocket of theirs, to drop a mine for */
+const wantsTrap = (race) => race.hostiles.length > 0 || tailOf(race) !== undefined;
+
 /**
  * @param {WarpState} race
  * @param {WarpConfig} rules
@@ -210,6 +217,12 @@ function manualTarget(race, rules, x) {
     .sort((a, b) => a.z - b.z)[0];
 }
 
+/** The last moment of a bar of nitro, when lighting the next one makes a redline, and how far one goes. */
+export const REDLINE_WINDOW = 0.38;
+export const MAX_REDLINE = 3;
+/** How much faster each step of a redline is than plain nitro. */
+const REDLINE_SPEED = 0.05;
+
 /**
  * @param {WarpState} race
  * @param {Loadout} loadout
@@ -217,10 +230,12 @@ function manualTarget(race, rules, x) {
  * @param {GameEvent[]} events
  */
 function igniteNitro(race, loadout, x, events) {
-  if (race.nitro < 1 || race.nitroBurn > 0 || race.spin > 0) return false;
+  if (race.nitro < 1 || race.spin > 0 || race.nitroBurn > REDLINE_WINDOW) return false;
+  // Lit again just as the last bar burns out, it burns hotter, step by step.
+  race.redline = race.nitroBurn > 0 ? Math.min(MAX_REDLINE, race.redline + 1) : 0;
   race.nitro -= 1;
   race.nitroBurn = loadout.nitroSeconds;
-  events.push({ type: 'nitro', z: race.z, x });
+  events.push(race.redline > 0 ? { type: 'redline', level: race.redline, z: race.z, x } : { type: 'nitro', z: race.z, x });
   return true;
 }
 
@@ -261,7 +276,12 @@ export function activateWarpControl(state, config, control) {
     case 'rockets': {
       if (race.rockets < 1 || race.air > 0) return state;
       const target = manualTarget(race, rules, x);
-      if (!target) return state;
+      if (!target) {
+        // Nobody to fire at, and somebody on the craft's tail: a mine, for them.
+        if (!wantsTrap(race)) return state;
+        dropTrap(race, x, events);
+        break;
+      }
       race.rockets -= 1;
       race.fired += 1;
       race.missiles = [...race.missiles, { id: race.fired, z: race.z + 2, x, target: target.id }];
@@ -304,15 +324,18 @@ export function warpControlStatus(state, config) {
   /** @param {number} left @param {number} whole */
   const recharged = (left, whole) => 1 - left / whole;
 
+  const redline = race.nitro >= 1 && race.nitroBurn > 0 && race.nitroBurn <= REDLINE_WINDOW;
+  const trap = !target && wantsTrap(race);
+
   return {
-    nitro: ready(race.nitro >= 1 && race.nitroBurn === 0,
-      race.nitroBurn > 0 ? 'BURNING' : race.nitro >= 1 ? Math.floor(race.nitro) + ' READY' : 'EMPTY',
+    nitro: ready(race.nitro >= 1 && (race.nitroBurn === 0 || redline),
+      redline ? 'REDLINE!' : race.nitroBurn > 0 ? 'BURNING' : race.nitro >= 1 ? Math.floor(race.nitro) + ' READY' : 'EMPTY',
       race.nitro >= 1 ? 1 : race.nitro),
     guns: ready(race.gunCooldown === 0,
       race.gunTime > 0 ? 'FIRING' : race.gunCooldown > 0 ? clock(race.gunCooldown) : 'READY',
       recharged(race.gunCooldown, rules.overdriveRecharge)),
-    rockets: ready(race.air === 0 && race.rockets > 0 && Boolean(target),
-      race.rockets === 0 ? 'EMPTY' : target ? race.rockets + ' LOCK' : 'SCANNING',
+    rockets: ready(race.air === 0 && race.rockets > 0 && (Boolean(target) || trap),
+      race.rockets === 0 ? 'EMPTY' : target ? race.rockets + ' LOCK' : trap ? race.rockets + ' MINE' : 'SCANNING',
       race.rockets > 0 ? 1 : 0),
     shield: ready(race.shieldCooldown === 0,
       race.shieldTime > 0 ? 'ONLINE' : race.shieldCooldown > 0 ? clock(race.shieldCooldown) : 'READY',
@@ -325,24 +348,6 @@ export function warpControlStatus(state, config) {
 
 /** Where the last stretch begins, as a share of the course. */
 export const FINAL_STRETCH = 0.85;
-
-/**
- * @param {GameConfig} config
- * @returns {WarpConfig}
- */
-function rulesOf(config) {
-  return /** @type {WarpConfig} */ (config.warp);
-}
-
-/**
- * A number from 0 to 1, always the same for the same two numbers.
- *
- * @param {number} a
- * @param {number} b
- */
-export function roll(a, b) {
-  return nextRandom(Math.imul(a + 1, 73856093) ^ Math.imul(b + 1, 19349663)).value;
-}
 
 /**
  * @param {number} x a place across the lane
@@ -415,16 +420,6 @@ export function curveAt(course, z, rules) {
   return course.curves[Math.floor(z / rules.segment)] ?? 0;
 }
 
-/**
- * What a trick scores times: one more for every few tricks landed since the last crash.
- *
- * @param {Pick<WarpState, 'flow'>} race
- * @param {WarpConfig} rules
- */
-export function flowOf(race, rules) {
-  return Math.min(rules.maxFlow, 1 + Math.floor(race.flow / rules.flowStep));
-}
-
 /** @type {WeakMap<CourseLayout, Course>} */
 const BUILT = new WeakMap();
 
@@ -493,13 +488,22 @@ export function buildCourse(config, race) {
     }
   }
 
-  const ramps = laid.filter((item) => item.kind === 'ramp');
-  const gates = laid.filter((item) => item.kind === 'gate' && !ramps.some((ramp) => item.z > ramp.z - GATE_ROOM && item.z < ramp.z + AIR_ROOM));
-  const items = laid.filter((item) => item.air
+  layExtras(laid, layout, draw);
+  const [trenchFrom, trenchTo] = layout.trench ?? [Infinity, Infinity];
+  const open = laid.filter((item) => !(item.z > trenchFrom - RAMP_ROOM && item.z < trenchTo + RAMP_ROOM && (item.air || OPEN_ONLY.has(item.kind)))
+    // Nor does a jump come down in one.
+    && !(item.kind === 'ramp' && item.z <= trenchFrom && item.z > trenchFrom - AIR_ROOM));
+  const ramps = open.filter((item) => item.kind === 'ramp');
+  const jumped = open.filter((item) => !item.air || ramps.some((ramp) => item.z > ramp.z && item.z - ramp.z < AIR_ROOM));
+  const gates = open.filter((item) => item.kind === 'gate' && !ramps.some((ramp) => item.z > ramp.z - GATE_ROOM && item.z < ramp.z + AIR_ROOM));
+  const cleared = jumped.filter((item) => item.air
     || item.kind === 'ramp'
     || (item.kind === 'gate'
       ? gates.includes(item)
       : !gates.some((gate) => Math.abs(item.z - gate.z) < GATE_ROOM) && !ramps.some((ramp) => Math.abs(item.z - ramp.z) < RAMP_ROOM)));
+  const solid = cleared.filter((item) => ITEM_RADIUS[item.kind] > 0);
+  const items = cleared.filter((item) => item.kind !== 'chip'
+    || !solid.some((other) => Math.abs(other.z - item.z) < CHIP_GAP && Math.abs(other.x - item.x) < CHIP_CLEAR));
 
   const course = Object.freeze({
     length: layout.length,
@@ -512,13 +516,56 @@ export function buildCourse(config, race) {
 }
 
 /**
- * Where something on the course is across the lane at a time: drifting debris sways.
+ * What makes a course worth fighting over, laid after everything else so that it moves nothing:
+ * runs of chips that swing across the lane, repairs, the turrets and the shaft of its trench,
+ * and the gate to hyperspace.
  *
- * @param {TrackItem} item
- * @param {number} time
+ * @param {TrackItem[]} laid
+ * @param {CourseLayout} layout
+ * @param {(min: number, max: number) => number} draw
  */
-export function itemX(item, time) {
-  return item.sway === 0 ? item.x : clamp(item.x + item.sway * Math.sin(time * 1.3 + item.id), -0.9, 0.9);
+function layExtras(laid, layout, draw) {
+  const { every, trench, hyper } = layout;
+  /** @param {TrackItemKind} kind @param {number} z @param {number} x */
+  const lay = (kind, z, x) => laid.push({ id: laid.length + 1, kind, z, x, sway: 0, air: false });
+
+  if (every.chips) {
+    for (let z = CLEAR_START + every.chips * 0.4; z < layout.length - CLEAR_END - CHIP_RUN * CHIP_GAP; z += every.chips * draw(0.8, 1.2)) {
+      const [from, swing] = [draw(-0.6, 0.6), draw(-0.5, 0.5)];
+
+      for (let chip = 0; chip < CHIP_RUN; chip += 1) {
+        lay('chip', z + chip * CHIP_GAP, clamp(from + swing * Math.sin((chip / (CHIP_RUN - 1)) * Math.PI * 0.5), -0.8, 0.8));
+      }
+    }
+  }
+
+  if (every.repairs) {
+    for (let z = every.repairs * draw(0.7, 1); z < layout.length - CLEAR_END; z += every.repairs * draw(0.8, 1.2)) {
+      lay('repair', z, draw(-0.65, 0.65));
+    }
+  }
+
+  if (trench) {
+    const vent = trench[1] - VENT_BEFORE;
+
+    for (let z = trench[0] + TURRET_IN, side = 1; z < vent - TURRET_APART; z += TURRET_APART, side = -side) {
+      lay('turret', z, side * TURRET_X);
+    }
+
+    lay('vent', vent, draw(-0.45, 0.45));
+  }
+
+  if (hyper) {
+    const [z, x] = hyper;
+    // Clear of everything but the mine that guards it.
+    for (let index = laid.length - 1; index >= 0; index -= 1) {
+      if (Math.abs(laid[index].z - z) < HYPER_ROOM) {
+        laid.splice(index, 1);
+      }
+    }
+    laid.push({ id: HYPER_ID, kind: 'hyper', z, x, sway: 0, air: false });
+    if (every.mines) laid.push({ id: HYPER_ID + 1, kind: 'mine', z: z - HYPER_MINE.before, x: x - Math.sign(x) * HYPER_MINE.across, sway: 0, air: false });
+  }
 }
 
 /**
@@ -578,6 +625,27 @@ export function raceState(config, race, points = 0, lost = 0, recovered = 0) {
     shieldCooldown: 0,
     abilityCooldown: 0,
     abilityTime: 0,
+    hull: rules.loadout.hull,
+    wrecks: 0,
+    roll: 0,
+    rollIn: 0,
+    rollWay: 1,
+    rolled: false,
+    redline: 0,
+    hyper: 0,
+    chips: 0,
+    chipRun: 0,
+    hunt: 0,
+    hunter: 0,
+    huntIn: 0,
+    hostiles: [],
+    traps: [],
+    strikes: [],
+    turretIn: 0,
+    downed: [],
+    aimTurret: 0,
+    wear: 0,
+    wearOf: 0,
     shield: rules.loadout.shields,
     rockets: Math.min(1, rules.loadout.rockets),
     lock: 0,
@@ -618,55 +686,6 @@ export function placeOf(race) {
 }
 
 /**
- * The index of the first item at or past a distance.
- *
- * @param {readonly TrackItem[]} items
- * @param {number} z
- */
-function firstFrom(items, z) {
-  let low = 0;
-  let high = items.length;
-
-  while (low < high) {
-    const middle = (low + high) >> 1;
-
-    if (items[middle].z < z) {
-      low = middle + 1;
-    } else {
-      high = middle;
-    }
-  }
-
-  return low;
-}
-
-/**
- * The player lands a trick: it scores times the flow, adds to the flow, charges the super
- * meter and puts a little nitro in the tank. The flow going up a step is an event of its own.
- *
- * @param {Lap} lap
- * @param {number} worth
- * @returns {number} the points it scored
- */
-function trick(lap, worth) {
-  const { race } = lap;
-  const rules = rulesOf(lap.config);
-  const times = flowOf(race, rules);
-  const points = worth * times;
-
-  race.flow += 1;
-  race.points += points;
-  race.nitro = Math.min(rules.loadout.nitroBars, race.nitro + rules.nitroPerTrick);
-  lap.charge += rules.chargePerTrick;
-
-  if (flowOf(race, rules) > times) {
-    lap.events.push({ type: 'flow', multiplier: flowOf(race, rules) });
-  }
-
-  return points;
-}
-
-/**
  * The player flies past something on the course: through a ring or not, over a pad or not, off
  * a ramp, through a gate's gap or into the gate, over a crate or a cell to pick it up, into a
  * hazard or close by it. From the air only
@@ -683,6 +702,16 @@ function pass(lap, item, x) {
   const across = itemX(item, race.time);
   const off = Math.abs(across - x);
   const airborne = race.air > 0;
+
+  // Nothing on the lane is there for a craft in hyperspace, and turrets are on the walls.
+  if (race.hyper > 0 || item.kind === 'turret') {
+    return;
+  }
+
+  if (item.kind === 'vent') {
+    passVent(lap, item, x);
+    return;
+  }
 
   if (item.kind === 'ring') {
     if (item.air !== airborne) {
@@ -725,6 +754,40 @@ function pass(lap, item, x) {
     return;
   }
 
+  if (item.kind === 'chip') {
+    // A run is broken by a chip left behind, or by the first of the next.
+    const caught = off <= rules.pickupWidth;
+    race.chipRun = caught ? race.chipRun + 1 : 0;
+
+    if (caught) {
+      const whole = race.chipRun === CHIP_RUN;
+      race.chips += 1;
+      race.points += rules.chipPoints;
+      events.push({ type: 'chip', run: race.chipRun, whole, z: item.z, x: across, points: whole ? trick(lap, TRICK_POINTS.chips) : rules.chipPoints });
+      race.chipRun = whole ? 0 : race.chipRun;
+    }
+    return;
+  }
+
+  if (item.kind === 'repair') {
+    if (off <= rules.pickupWidth) {
+      race.hull = Math.min(rules.loadout.hull, race.hull + rules.repairHull);
+      events.push({ type: 'ammo', kind: 'repair', z: item.z, x: across });
+    }
+    return;
+  }
+
+  if (item.kind === 'hyper') {
+    if (off <= rules.hyperReach && race.spin === 0) {
+      race.hyper = rules.hyperSeconds;
+      race.speed = rules.hyperSpeed;
+      race.hostiles = [];
+      race.strikes = [];
+      events.push({ type: 'hyper', z: item.z, x: across, points: trick(lap, TRICK_POINTS.hyper) });
+    }
+    return;
+  }
+
   if (item.kind === 'crate' || item.kind === 'cell') {
     if (off <= rules.pickupWidth) {
       if (item.kind === 'crate') {
@@ -762,63 +825,6 @@ function pass(lap, item, x) {
   } else if (off <= reach + rules.nearMiss && race.spin === 0) {
     events.push({ type: 'near-miss', z: item.z, x: across, points: trick(lap, TRICK_POINTS.nearMiss) });
   }
-}
-
-/**
- * The player is hit: the craft spins, loses most of its speed, its flow, its ring chain, its
- * slipstream and its drift, and cannot be hit again for a moment. A shield takes the hit in
- * the craft's place, and the craft flies on.
- *
- * @param {Lap} lap
- * @param {TrackItemKind} kind
- * @param {number} z
- * @param {number} x
- */
-function crash(lap, kind, z, x) {
-  const { race } = lap;
-  const rules = rulesOf(lap.config);
-
-  if (race.shieldTime > 0) {
-    race.shieldTime = 0;
-    race.safe = rules.safeSeconds;
-    lap.events.push({ type: 'shield-hit', z, x, left: race.shield });
-    return;
-  }
-
-  if (race.shield > 0) {
-    race.shield -= 1;
-    race.safe = rules.safeSeconds;
-    lap.events.push({ type: 'shield-hit', z, x, left: race.shield });
-    return;
-  }
-
-  race.spin = rules.spinSeconds * rules.loadout.spin;
-  race.safe = rules.safeSeconds;
-  race.speed *= rules.spinSpeed;
-  race.boost = 0;
-  race.chain = 0;
-  race.flow = 0;
-  race.slip = 0;
-  race.drift = 0;
-  race.nitroBurn = 0;
-  lap.events.push({ type: 'crash', z, x, kind });
-}
-
-/**
- * A rival is taken down: it spins and loses most of its speed, and its hull is whole again
- * when it flies on.
- *
- * @param {Lap} lap
- * @param {Racer} rival
- * @param {number} seconds
- * @param {'guns' | 'rocket' | 'ram' | 'super'} by
- */
-function takeDown(lap, rival, seconds, by) {
-  rival.spin = seconds;
-  rival.speed *= rulesOf(lap.config).takedownSlow;
-  rival.boost = 0;
-  rival.hull = rulesOf(lap.config).rivalHull;
-  lap.events.push({ type: 'takedown', pilot: rival.pilot, z: rival.z, x: rival.x, points: trick(lap, TRICK_POINTS.takedown), by });
 }
 
 /**
@@ -892,7 +898,9 @@ function fly(lap, rival, deltaSeconds, x) {
   const pilot = rules.courses[race.race].pilots[rival.pilot];
   const { items } = race.course;
   const gap = rival.z - race.z;
-  const band = gap > PULL_AHEAD ? 1 - BAND : gap < -PUSH_BEHIND ? 1 + CHASE : gap > 0 ? 1 - (BAND * gap) / PULL_AHEAD : 1 - (CHASE * gap) / PUSH_BEHIND;
+  // Left farther behind still, by hyperspace or a mine, it pushes harder again.
+  const chase = Math.min(1, -gap / PUSH_BEHIND) + HARD * clamp((-gap - PUSH_BEHIND) / PUSH_BEHIND, 0, 1);
+  const band = gap > 0 ? 1 - BAND * Math.min(1, gap / PULL_AHEAD) : 1 + CHASE * chase;
   const hill = rival.air > 0 ? 1 : gradeAt(race.course, rival.z, rules);
   const top = rules.topSpeed * pilot.pace * hill * (race.finished && rival.finish > 0 ? CRUISE : 1) * (onRumble(rival.x) ? RUMBLE_SPEED : 1);
   const target = rival.spin > 0 ? top * rules.spunPace : rival.boost > 0 ? rules.boostSpeed * pilot.pace * hill : top * band;
@@ -1012,7 +1020,7 @@ function meet(lap, rival, x, before) {
   const ahead = rival.z - race.z;
   const across = Math.abs(rival.x - x);
 
-  if (rival.finish > 0 || rival.spin > 0 || rival.air > 0 || race.air > 0) {
+  if (rival.finish > 0 || rival.spin > 0 || rival.air > 0 || race.air > 0 || race.hyper > 0) {
     return false;
   }
 
@@ -1058,7 +1066,7 @@ function meet(lap, rival, x, before) {
 function fight(lap, x, deltaSeconds) {
   const { race, events } = lap;
   const rules = rulesOf(lap.config);
-  const armed = race.air === 0 && race.spin === 0 && !race.finished;
+  const armed = race.air === 0 && race.spin === 0 && race.hyper === 0 && !race.finished;
   const ahead = armed
     ? race.rivals.filter((rival) => rival.finish === 0 && rival.air === 0 && rival.spin === 0 && rival.z - race.z > GUN_NEAR).sort((a, b) => a.z - b.z)
     : [];
@@ -1076,7 +1084,7 @@ function fight(lap, x, deltaSeconds) {
     mark.hull -= rules.loadout.damage * (fortress ? 1.55 : 1) * (overdrive ? rules.overdriveDamage : 1) * deltaSeconds;
 
     if (race.gunIn === 0) {
-      race.gunIn = overdrive ? GUN_EVERY * 0.65 : GUN_EVERY;
+      race.gunIn = overdrive ? rules.gunEvery * 0.65 : rules.gunEvery;
       events.push({ type: 'gun-fire', z: mark.z, x: mark.x });
     }
 
@@ -1179,9 +1187,10 @@ function finish(lap) {
  * @param {GameConfig} config
  * @param {GameEvent[]} events
  * @param {boolean} [action] whether the player has just asked for a bar of nitro
+ * @param {number} [rolling] which way they have just asked for a roll: -1 left, 1 right, 0 for none
  * @returns {GameState}
  */
-export function advanceWarp(state, deltaSeconds, config, events, action = false) {
+export function advanceWarp(state, deltaSeconds, config, events, action = false, rolling = 0) {
   const rules = rulesOf(config);
   const before = /** @type {WarpState} */ (state.warp);
 
@@ -1192,7 +1201,7 @@ export function advanceWarp(state, deltaSeconds, config, events, action = false)
   /** @type {Lap} */
   const lap = {
     state,
-    race: { ...before, story: { ...before.story }, rivals: before.rivals.map((rival) => ({ ...rival })), drops: [...before.drops], missiles: before.missiles.map((missile) => ({ ...missile })) },
+    race: { ...before, story: { ...before.story }, rivals: before.rivals.map((rival) => ({ ...rival })), drops: [...before.drops], missiles: before.missiles.map((missile) => ({ ...missile })), hostiles: before.hostiles.map((rocket) => ({ ...rocket })), traps: [...before.traps], strikes: before.strikes.map((strike) => ({ ...strike })), downed: [...before.downed] },
     seed: state.seed,
     lives: state.lives,
     charge: 0,
@@ -1219,15 +1228,38 @@ export function advanceWarp(state, deltaSeconds, config, events, action = false)
   race.shieldTime = Math.max(0, (race.shieldTime ?? 0) - deltaSeconds);
   race.shieldCooldown = Math.max(0, (race.shieldCooldown ?? 0) - deltaSeconds);
 
+  race.roll = Math.max(0, race.roll - deltaSeconds);
+  race.rollIn = Math.max(0, race.rollIn - deltaSeconds);
+
   // A bar of nitro, when the player asks and there is one.
-  if (action) igniteNitro(race, loadout, x, events);
+  if (action && igniteNitro(race, loadout, x, events) && race.redline > 0) {
+    trick(lap, TRICK_POINTS.redline);
+  } else if (race.nitroBurn === 0) {
+    race.redline = 0;
+  }
+
+  if (rolling !== 0) startRoll(race, rules, rolling, x, events);
+
+  // Out of hyperspace, a little ahead of whoever was there.
+  if (race.hyper > 0) {
+    race.hyper = Math.max(0, race.hyper - deltaSeconds);
+
+    if (race.hyper === 0) {
+      race.safe = Math.max(race.safe, 0.8);
+      race.boost = Math.max(race.boost, 0.8);
+      race.speed = rules.boostSpeed * loadout.speed;
+      events.push({ type: 'hyper-exit', z: race.z, x });
+    }
+  }
 
   // Down from a jump.
   if (race.air > 0) {
     race.air = Math.max(0, race.air - deltaSeconds);
 
     if (race.air === 0) {
-      events.push({ type: 'land', z: race.z, x, points: trick(lap, TRICK_POINTS.air) });
+      // A roll in the air is worth as much again.
+      events.push({ type: 'land', z: race.z, x, points: trick(lap, TRICK_POINTS.air * (race.rolled ? 2 : 1)), rolled: race.rolled });
+      race.rolled = false;
     }
   }
 
@@ -1251,7 +1283,7 @@ export function advanceWarp(state, deltaSeconds, config, events, action = false)
 
   // A drift charges on the inside of a bend, and boosts the craft out of it.
   const bend = curveAt(race.course, race.z, rules);
-  const drifting = race.air === 0 && race.spin === 0 && Math.abs(bend) >= rules.driftBend && x * Math.sign(bend) >= rules.driftFrom && !onRumble(x);
+  const drifting = race.air === 0 && race.spin === 0 && race.hyper === 0 && Math.abs(bend) >= rules.driftBend && x * Math.sign(bend) >= rules.driftFrom && !onRumble(x);
 
   if (drifting) {
     const charged = race.drift >= 1;
@@ -1269,15 +1301,15 @@ export function advanceWarp(state, deltaSeconds, config, events, action = false)
     race.drift = Math.max(0, race.drift - deltaSeconds * 1.5);
   }
 
-  // In the air a craft keeps the speed it left the ground with.
-  if (race.air === 0) {
+  // In the air a craft keeps the speed it left the ground with, and in hyperspace its own.
+  if (race.air === 0 && race.hyper === 0) {
     const rumble = onRumble(x) ? RUMBLE_SPEED : 1;
     const hill = gradeAt(race.course, race.z, rules);
     const top = rules.topSpeed * loadout.speed;
     const boost = rules.boostSpeed * loadout.speed;
     const target = race.spin > 0 ? top * 0.35
       : race.burn > 0 ? boost * 1.15
-        : race.nitroBurn > 0 ? rules.nitroSpeed * loadout.speed * hill
+        : race.nitroBurn > 0 ? rules.nitroSpeed * loadout.speed * hill * (1 + REDLINE_SPEED * race.redline)
           : race.boost > 0 ? boost * rumble * hill
             : race.ghost > 0 ? top * 1.06 * hill
               : top * rumble * hill;
@@ -1312,6 +1344,8 @@ export function advanceWarp(state, deltaSeconds, config, events, action = false)
   });
 
   fight(lap, x, deltaSeconds);
+  runTrench(lap, x, deltaSeconds);
+  hunt(lap, x, deltaSeconds);
 
   // A slipstream built behind a rival slings the craft past it.
   if (drafting && race.spin === 0) {
@@ -1399,6 +1433,13 @@ function afterTheLine(state, deltaSeconds, config) {
         lockOn: 0,
         aim: 0,
         missiles: [],
+        hostiles: [],
+        strikes: [],
+        hunt: 0,
+        hunter: 0,
+        aimTurret: 0,
+        roll: 0,
+        hyper: 0,
         speed: race.speed + (cruise - race.speed) * Math.min(1, deltaSeconds),
         z: race.z + race.speed * deltaSeconds,
         rivals: race.rivals.map((rival) => ({ ...rival, air: 0, z: rival.z + rival.speed * deltaSeconds, finish: rival.finish || (rival.z >= race.course.length ? race.time : 0) })),

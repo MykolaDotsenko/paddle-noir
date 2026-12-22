@@ -506,4 +506,15 @@ test('a Warp frame draws the course and the craft where the paddle would be, the
   assert.ok(callsNamed(ctx, 'scale').some((call) => call.args[0] > 1), 'the course drawn a little past the edges, so a shake never shows them');
   assert.ok(!callsNamed(ctx, 'drawImage').some((call) => call.args[0] === renderer.background || call.args[0] === renderer.gridLayer), 'no court under the course');
   assert.ok(!callsNamed(ctx, 'fillRect').some((call) => call.brush.fillStyle === THEME.background), 'nor its backdrop: the course covers the board');
+
+  // Lights that add up on the course are taken off white, which is the ball's alone, by a veil
+  // over all of it, too thin to change the color of the craft's light.
+  const veil = ctx.calls.findLastIndex((call) => call.name === 'fillRect' && call.brush.fillStyle === 'rgba(5, 9, 17, 0.024)');
+  const [x, y, width, height] = ctx.calls[veil].args;
+  assert.ok(x < 0 && y < 0 && x + width > config.width && y + height > config.height);
+  assert.ok(veil > ctx.calls.findIndex((call) => call.name === 'fill' && call.brush.fillStyle === THEME.side.player.core), 'over the craft');
+  const lamps = ctx.calls.flatMap((call, at) => (call.name === 'fill' && call.brush.fillStyle === THEME.side.player.core ? [at] : []));
+  assert.ok(lamps[1] > veil && lamps[1] < ctx.calls.findIndex((call) => call.name === 'fillText' && call.args[0] === 'KM/H'), 'and the lamp on its canopy lit again over the veil');
+  assert.ok(veil < ctx.calls.findIndex((call) => call.name === 'fillText' && call.args[0] === 'KM/H'), 'and under the display');
+  assert.ok(255 * (1 - 0.024) + 17 * 0.024 < 250);
 });

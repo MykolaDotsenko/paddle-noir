@@ -466,3 +466,63 @@ test('Warp bridge hotkeys G/R/F fire once while W/N remain one-shot nitro inputs
   });
   assert.equal(commands.length, 3, 'text inputs do not fire weapons');
 });
+
+// A roll, in Warp.
+
+/** The event, as if it came so many milliseconds after the page did. */
+const timed = (event, at) => Object.defineProperty(event, 'timeStamp', { value: at });
+const tapKey = (window, code, at) => {
+  window.dispatchEvent(timed(keyEvent('keydown', { code }), at));
+  window.dispatchEvent(timed(keyEvent('keyup', { code }), at + 40));
+};
+
+test('the same way steered twice in quick succession asks for a roll that way, once', () => {
+  const { input, window } = setup();
+
+  tapKey(window, 'KeyA', 1000);
+  assert.equal(input.snapshot().roll, undefined);
+  tapKey(window, 'ArrowLeft', 1180);
+  assert.equal(input.snapshot().roll, -1);
+  assert.equal(input.snapshot().roll, undefined, 'told once');
+  tapKey(window, 'KeyA', 1300);
+  assert.equal(input.snapshot().roll, undefined, 'a third tap begins again');
+
+  tapKey(window, 'KeyD', 2000);
+  tapKey(window, 'KeyD', 2600);
+  assert.equal(input.snapshot().roll, undefined, 'too slow');
+  tapKey(window, 'KeyA', 2700);
+  assert.equal(input.snapshot().roll, undefined, 'nor one way and then the other');
+});
+
+test('a key rolls the way the craft is steered, or to the right; held, it asks once', () => {
+  const { input, window } = setup();
+
+  assert.ok(press(window, { code: 'KeyS' }).defaultPrevented);
+  assert.equal(input.snapshot().roll, 1);
+  press(window, { code: 'KeyS', repeat: true });
+  assert.equal(input.snapshot().roll, undefined);
+  press(window, { code: 'KeyA' });
+  press(window, { code: 'ArrowDown' });
+  assert.equal(input.snapshot().roll, -1);
+
+  press(window, { code: 'ArrowDown' });
+  window.dispatchEvent(new Event('blur'));
+  assert.equal(input.snapshot().roll, undefined);
+});
+
+test('a flick down rolls the way the finger moves; a slow slide down, and the way back from a swipe up, do not', () => {
+  const { input, surface } = setup();
+  const stroke = (moves) => {
+    for (const [index, [x, y, at]] of moves.entries()) surface.dispatchEvent(timed(touch(index === 0 ? 'pointerdown' : 'pointermove', x, y), at));
+    surface.dispatchEvent(timed(touch('pointerup', 300, 600), moves.at(-1)[2] + 10));
+    const { action, roll } = input.snapshot();
+    return [action, roll];
+  };
+
+  assert.deepEqual(stroke([[300, 560, 1000], [290, 600, 1080]]), [undefined, -1]);
+  assert.deepEqual(stroke([[300, 560, 3000], [306, 580, 3040], [310, 604, 3090]]), [undefined, 1]);
+  assert.deepEqual(stroke([[300, 560, 5000], [300, 580, 5300], [300, 600, 5600]]), [undefined, undefined]);
+  assert.deepEqual(stroke([[300, 560, 7000], [360, 596, 7080]]), [undefined, undefined], 'mostly sideways is steering');
+  assert.deepEqual(stroke([[300, 600, 9000], [300, 560, 9060], [300, 600, 9160]]), [true, undefined], 'up, and back');
+  assert.deepEqual(stroke([[300, 560, 11000], [300, 600, 11060], [300, 560, 11160]]), [undefined, 1], 'down, and back, lights no nitro');
+});

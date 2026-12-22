@@ -4,7 +4,6 @@ import { AudioOutput } from './src/adapters/audio-output.js';
 import { BrowserDevice } from './src/adapters/browser-device.js';
 import { BrowserFrameScheduler } from './src/adapters/browser-frame-scheduler.js';
 import { CanvasRenderer } from './src/adapters/canvas-renderer.js';
-import { drawCraftPortrait } from './src/adapters/canvas/warp-craft.js';
 import { DomGameView } from './src/adapters/dom-game-view.js';
 import { DomHangar } from './src/adapters/dom-hangar.js';
 import { DomSignalLog } from './src/adapters/dom-signal-log.js';
@@ -72,7 +71,7 @@ const controller = new GameController({
 // The hangar saves what the player buys and tunes and has the menu drawn again, so the next cup
 // flies the craft as it now is; the Signal Log keeps the story between cups.
 const redraw = () => controller.handleCommand(GAME_COMMAND.RESET);
-const hangar = new DomHangar({ root: arena, catalog: MATCH_CATALOG.hangar, preferences, portrait: drawCraftPortrait, onChange: redraw });
+const hangar = new DomHangar({ root: arena, catalog: MATCH_CATALOG.hangar, preferences, portrait: (stand, loadout) => renderer.portrait(stand, loadout), onChange: redraw });
 
 controller.connect();
 hangar.connect();
