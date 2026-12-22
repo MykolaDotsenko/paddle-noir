@@ -341,7 +341,7 @@ export function warpControlStatus(state, config) {
       race.shieldTime > 0 ? 'ONLINE' : race.shieldCooldown > 0 ? clock(race.shieldCooldown) : 'READY',
       recharged(race.shieldCooldown, rules.shieldRecharge)),
     warp: ready(race.abilityCooldown === 0,
-      race.abilityTime > 0 ? 'ENGAGED' : race.abilityCooldown > 0 ? clock(race.abilityCooldown) : 'READY',
+      race.abilityTime > 0 ? 'ACTIVE' : race.abilityCooldown > 0 ? clock(race.abilityCooldown) : 'READY',
       recharged(race.abilityCooldown, WARP_ABILITIES[rules.loadout.kind].cooldown)),
   };
 }

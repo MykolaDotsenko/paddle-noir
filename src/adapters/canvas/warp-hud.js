@@ -324,16 +324,24 @@ function drawProgress(ctx, race, rules, config) {
 function drawStartLights(ctx, state, config, name, qualify, raceIndex, record) {
   const lit = Math.min(3, Math.floor(config.startDelaySeconds - state.serveCountdown) + 1);
   const x = config.width / 2;
-  const y = 150;
+  // Under the craft's systems and its hull, which stand at the sides: a long name is as wide as the board.
+  const y = 206;
 
   ctx.save();
   ctx.textAlign = 'center';
   ctx.font = `900 30px ${FONT}`;
+  // Outlined, since a low sun may stand right behind them.
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = 4;
+  ctx.strokeStyle = 'rgba(5, 6, 15, 0.7)';
   ctx.fillStyle = PAPER;
+  ctx.strokeText(name.toUpperCase(), x, y - 36);
   ctx.fillText(name.toUpperCase(), x, y - 36);
+  const goal = qualify === 1 ? 'WIN IT TO TAKE THE CUP' : `FINISH IN THE TOP ${qualify} TO GO THROUGH`;
   ctx.font = `800 12px ${FONT}`;
   ctx.fillStyle = `rgba(${THEME.amber}, 0.95)`;
-  ctx.fillText(qualify === 1 ? 'WIN IT TO TAKE THE CUP' : `FINISH IN THE TOP ${qualify} TO GO THROUGH`, x, y - 16);
+  ctx.strokeText(goal, x, y - 16);
+  ctx.fillText(goal, x, y - 16);
   ctx.fillStyle = 'rgba(5, 6, 15, 0.85)';
   roundedRect(ctx, x - 66, y, 132, 40, 10);
   ctx.fill();
@@ -350,7 +358,7 @@ function drawStartLights(ctx, state, config, name, qualify, raceIndex, record) {
   const chapter = WARP_STORY[raceIndex];
   if (chapter) {
     ctx.fillStyle = 'rgba(5, 6, 15, 0.82)';
-    roundedRect(ctx, x - 118, y + 52, 236, 40, 9);
+    roundedRect(ctx, x - 118, y + 52, 236, record > 0 ? 58 : 40, 9);
     ctx.fill();
     ctx.font = `900 11px ${FONT}`;
     ctx.fillStyle = `rgba(${THEME.side.player.rgb}, 0.95)`;
@@ -360,11 +368,11 @@ function drawStartLights(ctx, state, config, name, qualify, raceIndex, record) {
     ctx.fillText(`MISSION: ${chapter.mission.toUpperCase()}`, x, y + 84);
   }
 
-  // The time to beat on this course, once the player has one.
+  // The time to beat on this course, once the player has one, on the same plate.
   if (record > 0) {
     ctx.font = `850 11px ${FONT}`;
     ctx.fillStyle = `rgba(${THEME.amber}, 0.9)`;
-    ctx.fillText(`COURSE RECORD ${record.toFixed(2)}s`, x, y + 110);
+    ctx.fillText(`COURSE RECORD ${record.toFixed(2)}s`, x, y + 102);
   }
 
   ctx.restore();

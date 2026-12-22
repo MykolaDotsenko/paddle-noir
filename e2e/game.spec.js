@@ -1593,7 +1593,7 @@ test.describe('in Warp', () => {
     await expect(button('nitro')).toContainText('BURNING');
 
     await page.keyboard.press('e');
-    await expect(button('warp')).toContainText('ENGAGED');
+    await expect(button('warp')).toContainText('ACTIVE');
     await expect(button('warp')).toBeDisabled();
 
     await page.keyboard.press('Escape');
@@ -1667,8 +1667,11 @@ test.describe('in Warp', () => {
     }
 
     await expect(out).toBeVisible();
+    // A race flown again starts from the points the cup had before it, so what stands at the end
+    // is what the last attempt scored: the scoreboard's own number, and more than the record of 10.
     const final = Number(await page.locator('[data-over-score]').textContent());
-    expect(final).toBeGreaterThanOrEqual(100);
+    expect(final).toBe(Number(await points.textContent()));
+    expect(final).toBeGreaterThan(10);
     await expect(page.locator('[data-over-wall]')).toHaveText(new RegExp(`^points · race \\d of ${courses.length} · `));
     await expect(page.locator('[data-over-best-warp]')).toBeVisible();
     // Lost or won, the cup pays out tickets for the hangar; the story's ending is for a cup won.

@@ -997,7 +997,7 @@ export class DomGameView {
 
     const disabled = !system.ready || phase !== GAME_PHASE.RUNNING;
     const charge = String(Math.round(system.charge * 20) / 20);
-    const active = String(['BURNING', 'FIRING', 'ONLINE', 'ENGAGED'].includes(system.status));
+    const active = String(['BURNING', 'FIRING', 'ONLINE', 'ACTIVE'].includes(system.status));
     const shown = `${system.status}|${disabled}|${charge}|${active}`;
 
     if (button.dataset.shown === shown) {

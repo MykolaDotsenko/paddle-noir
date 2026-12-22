@@ -185,10 +185,11 @@ Playwright runs the real application in desktop and mobile Chromium. It reads th
 
 - the application boots without page errors, and Play, `Space`, `Esc` and the menus drive the state machine
 - the paddle follows the mouse, the keyboard takes over while the mouse rests on the board, and `A`/`D` work on a Cyrillic layout
-- on a phone, the court fills the screen, stays in view when a match starts, and the thumb rail steers the paddle; on a 320px-wide phone the heads-up display fits without sideways scrolling and every control of the menu, in every mode, and of the pause screen is fingertip-sized; held sideways, the HUD stands beside a full-height court and the menu sheet fits in every mode
+- on a phone, the court fills the screen, stays in view when a match starts, and the thumb rail steers the paddle; on a 320px-wide phone the heads-up display fits without sideways scrolling and every control of the menu, in every mode, and of the pause screen is fingertip-sized; held sideways, the HUD stands beside a full-height court, the menu sheet fits in every mode, and no older browser squeezes it into the court
 - the first serve counts down from three before the ball moves
 - the first visit opens the tutorial once as a modal dialog; `Space` closes it without starting a match, `Esc` closes it too, and either is remembered; the settings open the same way, and closing them starts nothing
-- the title screen keeps the score, the pause button and the thumb rail back until a match starts, and the court does not move when they appear
+- the title screen keeps the score, the pause button and the thumb rail back until a match starts, and the court does not move when they appear; the rail goes again while the match is paused or over
+- the menu stands still through all seven modes, its court, cards and Play button in the same place to the pixel, and no ball shines through it
 - Rush shows lives as hearts and ends when they run out; two players get their own halves of the board
 - Rush shows the high-score table the arcade left; three letters sign it, by touch or by keyboard, and are remembered; a run short of the best shows the standing and how far the next row is; and a real run, played by following the ball, beats the table's last row, is named for it during the run and on the result screen, and takes its place on the table
 - mode, difficulty, power-up, super and sound choices survive a reload; the Supers switch says where it applies, and the super meter shows in the corner of the court only while supers are on
