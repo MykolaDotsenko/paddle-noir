@@ -19,6 +19,13 @@ const BRIDGE_KEYS = Object.freeze(new Map([
 ]));
 const ABILITY_KEYS = new Set(['KeyE']);
 const SWIPE_UP_PIXELS = 34;
+// A roll, in Warp: the same way steered twice within this long, a key, or a flick down, which
+// must fall this far this fast. A finger that has just flicked one way comes back without
+// asking for the other.
+const ROLL_KEYS = new Set(['ArrowDown', 'KeyS']);
+const DOUBLE_TAP_MS = 270;
+const FLICK_MS = 240;
+const FLICK_REST_MS = 480;
 const STICK_DEAD_ZONE = 0.12;
 const STICK_RADIUS_MIN = 45;
 const STICK_RADIUS_MAX = 88;
@@ -78,6 +85,13 @@ class PaddleInput {
     this.pointerId = null;
     /** @type {{ x: number, y: number } | null} The lowest point of the finger's stroke, which a swipe up rises from. */
     this.low = null;
+    /** @type {{ x: number, y: number, at: number } | null} Where a flick down may have begun, and when. */
+    this.high = null;
+    /**
+     * Until when, by the events' clock, the finger is only coming back: up from a flick down,
+     * or down from a swipe up.
+     */
+    this.back = { up: 0, down: 0 };
   }
 
   release() {
@@ -86,6 +100,7 @@ class PaddleInput {
     this.pointerX = null;
     this.pointerId = null;
     this.low = null;
+    this.high = null;
   }
 
   get axis() {
@@ -126,6 +141,10 @@ export class InputController {
     this.opponent = new PaddleInput();
     /** Whether the player has asked for their extra since the last snapshot. */
     this.action = false;
+    /** Which way they have asked their craft to roll since then: -1, 1, or 0 for not. */
+    this.roll = 0;
+    /** @type {{ way: number, at: number }} The last way steered by a tap, and when. */
+    this.tapped = { way: 0, at: 0 };
     /** @type {Array<[EventTarget, string, EventListener]>} */
     this.listeners = [];
     /** @type {CommandHandler} */
@@ -222,6 +241,10 @@ export class InputController {
         paddle.rightPressed = pressed;
       }
 
+      if (pressed && !event.repeat && paddle === this.player) {
+        this.tap(isLeft ? -1 : 1, event.timeStamp);
+      }
+
       if (pressed && !event.repeat) {
         paddle.pointerX = null; // The most recently used device steers.
         paddle.pointerId = null;
@@ -231,6 +254,22 @@ export class InputController {
     }
 
     return false;
+  }
+
+  /**
+   * A tap that steers: the second of two the same way in quick succession asks for a roll.
+   *
+   * @param {number} way
+   * @param {number} at
+   */
+  tap(way, at) {
+    if (this.tapped.way === way && at - this.tapped.at <= DOUBLE_TAP_MS) {
+      this.roll = way;
+      this.tapped = { way: 0, at };
+      return;
+    }
+
+    this.tapped = { way, at };
   }
 
   /**
@@ -259,6 +298,13 @@ export class InputController {
     if (ACTION_KEYS.has(event.code)) {
       // Held down, it asks once.
       this.action ||= !event.repeat;
+      event.preventDefault();
+      return;
+    }
+
+    if (ROLL_KEYS.has(event.code)) {
+      // The way the craft is being steered, or to the right.
+      this.roll = event.repeat ? this.roll : this.player.axis || 1;
       event.preventDefault();
       return;
     }
@@ -302,6 +348,7 @@ export class InputController {
     this.player.release();
     this.opponent.release();
     this.action = false;
+    this.roll = 0;
     this.clearFlightTouch();
     this.commandHandler(GAME_COMMAND.PAUSE);
   }
@@ -343,7 +390,9 @@ export class InputController {
       if (turnButton) {
         if (isPress && this.warpSteering === 'buttons') {
           const side = /** @type {{ dataset: { warpSteer?: string }, setPointerCapture?: (id: number) => void }} */ (turnButton);
-          this.turnTouches.set(event.pointerId, side.dataset.warpSteer === 'left' ? -1 : 1);
+          const way = side.dataset.warpSteer === 'left' ? -1 : 1;
+          this.turnTouches.set(event.pointerId, way);
+          this.tap(way, event.timeStamp);
           side.setPointerCapture?.(event.pointerId);
           event.preventDefault?.();
         }
@@ -418,6 +467,7 @@ export class InputController {
     const dx = Math.max(-this.stick.radius, Math.min(this.stick.radius, event.clientX - this.stick.x));
     const dy = Math.max(-this.stick.radius, Math.min(this.stick.radius, event.clientY - this.stick.y));
     this.stickAxis = analogFlightAxis(dx, this.stick.radius);
+    this.readFlick(event, isPress);
     if (this.stickKnob) this.stickKnob.style.transform = `translate3d(${dx * 0.53}px, ${dy * 0.53}px, 0)`;
   }
 
@@ -436,6 +486,11 @@ export class InputController {
       return;
     }
 
+    if (this.readFlick(event, isPress) || event.timeStamp < player.back.up) {
+      player.low = { x: event.clientX, y: event.clientY };
+      return;
+    }
+
     if (isPress || !player.low || event.clientY > player.low.y) {
       player.low = { x: event.clientX, y: event.clientY };
       return;
@@ -445,9 +500,39 @@ export class InputController {
 
     if (rise >= SWIPE_UP_PIXELS && rise > Math.abs(event.clientX - player.low.x)) {
       this.action = true;
-      // The next swipe starts from here.
+      // The next swipe starts from here, and the finger's way back down is not a flick.
       player.low = { x: event.clientX, y: event.clientY };
+      player.back.down = event.timeStamp + FLICK_REST_MS;
     }
+  }
+
+  /**
+   * Whether a finger asks for a roll: by a flick down, the way it moves or the way the craft
+   * is steered.
+   *
+   * @param {PointerEvent} event
+   * @param {boolean} isPress
+   * @returns {boolean} whether it has just now
+   */
+  readFlick(event, isPress) {
+    const { player } = this;
+    const here = { x: event.clientX, y: event.clientY, at: event.timeStamp };
+
+    if (isPress || !player.high || here.y < player.high.y || here.at - player.high.at > FLICK_MS || here.at < player.back.down) {
+      player.high = here;
+      return false;
+    }
+
+    const across = here.x - player.high.x;
+
+    if (here.y - player.high.y < SWIPE_UP_PIXELS || here.y - player.high.y <= Math.abs(across)) {
+      return false;
+    }
+
+    this.roll = Math.sign(this.stickAxis) || Math.sign(across) || 1;
+    player.high = here;
+    player.back.up = here.at + FLICK_REST_MS;
+    return true;
   }
 
   /** @param {PointerEvent} event */
@@ -464,13 +549,14 @@ export class InputController {
         // The paddle stays where the finger left it; only the binding is dropped.
         paddle.pointerId = null;
         paddle.low = null;
+        paddle.high = null;
       }
     }
   }
 
   /**
-   * What the players are asking for now. A request for the extra is told once, in the first
-   * snapshot after it was made.
+   * What the players are asking for now. A request for the extra, or for a roll, is told once,
+   * in the first snapshot after it was made.
    *
    * @returns {InputSnapshot}
    */
@@ -482,9 +568,10 @@ export class InputController {
       opponentAxis: this.opponent.axis,
       opponentPointerX: this.opponent.pointerX,
     };
-    const { action } = this;
+    const { action, roll } = this;
     this.action = false;
+    this.roll = 0;
 
-    return action ? { ...snapshot, action } : snapshot;
+    return { ...snapshot, ...(action ? { action } : {}), ...(roll ? { roll } : {}) };
   }
 }

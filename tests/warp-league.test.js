@@ -82,3 +82,21 @@ test('a custom empty rival field safely skips league contracts', () => {
   advanceWarpLeague(race, empty, [], 0, 0.1);
   assert.equal(race.story.bountyClaimed, false);
 });
+
+test('the booth calls the fight as it goes, and tells a chased pilot what to do', () => {
+  const said = (event, changes = {}) => {
+    const race = raceState(WARP_CONFIG, 1);
+    Object.assign(race, { z: 500, ...changes });
+    step(race, race.z - 1, event ? [{ z: 500, x: 0, points: 0, ...event }] : []);
+    return race.story.leagueCall;
+  };
+
+  assert.match(said({ type: 'hostile-launch', pilot: 0 }), /steer twice, or flick down/);
+  assert.match(said({ type: 'dodge', by: 'roll' }), /Return to sender/);
+  assert.match(said({ type: 'wreck' }), /WRECKED/);
+  assert.match(said({ type: 'vent', grade: 'perfect' }), /DIRECT HIT/);
+  assert.match(said({ type: 'hyper' }), /hyperspace/);
+  assert.match(said(null, { z: rules.courses[1].trench[0] - 88 }), /TRENCH AHEAD/);
+  assert.equal(said({ type: 'vent', grade: 'miss' }), '');
+  assert.equal(said({ type: 'dodge', by: 'swerve' }), '');
+});

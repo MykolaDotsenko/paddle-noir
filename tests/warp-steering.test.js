@@ -123,3 +123,23 @@ test('classic drag remains available and the other cabinet modes use original po
   controller.handlePointer(touch(5, 300), true);
   assert.equal(controller.snapshot().pointerX, 400);
 });
+
+test('two quick taps on a steering button, or a flick down on the stick, ask for a roll', () => {
+  const at = (event, timeStamp) => Object.assign(event, { timeStamp });
+  const buttons = input();
+  buttons.configure({ players: 1, warpSteering: 'buttons' });
+  buttons.handlePointer(at(touch(1, 475, 520, button('right')), 1000), true);
+  buttons.releasePointer(touch(1, 475, 520));
+  buttons.handlePointer(at(touch(2, 475, 520, button('right')), 1190), true);
+  assert.equal(buttons.snapshot().roll, 1);
+
+  const stick = input();
+  stick.configure({ players: 1, warpSteering: 'stick' });
+  stick.handlePointer(at(touch(1, 250, 500), 1000), true);
+  stick.handlePointer(at(touch(1, 200, 502), 1100), false);
+  stick.handlePointer(at(touch(1, 200, 503), 1500), false);
+  stick.handlePointer(at(touch(1, 204, 545), 1580), false);
+  const { roll, horizontalAxis } = stick.snapshot();
+  assert.equal(roll, -1, 'the way it is steering');
+  assert.ok(horizontalAxis < 0);
+});

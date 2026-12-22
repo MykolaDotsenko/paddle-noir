@@ -487,13 +487,6 @@ test('a craft\'s flames never add their light to what is under them, so they can
   assert.ok(flames.every(({ brush }) => brush.globalCompositeOperation === 'source-over'));
 });
 
-test('near-field deck panels use perspective-aligned beveled edges on every course', () => {
-  for (let race = 0; race < WARP_COURSES.length; race += 1) {
-    const ctx = frame(game({ race, z: 300, rivals: [] }), 0, true);
-    assert.ok(stroked(ctx, 'rgba(156, 169, 189, 0.24)') > 0, 'course ' + race);
-  }
-});
-
 test('the three expansion worlds have unique sky caches and planetary landmarks', () => {
   const styles = ['rgba(88, 161, 197, 0.82)', 'rgba(249, 105, 35, 0.86)', 'rgba(162, 175, 108, 0.84)'];
   for (let i = 0; i < styles.length; i += 1) {

@@ -1,4 +1,6 @@
 import { mixRgb, roundedRect, THEME } from './theme.js';
+import { MOUNTS, RAISE } from '../model/crafts.js';
+import { placeOf } from '../model/render.js';
 import { drawAirframeDetails } from './warp-airframe-details.js';
 
 /**
@@ -15,6 +17,8 @@ import { drawAirframeDetails } from './warp-airframe-details.js';
  *
  * @import { CraftKind, Loadout } from '../../domain/types.js'
  * @import { GlowSprites } from './court.js'
+ * @import { Light, Pose } from '../model/render.js'
+ * @import { CraftStudio, Shot } from '../model/studio.js'
  *
  * @typedef {readonly (readonly [number, number])[]} Outline corners, in the craft's own units
  *
@@ -49,6 +53,8 @@ import { drawAirframeDetails } from './warp-airframe-details.js';
  * @property {number} now milliseconds, for the lights that blink; 0 holds them still
  * @property {GlowSprites | null} glows the glow sprites, or null to shade each glow in place
  * @property {string} [sky] "r, g, b": the sky its paint and glass reflect
+ * @property {{ key: string, light: Light }} [world] the sky a picture of it is lit by, where there are pictures
+ * @property {'near' | 'far'} [angles] how many angles it is pictured from
  */
 
 /** How large the player's own craft is drawn: it is the nearest to the eye. */
@@ -91,6 +97,8 @@ const POLISH_SCALE = 1;
  * the nacelles and the fins; smaller, they are a few pixels wide, and a flat color reads the same.
  */
 const RICH_SCALE = 0.7;
+/** The smaller of the two sizes a rival is pictured at, for while it is far ahead. */
+const SMALL = 0.45;
 
 /** @type {Readonly<Record<Exclude<CraftKind, 'saucer'>, Blueprint>>} */
 const BLUEPRINTS = Object.freeze({
@@ -244,15 +252,18 @@ function glow(ctx, glows, rgb, x, y, radius) {
  * @param {CraftStyle} style
  * @param {readonly [number, number, number]} engine
  * @param {boolean} rich whether it is near enough for its plume to be shaded
+ * @param {boolean} [halo] whether it glows all round, over whatever is there
  */
-function exhaust(ctx, { flame, nitro, glow: rgb, glows, now }, [x, y, wide], rich) {
+function exhaust(ctx, { flame, nitro, glow: rgb, glows, now }, [x, y, wide], rich, halo = true) {
   const flicker = now === 0 ? 1 : 1 + 0.06 * Math.sin(now / 23 + x * 1.7);
   const length = wide * (1.2 + flame * (nitro ? 7.5 : 5.2)) * flicker;
   const core = length * 0.5;
   const outer = nitro ? NITRO : rgb;
   const inner = nitro ? NITRO_HOT : HOT;
 
-  glow(ctx, glows, outer, x, y + 4, 15 + wide * 1.5);
+  if (halo) {
+    glow(ctx, glows, outer, x, y + 4, 15 + wide * 1.5);
+  }
 
   ctx.beginPath();
   ctx.moveTo(x - wide * 0.9, y);
@@ -1030,6 +1041,16 @@ function disc(ctx, style, fine) {
  */
 export function drawHull(ctx, style) {
   const { kind, cockpit, x, y, scale, bank, now } = style;
+  const shot = style.world
+    // A rival is pictured at two sizes, for near and for far.
+    ? style.glows?.studio?.shot(style, style.world, style.angles === 'far' ? (scale > SMALL ? 1 : SMALL) : scale, style.angles, bank)
+    : null;
+
+  if (shot) {
+    drawModel(ctx, style, shot);
+    return;
+  }
+
   const print = kind === 'saucer' ? null : BLUEPRINTS[kind];
   const engines = print ? print.engines : SAUCER.engines;
   const span = print ? print.span : SAUCER.span;
@@ -1098,6 +1119,80 @@ export function drawHull(ctx, style) {
     // clock stopped, so never with motion reduced.
     if (now !== 0 && (now + span * 37) % STROBE_MS < STROBE_ON_MS) {
       navigationLight(ctx, STROBE, 0, print ? Math.max(...print.body.map(([, y]) => y)) + 1.5 : -12, true);
+    }
+  }
+
+  ctx.restore();
+}
+
+/**
+ * A craft from its picture: the picture, then its fire out of the nozzles in it, the light along
+ * its back, which on the player's craft is the color of a paddle's core and is where a paddle's
+ * core would be, and the lights on its wing tips. Flying inverted it shows the light on its keel.
+ *
+ * @param {CanvasRenderingContext2D} ctx
+ * @param {CraftStyle} style
+ * @param {Shot} shot
+ */
+function drawModel(ctx, style, shot) {
+  const { kind, cockpit, x, y, scale, bank, now, flame } = style;
+  const mounts = MOUNTS[kind];
+  const pose = { raise: RAISE, roll: bank };
+  const yaw = Math.max(-0.4, Math.min(0.4, style.yaw ?? 0));
+  const pitch = Math.max(-0.3, Math.min(0.3, style.pitch ?? 0));
+  const size = 1 / shot.scale;
+  const fine = scale >= DETAIL_SCALE;
+
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(scale, scale);
+
+  if (yaw || pitch) {
+    // A little to one side, or its nose up.
+    ctx.transform(1 - Math.abs(yaw) * 0.12, pitch * 0.08, yaw * 0.3, 1 + pitch * 0.35, 0, 0);
+  }
+
+  ctx.save();
+  // What the picture falls short of the roll by.
+  ctx.rotate(bank - shot.roll - TAU * Math.round((bank - shot.roll) / TAU));
+  ctx.drawImage(shot.canvas, -shot.x * size, -shot.y * size, shot.canvas.width * size, shot.canvas.height * size);
+  ctx.restore();
+
+  if (style.active || flame > 1) {
+    // Its nozzles light the skin round them.
+    ctx.globalCompositeOperation = 'soft-light';
+    const at = placeOf(pose, [0, 0, mounts.engines[0][2]]);
+    ctx.fillStyle = gradient(ctx, 0, at.y, 0, at.y - 22, [[0, rgba(style.nitro ? NITRO : style.glow, 0.9)], [1, rgba(style.glow, 0)]]);
+    ctx.fillRect(-mounts.tip[0], at.y - 22, mounts.tip[0] * 2, 22);
+    ctx.globalCompositeOperation = 'source-over';
+  }
+
+  for (const [ex, ey, ez, wide] of mounts.engines) {
+    const at = placeOf(pose, [ex, ey, ez]);
+    exhaust(ctx, style, [at.x, at.y, wide * at.near], fine && scale >= RICH_SCALE, false);
+  }
+
+  const upright = Math.cos(bank) >= 0;
+  const [front, back] = (upright ? mounts.spine : mounts.keel).map((point) => placeOf(pose, point));
+  ctx.strokeStyle = cockpit;
+  ctx.lineWidth = 2.6;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(front.x, front.y);
+  ctx.lineTo(back.x, back.y);
+  ctx.stroke();
+
+  if (fine) {
+    const blink = now === 0 ? 1 : Math.floor(now / 380) % 2;
+
+    for (const side of [-1, 1]) {
+      const at = placeOf(pose, [side * mounts.tip[0], mounts.tip[1], mounts.tip[2]]);
+      navigationLight(ctx, side < 0 ? PORT : STARBOARD, at.x, at.y, blink === (side < 0 ? 0 : 1));
+    }
+
+    if (now !== 0 && upright && (now + mounts.tip[0] * 37) % STROBE_MS < STROBE_ON_MS) {
+      const at = placeOf(pose, mounts.tail);
+      navigationLight(ctx, STROBE, at.x, at.y, true);
     }
   }
 
@@ -1205,19 +1300,107 @@ export function drawShield(ctx, x, y, scale, shields, now) {
  * The craft as it stands in the hangar: on a lit pad over a floor of neon lines, from the
  * same side it is seen in a race, its engines idling.
  *
+ * With a studio at hand it is then pictured there, from its quarter, and that picture takes the
+ * drawing's place as soon as it is taken, unless the hangar has moved on to another craft.
+ *
  * @param {HTMLCanvasElement} canvas
  * @param {Loadout} loadout
+ * @param {CraftStudio | null} [studio]
  */
-export function drawCraftPortrait(canvas, loadout) {
+export function drawCraftPortrait(canvas, loadout, studio = null) {
   const ctx = canvas.getContext('2d');
 
   if (!ctx) {
     return;
   }
 
+  // The studio keeps only the last sitting asked for, so an older one never comes in late.
+  const scale = Math.min(canvas.width / 84, canvas.height / 42);
+  const sits = studio?.sit(loadout, HANGAR_LIGHT, HANGAR_POSE, scale, (shot) => {
+    drawStand(ctx, canvas, loadout);
+    drawSitting(ctx, canvas, loadout, shot);
+  });
+
+  drawStand(ctx, canvas, loadout);
+
+  if (!sits) {
+    drawStanding(ctx, canvas, loadout);
+  }
+}
+
+/** The hangar's light: a cool ceiling, a warm lamp to one side, and the floor's violet from under. */
+const HANGAR_LIGHT = Object.freeze({
+  zenith: Object.freeze(/** @type {const} */ ([92, 112, 168])),
+  horizon: Object.freeze(/** @type {const} */ ([196, 206, 236])),
+  ground: Object.freeze(/** @type {const} */ ([44, 26, 78])),
+  rim: Object.freeze(/** @type {const} */ ([139, 92, 246])),
+  sun: Object.freeze(/** @type {const} */ ([-0.45, 0.78, -0.44])),
+  sunlight: Object.freeze(/** @type {const} */ ([255, 238, 214])),
+});
+/** From behind its quarter and above, its nose away to one side. */
+const HANGAR_POSE = Object.freeze({ raise: 0.44, roll: 0, yaw: 0.62 });
+
+/**
+ * The craft as the studio pictured it, its engines idling and its lights on.
+ *
+ * @param {CanvasRenderingContext2D} ctx
+ * @param {HTMLCanvasElement} canvas
+ * @param {Loadout} loadout
+ * @param {Shot} shot
+ */
+function drawSitting(ctx, { width, height }, loadout, shot) {
+  const mounts = MOUNTS[loadout.kind];
+  const { scale } = shot;
+
+  ctx.save();
+  ctx.translate(width / 2, height * 0.5);
+  ctx.drawImage(shot.canvas, -shot.x, -shot.y);
+  ctx.scale(scale, scale);
+
+  for (const [ex, ey, ez, wide] of mounts.engines) {
+    const at = placeOf(HANGAR_POSE, [ex, ey, ez]);
+    const glowing = ctx.createRadialGradient(at.x, at.y, 0, at.x, at.y, wide * 1.7);
+    glowing.addColorStop(0, `rgba(${HOT}, 0.8)`);
+    glowing.addColorStop(0.35, `rgba(${loadout.glow}, 0.55)`);
+    glowing.addColorStop(1, `rgba(${loadout.glow}, 0)`);
+    ctx.fillStyle = glowing;
+    ctx.beginPath();
+    ctx.arc(at.x, at.y, wide * 1.7, 0, TAU);
+    ctx.fill();
+  }
+
+  const [front, back] = mounts.spine.map((point) => placeOf(HANGAR_POSE, point));
+  ctx.strokeStyle = THEME.side.player.core;
+  ctx.lineWidth = 1.6;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(front.x, front.y);
+  ctx.lineTo(back.x, back.y);
+  ctx.stroke();
+
+  for (const side of [-1, 1]) {
+    const at = placeOf(HANGAR_POSE, [side * mounts.tip[0], mounts.tip[1], mounts.tip[2]]);
+    navigationLight(ctx, side < 0 ? PORT : STARBOARD, at.x, at.y, true);
+  }
+
+  ctx.restore();
+
+  if (loadout.shields > 0) {
+    drawShield(ctx, width / 2, height * 0.5, scale * 0.94, loadout.shields, 0);
+  }
+}
+
+/**
+ * The hangar's floor and the lit pad on it.
+ *
+ * @param {CanvasRenderingContext2D} ctx
+ * @param {HTMLCanvasElement} canvas
+ * @param {Loadout} loadout
+ */
+function drawStand(ctx, canvas, loadout) {
+
   const { width, height } = canvas;
   const x = width / 2;
-  const y = height * 0.52;
   const scale = Math.min(width / 96, height / 54);
   const floor = height * 0.78;
   const back = ctx.createRadialGradient(x, floor, 0, x, floor, width * 0.6);
@@ -1252,6 +1435,20 @@ export function drawCraftPortrait(canvas, loadout) {
   ctx.ellipse(x, floor, scale * 42, scale * 7, 0, 0, Math.PI * 2);
   ctx.stroke();
   drawUnderglow(ctx, loadout.glow, x, floor, scale * 46, 1);
+}
+
+/**
+ * The craft drawn as it is in a race, where there is no studio.
+ *
+ * @param {CanvasRenderingContext2D} ctx
+ * @param {HTMLCanvasElement} canvas
+ * @param {Loadout} loadout
+ */
+function drawStanding(ctx, { width, height }, loadout) {
+  const x = width / 2;
+  const y = height * 0.52;
+  const scale = Math.min(width / 96, height / 54);
+
   drawHull(ctx, {
     kind: loadout.kind,
     paint: loadout.paint,

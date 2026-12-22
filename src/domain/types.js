@@ -181,14 +181,16 @@
  *
  * @typedef {'bolt' | 'super' | 'ram'} DownCause
  *
- * @typedef {'ring' | 'pad' | 'ramp' | 'gate' | 'crate' | 'cell' | 'mine' | 'debris' | 'cargo'} TrackItemKind
+ * @typedef {'ring' | 'pad' | 'ramp' | 'gate' | 'crate' | 'cell' | 'mine' | 'debris' | 'cargo'
+ *   | 'chip' | 'repair' | 'turret' | 'vent' | 'hyper'} TrackItemKind
  *
  * @typedef {object} TrackItem Something on a Warp course, where it stands.
  * @property {number} id
  * @property {TrackItemKind} kind a ring to fly through, a boost pad to fly over, a ramp to jump
  *   from, a gate, which is a barrier across the lane with a gap to thread, a crate with a
  *   rocket in it or a cell of nitro to pick up, or something to fly round: a mine, a drifting
- *   piece of debris, or a slow cargo craft
+ *   piece of debris, or a slow cargo craft; a chip, worth points, or a repair for the hull; a
+ *   turret on the wall of a trench, or the shaft at its end; and the gate to hyperspace
  * @property {number} z how far along the course, in meters
  * @property {number} x across the lane, from -1 at its left edge to 1 at its right; a gate's gap
  * @property {number} sway how far it drifts to either side, across the lane, as time goes
@@ -223,6 +225,22 @@
  * @property {number} x
  * @property {number} target the rival it homes on, by its id
  *
+ * @typedef {object} Hostile A rocket a rival has sent after the player.
+ * @property {number} id
+ * @property {number} z
+ * @property {number} x
+ * @property {number} pilot who sent it
+ * @property {number} left seconds before it gives up
+ *
+ * @typedef {{ id: number, z: number, x: number }} Trap A mine the player has left for whoever follows.
+ *
+ * @typedef {object} Strike A turret's shot on its way.
+ * @property {number} turret what fired it, by its place among the course's items' ids
+ * @property {number} x where across the lane it lands: where the player was when it was fired
+ * @property {number} in seconds until it lands
+ *
+ * @typedef {'guns' | 'rocket' | 'ram' | 'super' | 'mine' | 'core'} TakedownCause
+ *
  * @typedef {object} WarpState A Warp race and the cup it is part of.
  * @property {number} race the race being flown, from 0
  * @property {WarpStoryState} story the optional chapter mission, transmissions and prior recovered signal fragments
@@ -249,6 +267,27 @@
  * @property {number} shieldCooldown seconds until the emergency field can deploy again
  * @property {number} abilityCooldown seconds before the signature craft system can be fired again
  * @property {number} abilityTime remaining seconds of the active signature system
+ * @property {number} hull what is left of the craft's hull
+ * @property {number} wrecks how often the craft has been wrecked in the race
+ * @property {number} roll seconds left of a roll
+ * @property {number} rollIn seconds before the craft can roll again
+ * @property {number} rollWay which way it last rolled: -1 to the left, 1 to the right
+ * @property {boolean} rolled whether it has rolled in the jump it is in
+ * @property {number} redline how many bars of nitro in a row were lit just as the last burned out
+ * @property {number} hyper seconds left in hyperspace
+ * @property {number} chips chips picked up in the race
+ * @property {number} chipRun chips picked up in a row, of the run being flown
+ * @property {number} hunt how far a rival behind has locked on to the player, from 0 to 1
+ * @property {number} hunter who that is, by its id; 0 for nobody
+ * @property {number} huntIn seconds before a rival may lock on again
+ * @property {readonly Hostile[]} hostiles rockets after the player
+ * @property {readonly Trap[]} traps mines the player has dropped
+ * @property {readonly Strike[]} strikes turrets' shots on their way
+ * @property {number} turretIn seconds before a turret fires again
+ * @property {readonly number[]} downed turrets knocked out, by their ids
+ * @property {number} aimTurret the turret the guns are firing at, by its id; 0 for none
+ * @property {number} wear how much the guns have worn that turret
+ * @property {number} wearOf the turret that is worn, by its id
  * @property {number} shield hits the craft's shield still takes in its place
  * @property {number} rockets rockets aboard
  * @property {number} lock how far the rockets have locked on to a rival, from 0 to 1
@@ -314,15 +353,31 @@
  *   | { type: 'boost', z: number, x: number, by: 'pad' | 'slingshot' | 'super' | 'drift' | 'start' }
  *   | { type: 'crash', z: number, x: number, kind: TrackItemKind, pilot?: number }
  *   | { type: 'jump', z: number, x: number, pilot?: number }
- *   | { type: 'land', z: number, x: number, points: number }
+ *   | { type: 'land', z: number, x: number, points: number, rolled: boolean }
  *   | { type: 'gate', grade: 'perfect' | 'good', z: number, x: number, points: number }
  *   | { type: 'drift-ready', z: number, x: number }
  *   | { type: 'flow', multiplier: number }
  *   | { type: 'mine-drop', pilot: number, z: number, x: number }
  *   | { type: 'near-miss', z: number, x: number, points: number }
  *   | { type: 'bump', z: number, x: number }
- *   | { type: 'takedown', pilot: number, z: number, x: number, points: number, by: 'guns' | 'rocket' | 'ram' | 'super' }
+ *   | { type: 'takedown', pilot: number, z: number, x: number, points: number, by: TakedownCause }
  *   | { type: 'nitro', z: number, x: number }
+ *   | { type: 'redline', level: number, z: number, x: number }
+ *   | { type: 'roll', way: number, z: number, x: number }
+ *   | { type: 'hunted', pilot: number, z: number, x: number }
+ *   | { type: 'hostile-launch', pilot: number, z: number, x: number }
+ *   | { type: 'dodge', by: 'roll' | 'swerve' | 'mine', z: number, x: number, points: number }
+ *   | { type: 'hull-hit', by: 'rocket' | 'bolt', z: number, x: number, left: number }
+ *   | { type: 'wreck', z: number, x: number }
+ *   | { type: 'trap', z: number, x: number }
+ *   | { type: 'turret-fire', z: number, x: number }
+ *   | { type: 'strike-miss', z: number, x: number }
+ *   | { type: 'deflect', z: number, x: number, points: number }
+ *   | { type: 'turret-down', z: number, x: number, points: number }
+ *   | { type: 'vent', grade: 'perfect' | 'miss', z: number, x: number, points: number }
+ *   | { type: 'hyper', z: number, x: number, points: number }
+ *   | { type: 'hyper-exit', z: number, x: number }
+ *   | { type: 'chip', run: number, whole: boolean, z: number, x: number, points: number }
  *   | { type: 'warp-system', system: 'guns' | 'shield', z: number, x: number }
  *   | { type: 'craft-ability', kind: CraftKind, z: number, x: number }
  *   | { type: 'story-complete', race: number, points: number, reward: 'nitro' | 'shield' | 'rocket' }
@@ -330,7 +385,7 @@
  *   | { type: 'gun-fire', z: number, x: number }
  *   | { type: 'rocket-launch', pilot: number, z: number, x: number }
  *   | { type: 'explosion', z: number, x: number }
- *   | { type: 'ammo', kind: 'rocket' | 'nitro', z: number, x: number }
+ *   | { type: 'ammo', kind: 'rocket' | 'nitro' | 'repair', z: number, x: number }
  *   | { type: 'shield-hit', z: number, x: number, left: number }
  *   | { type: 'smash', kind: TrackItemKind, z: number, x: number, points: number }
  *   | { type: 'overtake', place: number, pilot: number, points: number }
@@ -393,6 +448,8 @@
  * @property {number | null} opponentPointerX
  * @property {boolean} [action] Whether the player has just asked for their craft's extra: in
  *   Warp, a bar of nitro. A press, not a hold: true for one step.
+ * @property {number} [roll] Which way the player has just asked their craft to roll, in Warp: -1
+ *   to the left, 1 to the right. A press too: for one step.
  *
  * @typedef {{ kind: 'match', winningScore: number } | { kind: 'rush', lives: number } | { kind: 'bricks', lives: number } | { kind: 'nova', lives: number } | { kind: 'warp', lives: number }} Rules
  *
@@ -430,6 +487,7 @@
  * @property {number} nitroSeconds how long a bar burns
  * @property {number} drift how long a drift takes to charge, as a share of the game's
  * @property {number} spin how long a crash spins it, as a share of the game's
+ * @property {number} hull what it takes to wreck it
  * @property {number} shields hits its shield takes in its place, a race
  * @property {number} damage what its guns do to a rival's hull, a second
  * @property {number} rockets rockets it carries at most
@@ -451,9 +509,14 @@
  * @property {readonly (readonly [number, number, number])[]} hills the waves its height is the sum
  *   of: how high each is, in heights of the eye above the lane, how long, in meters, and where
  *   along itself it begins, from 0 to 1
- * @property {{ rings: number, pads: number, mines: number, debris: number, cargo: number, ramps: number, gates: number, crates: number, cells: number }} every
- *   meters between one ring, pad, mine, piece of debris, cargo craft, ramp, gate, rocket crate or
- *   nitro cell and the next; 0 for none
+ * @property {{ rings: number, pads: number, mines: number, debris: number, cargo: number, ramps: number, gates: number, crates: number, cells: number, chips?: number, repairs?: number }} every
+ *   meters between one ring, pad, mine, piece of debris, cargo craft, ramp, gate, rocket crate,
+ *   nitro cell, run of chips or repair and the next; 0 for none
+ * @property {readonly [number, number]} [trench] where along the course it runs between the walls of
+ *   a trench, turrets on them, in meters from the start
+ * @property {readonly [number, number]} [hyper] where its gate to hyperspace is, along it and across
+ * @property {number} [hunt] seconds between one rocket the rivals send after the player and the next
+ *   lock; none if left out
  * @property {readonly Pilot[]} pilots the field the player races, slowest first
  * @property {number} qualify the worst place that goes through to the next race
  *
@@ -477,6 +540,28 @@
  * @property {number} airSeconds how long a jump lasts
  * @property {number} gateGap half the width of a gate's gap
  * @property {number} gateCenter how near the gap's middle counts as threading it
+ * @property {number} crashDamage what a crash takes off the hull
+ * @property {number} wreckSeconds how long a wreck spins
+ * @property {number} wreckSpeed share of its speed it keeps
+ * @property {number} repairHull what a repair puts back on the hull
+ * @property {number} chipPoints
+ * @property {number} rollSeconds how long a roll lasts
+ * @property {number} rollEvery seconds from the start of a roll to the next
+ * @property {number} huntSeconds how long a rival takes to lock on to the player
+ * @property {number} hostileSpeed how fast its rocket flies, in meters a second
+ * @property {number} hostileDamage
+ * @property {number} hostileSlow share of its speed a craft keeps when one hits it
+ * @property {number} turretEvery seconds between the shots of a trench's turrets
+ * @property {number} turretHull what the guns must do to one to knock it out
+ * @property {number} strikeSeconds how long a turret's shot takes to land where it was aimed
+ * @property {number} boltDamage
+ * @property {number} boltSlow share of its speed a craft keeps when a turret hits it
+ * @property {number} ventReach how near the middle of a trench's shaft counts as over it
+ * @property {number} ventBoost seconds of boost from its blast
+ * @property {number} hyperReach how near the middle of the gate to hyperspace counts as through it
+ * @property {number} hyperSeconds
+ * @property {number} hyperSpeed
+ * @property {number} gunEvery how often the guns' fire is told of, in seconds
  * @property {number} nearMiss how much nearer than a hit counts as a near miss
  * @property {number} draft how far behind a rival, in meters, its slipstream reaches
  * @property {number} slipSeconds how long a slipstream takes to build to a slingshot

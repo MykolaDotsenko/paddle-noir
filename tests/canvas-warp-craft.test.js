@@ -439,7 +439,7 @@ test('the guns\' tracers run from the craft\'s muzzles to the rival they bear on
 test('a rocket\'s lock closes four corners in on its rival, amber, then red with the word once it is nearly whole', () => {
   const target = rival({ z: 330 });
   const locking = (lock) => frame(game({ rivals: [target], lockOn: target.id, lock }));
-  const size = (lock) => Math.max(...callsNamed(locking(lock), 'lineTo').filter(({ brush }) => String(brush.strokeStyle).includes(THEME.amber) || String(brush.strokeStyle).includes(THEME.red)).map((call) => Math.abs(call.args[0])));
+  const size = (lock) => Math.max(...callsNamed(locking(lock), 'lineTo').filter(({ brush }) => [`rgba(${THEME.amber}, 0.95)`, `rgba(${THEME.red}, 0.95)`].includes(brush.strokeStyle)).map((call) => Math.abs(call.args[0])));
 
   assert.equal(stroked(locking(0.3), `rgba(${THEME.amber}, 0.95)`), 1);
   assert.equal(stroked(locking(0.9), `rgba(${THEME.red}, 0.95)`), 1);

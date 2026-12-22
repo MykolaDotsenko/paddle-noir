@@ -2,9 +2,11 @@ import { curveAt, heightAt, ITEM_RADIUS, itemX, laneX, onRumble } from '../../do
 import { FONT, mixRgb, roundedRect, SUPER_STYLE, THEME } from './theme.js';
 import { drawCell, drawCrate, drawHullBar, weapons } from './warp-combat.js';
 import { CRAFT_SCALE, drawHull, drawShield, drawUnderglow, spanOf } from './warp-craft.js';
-import { airframeLight, drawCinematicGrade, drawEngineWake, drawFlightAtmosphere, drawJumpLighting, drawTrackLighting } from './warp-lighting.js';
-import { drawSurfaceMaterial } from './warp-materials.js';
-import { CORE_LIGHT, drawDust, drawSky, fogLevel, hash, HORIZON, LOOKS, PAD, paletteOf, roadside } from './warp-scenery.js';
+import { airframeLight, drawCinematicGrade, drawEngineWake, drawFlightAtmosphere, drawJumpLighting, modelLight } from './warp-lighting.js';
+import { drawChip, drawHyperGate, drawHyperspace, drawRepair, drawTurret, drawVent, duel } from './warp-duel.js';
+import { drawProp } from './warp-props.js';
+import { CORE_LIGHT, drawDust, drawSky, hash, HORIZON, LOOKS, paletteOf, roadside } from './warp-scenery.js';
+import { DRAW_STRETCHES, LANE, lanePieces, quad, SLIP_ACROSS } from './warp-track.js';
 
 /**
  * The Warp game on the canvas, seen from just behind the player's craft: a neon lane that
@@ -21,27 +23,20 @@ import { CORE_LIGHT, drawDust, drawSky, fogLevel, hash, HORIZON, LOOKS, PAD, pal
  * @import { Course, GameConfig, GameState, Pilot, Racer, TrackItem, WarpConfig, WarpState } from '../../domain/types.js'
  * @import { GlowSprites } from './court.js'
  * @import { Scene, Spot, Sprite, Trail, View } from './warp-scenery.js'
- *
- * @typedef {{ left: Spot, right: Spot, stretch: number }} Row the lane's two edges at the start of a stretch
  */
 
 /** The eye is this far behind the player's craft. */
 const EYE_BEHIND = 7;
 /** Things nearer the eye than this are out of sight. */
 const NEAR = 0.7;
-/** How far ahead the lane is drawn, in stretches. */
-const DRAW_STRETCHES = 64;
 /** How hard a bend of 1 turns the lane, across it, for each stretch along it. */
 const BEND = 0.02;
-/** The lane's edge, rumble strips and all, in half lanes from its middle. */
-const LANE = 1.08;
 /** How far the camera leans for a bend of 1, and at most, in radians. */
 const LEAN_PER_BEND = 0.022;
 const MAX_LEAN = 0.045;
 /** A rival's slipstream is drawn while it is this near ahead; where the player sits in it, as the game has it. */
 const TRAIL_METERS = 90;
 const SLIP_FROM = 1.5;
-const SLIP_ACROSS = 0.22;
 /** At speed the view stretches out ahead, from a little over cruising speed, by at most this. */
 const STRETCH_FROM = 1.04;
 const MAX_STRETCH = 0.2;
@@ -56,9 +51,6 @@ const RIVAL_SIZE = 1.2;
 const VAPOR = '214, 233, 255';
 /** The blue of nitro: its fire, its light on the lane and its streaks. */
 const NITRO_LIGHT = '125, 211, 252';
-/** Lines on the ground beside the lane, in half lanes from its middle. */
-const GRID_LINES = Object.freeze([-9, -6.5, -4.5, -3, -2, 2, 3, 4.5, 6.5, 9]);
-const STRIP_DARK = 'rgba(5, 6, 15, 0.9)';
 const CHECKER = 'rgba(226, 232, 240, 0.85)';
 
 /** @type {WeakMap<Course, { at: Float64Array, slope: Float64Array }>} */
@@ -228,10 +220,11 @@ export function drawWarp(ctx, state, config, now, glows, reducedMotion = false) 
     return;
   }
 
-  const look = LOOKS[rules.courses[race.race].theme];
+  const { theme } = rules.courses[race.race];
+  const look = LOOKS[theme];
   const view = viewOf(race, config, reducedMotion);
   /** @type {Scene} */
-  const scene = { ctx, look, palette: paletteOf(look), view, race, config, now, glows, still: reducedMotion, trails: trailsOf(state, config) };
+  const scene = { ctx, look, theme, palette: paletteOf(look), view, race, config, now, glows, still: reducedMotion, trails: trailsOf(state, config), lit: litBy(state, config) };
 
   ctx.save();
 
@@ -242,142 +235,37 @@ export function drawWarp(ctx, state, config, now, glows, reducedMotion = false) 
     ctx.translate(-state.player.x, -view.craftY);
   }
 
-  drawSky(scene);
+  // Well inside hyperspace there is nothing else to see.
+  const inside = race.hyper > 0.3 && race.hyper < rules.hyperSeconds - 0.25;
+  /** @type {Sprite[]} */
+  const sprites = [];
 
-  const sprites = [...lanePieces(scene), ...field(scene, state), ...roadside(scene)];
+  if (!inside) {
+    drawSky(scene);
+    sprites.push(...lanePieces(scene), ...field(scene, state), ...roadside(scene));
+  }
+
+  if (race.hyper > 0) {
+    sprites.push({ depth: EYE_BEHIND + 0.02, draw: () => drawHyperspace(scene) });
+  }
+
+  sprites.push({ depth: EYE_BEHIND, draw: () => drawCraft(scene, state) });
   sprites.sort((a, b) => b.depth - a.depth);
 
   for (const sprite of sprites) {
     sprite.draw();
   }
 
-  if (!reducedMotion) {
+  if (!reducedMotion && race.hyper === 0) {
     drawDust(scene);
   }
 
   ctx.restore();
 
-  if (!reducedMotion) {
+  if (!reducedMotion && race.hyper === 0) {
     drawRush(scene);
   }
   drawCinematicGrade(scene);
-}
-
-/**
- * The lane, a piece a stretch: each is painted in its turn among everything else, far to near.
- *
- * @param {Scene} scene
- * @returns {Sprite[]}
- */
-function lanePieces(scene) {
-  const { view } = scene;
-  const first = Math.floor(view.eye / view.segment);
-  /** @type {Row[]} */
-  const rows = [];
-
-  for (let stretch = first; stretch <= first + DRAW_STRETCHES; stretch += 1) {
-    const left = view.project(stretch * view.segment, -LANE);
-    const right = view.project(stretch * view.segment, LANE);
-
-    if (left && right) {
-      rows.push({ left, right, stretch });
-    }
-  }
-
-  return rows.slice(1).map((far, index) => ({ depth: far.left.depth, draw: () => drawPiece(scene, rows[index], far) }));
-}
-
-/**
- * A stretch of the course: the ground it lies on, with its grid, or the sides of the slab where
- * the lane hangs in the air; its surface, in bands that rush toward the craft; its rumble
- * strips and dashed lines; and its two glowing edges. A stretch over a crest, facing away, is
- * not there to be seen.
- *
- * @param {Scene} scene
- * @param {Row} near
- * @param {Row} far
- */
-function drawPiece(scene, near, far) {
-  const { ctx, palette, race, view, config } = scene;
-  if (far.left.y >= near.left.y) {
-    return;
-  }
-
-  const level = fogLevel(far.left.depth);
-  // Whole stretches, counted from before the start line too.
-  const band = (Math.floor(near.stretch / 2) & 1) === 0;
-  const finish = near.stretch * view.segment <= race.course.length && far.stretch * view.segment > race.course.length;
-
-  if (palette.ground) {
-    ctx.fillStyle = palette.ground[Math.floor(near.stretch / 4) & 1][level];
-    ctx.fillRect(-PAD, far.left.y, config.width + PAD * 2, near.left.y - far.left.y + 1);
-
-    if (palette.grid) {
-      const nearMiddle = (near.left.x + near.right.x) / 2;
-      const nearUnit = (near.right.x - near.left.x) / (LANE * 2);
-      const farMiddle = (far.left.x + far.right.x) / 2;
-      const farUnit = (far.right.x - far.left.x) / (LANE * 2);
-
-      ctx.strokeStyle = palette.grid;
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-
-      if (near.stretch % 3 === 0) {
-        ctx.moveTo(-PAD, near.left.y);
-        ctx.lineTo(config.width + PAD, near.left.y);
-      }
-
-      for (const offset of GRID_LINES) {
-        ctx.moveTo(nearMiddle + offset * nearUnit, near.left.y);
-        ctx.lineTo(farMiddle + offset * farUnit, far.left.y);
-      }
-
-      ctx.stroke();
-    }
-  } else {
-    // The lane is a slab hanging in the air: its sides show under its edges.
-    for (const side of /** @type {const} */ (['left', 'right'])) {
-      quad(ctx, near[side], far[side], { x: far[side].x, y: far[side].y + 18 * far[side].scale }, { x: near[side].x, y: near[side].y + 18 * near[side].scale }, palette.skirt);
-    }
-  }
-
-  // The surface.
-  quad(ctx, near.left, near.right, far.right, far.left, palette.lane[band ? 0 : 1][level]);
-  drawTrackLighting(scene, near, far);
-  drawSurfaceMaterial(scene, near, far);
-  drawTrails(scene, near, far);
-
-  // Rumble strips.
-  const strip = band ? palette.stripe : STRIP_DARK;
-  quad(ctx, near.left, inset(near, 0.05), inset(far, 0.05), far.left, strip);
-  quad(ctx, inset(near, 0.95), near.right, far.right, inset(far, 0.95), strip);
-
-  // Dashed lines a third of the way in from each edge.
-  if (band) {
-    for (const share of [0.355, 0.645]) {
-      quad(ctx, inset(near, share - 0.004), inset(near, share + 0.004), inset(far, share + 0.004), inset(far, share - 0.004), palette.dash);
-    }
-  }
-
-  if (finish) {
-    for (let square = 0; square < 12; square += 2) {
-      quad(ctx, inset(near, square / 12), inset(near, (square + 1) / 12), inset(far, (square + 1) / 12), inset(far, square / 12), CHECKER);
-    }
-  }
-
-  // The edges, glowing.
-  ctx.lineCap = 'round';
-
-  for (const [width, style] of /** @type {[number, string][]} */ ([[7, palette.edgeGlow], [2.4, palette.edgeCore]])) {
-    ctx.strokeStyle = style;
-    ctx.lineWidth = width;
-    ctx.beginPath();
-    ctx.moveTo(near.left.x, near.left.y);
-    ctx.lineTo(far.left.x, far.left.y);
-    ctx.moveTo(near.right.x, near.right.y);
-    ctx.lineTo(far.right.x, far.right.y);
-    ctx.stroke();
-  }
 }
 
 /**
@@ -407,71 +295,20 @@ export function trailsOf(state, config) {
 }
 
 /**
- * The trails where they cross a stretch of the lane, fading toward their far end.
+ * Every craft low over the lane lights the cells under it, in its own light.
  *
- * @param {Scene} scene
- * @param {Row} near
- * @param {Row} far
+ * @param {GameState} state
+ * @param {GameConfig} config
  */
-function drawTrails({ ctx, trails = [], view }, near, far) {
-  const z0 = near.stretch * view.segment;
-  const z1 = far.stretch * view.segment;
+function litBy(state, config) {
+  const race = /** @type {WarpState} */ (state.warp);
+  const rules = /** @type {WarpConfig} */ (config.warp);
+  const pilots = rules.courses[race.race].pilots;
 
-  for (const trail of trails) {
-    const from = Math.max(z0, trail.from);
-    const to = Math.min(z1, trail.to);
-
-    if (from >= to) {
-      continue;
-    }
-
-    /** Across the lane at a share, that far along the stretch between its two rows. */
-    const at = (/** @type {number} */ z, /** @type {number} */ share) => {
-      const t = (z - z0) / (z1 - z0);
-      const a = inset(near, share);
-      const b = inset(far, share);
-      return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
-    };
-    const middle = (trail.x + LANE) / (LANE * 2);
-    // Brightest just behind the rival, gone at the far end of its slipstream.
-    const fade = ((from + to) / 2 - trail.from) / (trail.to - trail.from);
-    const ribbon = (/** @type {number} */ half, /** @type {string} */ color) => quad(ctx,
-      at(from, middle - half), at(from, middle + half), at(to, middle + half), at(to, middle - half), color);
-
-    if (trail.lit > 0) {
-      ribbon(SLIP_ACROSS / (LANE * 2), `rgba(${trail.rgb}, ${(0.1 + 0.16 * trail.lit) * fade})`);
-    }
-
-    ribbon(0.028, `rgba(${trail.rgb}, ${(0.2 + 0.4 * trail.lit) * fade})`);
-  }
-}
-
-/**
- * @param {Row} row
- * @param {number} share from 0 at the lane's left edge to 1 at its right
- * @returns {{ x: number, y: number }} that far across the lane there
- */
-function inset(row, share) {
-  return { x: row.left.x + (row.right.x - row.left.x) * share, y: row.left.y };
-}
-
-/**
- * @param {CanvasRenderingContext2D} ctx
- * @param {{ x: number, y: number }} a
- * @param {{ x: number, y: number }} b
- * @param {{ x: number, y: number }} c
- * @param {{ x: number, y: number }} d
- * @param {string} color
- */
-function quad(ctx, a, b, c, d, color) {
-  ctx.fillStyle = color;
-  ctx.beginPath();
-  ctx.moveTo(a.x, a.y);
-  ctx.lineTo(b.x, b.y);
-  ctx.lineTo(c.x, c.y);
-  ctx.lineTo(d.x, d.y);
-  ctx.closePath();
-  ctx.fill();
+  return [
+    ...race.rivals.filter((rival) => rival.air === 0 && rival.z > race.z - 4 && rival.z < race.z + 40).map(({ x, z, pilot }) => ({ x, z, rgb: pilots[pilot].rgb })),
+    ...(race.air === 0 ? [{ x: laneX(state, config), z: race.z, rgb: race.nitroBurn > 0 ? NITRO_LIGHT : rules.loadout.glow }] : []),
+  ];
 }
 
 /**
@@ -497,6 +334,7 @@ function field(scene, state) {
   const { view, race, config } = scene;
   const rules = /** @type {WarpConfig} */ (config.warp);
   const pilots = rules.courses[race.race].pilots;
+  const across = laneX(state, config);
   /** @type {Sprite[]} */
   const sprites = [];
 
@@ -509,7 +347,7 @@ function field(scene, state) {
       const spot = view.project(item.z, itemX(item, race.time), item.air ? AIR_RING_LIFT : 0);
 
       if (spot) {
-        sprites.push({ depth: spot.depth, draw: () => drawItem(scene, item, spot) });
+        sprites.push({ depth: spot.depth, draw: () => drawItem(scene, item, spot, across) });
       }
     }
   }
@@ -529,8 +367,7 @@ function field(scene, state) {
     }
   }
 
-  sprites.push({ depth: EYE_BEHIND, draw: () => drawCraft(scene, state) });
-  return [...sprites, ...weapons(scene, state)];
+  return [...sprites, ...weapons(scene, state), ...duel(scene, state)];
 }
 
 /**
@@ -539,8 +376,9 @@ function field(scene, state) {
  * @param {Scene} scene
  * @param {TrackItem} item
  * @param {Spot} spot
+ * @param {number} across where the player is across the lane
  */
-function drawItem(scene, item, spot) {
+function drawItem(scene, item, spot, across) {
   const { ctx, view } = scene;
   const unit = view.reach * spot.scale;
 
@@ -571,6 +409,21 @@ function drawItem(scene, item, spot) {
       break;
     case 'cell':
       drawCell(scene, spot, unit);
+      break;
+    case 'chip':
+      drawChip(scene, item, spot, unit);
+      break;
+    case 'repair':
+      drawRepair(scene, spot, unit);
+      break;
+    case 'turret':
+      drawTurret(scene, item, spot, unit);
+      break;
+    case 'vent':
+      drawVent(scene, item, spot, unit, across);
+      break;
+    case 'hyper':
+      drawHyperGate(scene, spot, unit);
       break;
     case 'cargo':
     default:
@@ -835,7 +688,8 @@ function shadow(ctx, x, y, radius, scale) {
  * @param {Spot} spot
  * @param {number} unit
  */
-function drawMine({ ctx, glows, now, still }, item, { x, y, scale }, unit) {
+function drawMine(scene, item, { x, y, scale }, unit) {
+  const { ctx, glows, now, still } = scene;
   const radius = ITEM_RADIUS.mine * unit;
   const cy = y - radius * 1.6;
   const turn = still ? 0 : now / 900;
@@ -844,6 +698,16 @@ function drawMine({ ctx, glows, now, still }, item, { x, y, scale }, unit) {
   ctx.globalCompositeOperation = 'lighter';
   ctx.drawImage(glows.get(THEME.red), x - radius * 3, cy - radius * 3, radius * 6, radius * 6);
   ctx.globalCompositeOperation = 'source-over';
+
+  // Solid, rocking a little, its light beating.
+  if (drawProp(scene, 'mine', x, cy + radius * 1.3, radius / 9, { turn: still ? 0 : Math.sin(now / 700 + item.id) * 0.3 })) {
+    ctx.fillStyle = `rgba(${THEME.red}, ${still ? 0.5 : 0.35 + 0.35 * Math.sin(now / 170 + item.id)})`;
+    ctx.beginPath();
+    ctx.arc(x, cy, radius * 0.34, 0, Math.PI * 2);
+    ctx.fill();
+    return;
+  }
+
   ctx.strokeStyle = `rgb(${THEME.red})`;
   ctx.lineWidth = Math.max(1, 2 * scale);
 
@@ -874,12 +738,18 @@ function drawMine({ ctx, glows, now, still }, item, { x, y, scale }, unit) {
  * @param {Spot} spot
  * @param {number} unit
  */
-function drawDebris({ ctx, now, still }, item, { x, y, scale }, unit) {
+function drawDebris(scene, item, { x, y, scale }, unit) {
+  const { ctx, now, still } = scene;
   const radius = ITEM_RADIUS.debris * unit;
   const cy = y - radius * 1.3;
   const turn = (still ? 0 : now / 600) + item.id;
 
   shadow(ctx, x, y, radius, scale);
+
+  if (drawProp(scene, item.id % 2 === 0 ? 'rock-a' : 'rock-b', x, cy + radius, radius / 11, { turn })) {
+    return;
+  }
+
   ctx.beginPath();
 
   for (let corner = 0; corner < 7; corner += 1) {
@@ -910,12 +780,27 @@ function drawDebris({ ctx, now, still }, item, { x, y, scale }, unit) {
  * @param {Spot} spot
  * @param {number} unit
  */
-function drawCargo({ ctx, glows, now, still }, { x, y, scale }, unit) {
+function drawCargo(scene, { x, y, scale }, unit) {
+  const { ctx, glows, now, still } = scene;
   const half = ITEM_RADIUS.cargo * unit;
   const high = half * 0.62;
   const top = y - high - 10 * scale;
 
   shadow(ctx, x, y, half, scale);
+
+  if (drawProp(scene, 'hauler', x, y - 6 * scale, half / 26)) {
+    // Its engines, burning.
+    ctx.globalCompositeOperation = 'lighter';
+
+    for (const nozzle of [-0.62, 0, 0.62]) {
+      const reach = half * 0.42;
+      ctx.drawImage(glows.get('96, 165, 250'), x + nozzle * half - reach, y - 6 * scale - half * 0.38 - reach, reach * 2, reach * 2);
+    }
+
+    ctx.globalCompositeOperation = 'source-over';
+    return;
+  }
+
   ctx.fillStyle = '#16142c';
   roundedRect(ctx, x - half, top, half * 2, high, 6 * scale);
   ctx.fill();
@@ -1034,6 +919,8 @@ function drawRival(scene, rival, pilot, spot, ground) {
     now: still ? 0 : now + rival.id * 130,
     glows,
     sky: look.haze,
+    world: modelLight(look),
+    angles: 'far',
   });
 
   // Under fire, it shows how much of its hull is left.
@@ -1075,7 +962,10 @@ function drawCraft(scene, state) {
   const judder = onRumble(across) && race.air === 0 && !still ? Math.sin(now / 16) * 1.6 : 0;
   const y = ground - liftOf(race.air, rules) * view.reach + judder;
   const spinning = race.spin > 0 ? (race.spin / rules.spinSeconds) * Math.PI * 4 : 0;
-  const bank = spinning || clamp(state.player.vx / 1500, -0.38, 0.38);
+  // A roll goes all the way round, quickest in its middle.
+  const rolled = race.roll > 0 ? 1 - race.roll / rules.rollSeconds : 0;
+  const rolling = rolled > 0 ? race.rollWay * Math.PI * 2 * (rolled * rolled * (3 - 2 * rolled)) : 0;
+  const bank = spinning || rolling || clamp(state.player.vx / 1500, -0.38, 0.38);
   const rush = clamp((race.speed - rules.topSpeed) / (rules.boostSpeed - rules.topSpeed), 0, 1.2);
   const high = (ground - y) / (JUMP_LIFT * view.reach);
   const { loadout } = rules;
@@ -1100,6 +990,18 @@ function drawCraft(scene, state) {
 
   if (!still) {
     drawVortices(ctx, { x, y, tip, bank, rush, nitro });
+  }
+
+  if (race.roll > 0) {
+    // What a roll turns away slides off a shell of light round the craft.
+    ctx.strokeStyle = `rgba(165, 243, 252, ${0.75 * Math.sin(Math.PI * rolled)})`;
+    ctx.lineWidth = 2.4;
+
+    for (const start of [rolling, rolling + Math.PI]) {
+      ctx.beginPath();
+      ctx.ellipse(x, y - 4, tip * 1.12, tip * 0.78, 0, start, start + 1.5);
+      ctx.stroke();
+    }
   }
 
   if (race.slip > 0) {
@@ -1147,6 +1049,10 @@ function drawCraft(scene, state) {
 
   drawFlightAtmosphere(scene, { x, y, glow: nitro ? NITRO_LIGHT : loadout.glow, boost: nitro || race.burn > 0 || race.abilityTime > 0 });
 
+  if (race.hull < loadout.hull * 0.35 && race.hyper === 0) {
+    drawSmoke(ctx, x, y, race.hull / loadout.hull, still ? 0 : now);
+  }
+
   ctx.globalAlpha = race.ghost > 0 ? 0.5 : race.safe > 0 && race.spin === 0 ? 0.55 + (still ? 0 : 0.25 * Math.sin(now / 120)) : 1;
   drawHull(ctx, {
     kind: loadout.kind,
@@ -1166,11 +1072,12 @@ function drawCraft(scene, state) {
     nitro,
     rockets: race.rockets,
     active: race.abilityTime > 0,
-    damage: race.spin > 0 ? Math.min(1, race.spin / rules.spinSeconds) : 0,
+    damage: race.spin > 0 ? Math.min(1, race.spin / rules.spinSeconds) : clamp(1 - race.hull / loadout.hull, 0, 1) * 0.7,
     lighting: airframeLight(scene, loadout.glow, nitro || race.burn > 0 || race.abilityTime > 0, race.spin > 0 ? 1 : 0),
     now: still ? 0 : now,
     glows,
     sky: look.haze,
+    world: modelLight(look),
   });
 
   if (race.shield > 0 || race.shieldTime > 0) {
@@ -1186,6 +1093,27 @@ function drawCraft(scene, state) {
   }
 
   ctx.restore();
+}
+
+/**
+ * Smoke off a craft that will not take much more, toward the eye, with a lick of flame at its
+ * root once it is nearly gone.
+ *
+ * @param {CanvasRenderingContext2D} ctx
+ * @param {number} x
+ * @param {number} y
+ * @param {number} left what is left of its hull, as a share
+ * @param {number} now
+ */
+function drawSmoke(ctx, x, y, left, now) {
+  for (let puff = 0; puff < 7; puff += 1) {
+    const age = (now / 900 + puff / 7) % 1;
+    const sway = Math.sin(puff * 2.4 + age * 3) * 9;
+    ctx.fillStyle = `rgba(${age < 0.14 && left < 0.2 ? '251, 146, 60' : '51, 48, 62'}, ${0.42 * (1 - age)})`;
+    ctx.beginPath();
+    ctx.arc(x + 15 + sway * age, y + 9 + age * 62, 4 + age * 17, 0, Math.PI * 2);
+    ctx.fill();
+  }
 }
 
 /**

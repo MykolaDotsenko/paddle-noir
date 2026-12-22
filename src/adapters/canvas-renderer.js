@@ -5,6 +5,7 @@ import { playEvents } from './canvas/event-effects.js';
 import { drawBricks, drawCombo, drawDrops, drawLaser, drawNet } from './canvas/bricks.js';
 import { drawBossBar, drawEnemies, drawLoot, drawMultiplier, drawShip, drawShots, drawSpace } from './canvas/nova.js';
 import { drawWarp } from './canvas/warp.js';
+import { drawCraftPortrait } from './canvas/warp-craft.js';
 import { drawWarpHud } from './canvas/warp-hud.js';
 import { drawCameo, drawLabels, drawMeters, drawRally, drawServeCountdown } from './canvas/hud.js';
 import { drawBall, drawExtraBalls, drawGhostFog, drawHazards, drawPaddle, drawPickups, drawTrail } from './canvas/scene.js';
@@ -12,9 +13,11 @@ import { THEME } from './canvas/theme.js';
 import { CAMEO_SECONDS, CameoCue } from './cameo.js';
 import { Effects } from './effects.js';
 import { FramePace } from './frame-pace.js';
+import { CraftStudio } from './model/studio.js';
 
 /**
- * @import { GameConfig, GameEvent, GameState, NovaState } from '../domain/types.js'
+ * @import { Assistant } from './model/studio.js'
+ * @import { GameConfig, GameEvent, GameState, Loadout, NovaState } from '../domain/types.js'
  * @import { FeedbackPort, FrameScheduler, HighScore, RendererPort } from '../application/ports.js'
  */
 
@@ -71,6 +74,12 @@ export class CanvasRenderer {
     // Lowered for good, for this visit, once the device has shown it cannot keep up.
     this.pixelCap = MAX_PIXEL_RATIO;
     this.glows = new GlowSprites(() => this.createLayer());
+    // The craft of the Warp game are pictured on a thread of their own.
+    this.studio = new CraftStudio({
+      createCanvas: () => this.createLayer(),
+      createWorker: () => /** @type {Assistant} */ (/** @type {unknown} */ (new window.Worker(new window.URL('./model/worker.js', import.meta.url), { type: 'module' }))),
+    });
+    this.glows.studio = this.studio;
     this.scale = 1;
     /** @type {GameState | null} */
     this.lastState = null;
@@ -125,6 +134,16 @@ export class CanvasRenderer {
 
   // Match the backing store to the displayed size in device pixels so the board stays sharp.
   // Drawing code keeps using board coordinates through the context transform.
+  /**
+   * The hangar's picture of a craft, on a canvas of the hangar's own.
+   *
+   * @param {HTMLCanvasElement} canvas
+   * @param {Loadout} loadout
+   */
+  portrait(canvas, loadout) {
+    drawCraftPortrait(canvas, loadout, this.studio);
+  }
+
   resize() {
     const { width, height } = this.config;
     const displayWidth = this.canvas.clientWidth || width;
@@ -139,6 +158,7 @@ export class CanvasRenderer {
     this.canvas.width = backingWidth;
     this.canvas.height = backingHeight;
     this.scale = backingWidth / width;
+    this.studio.scale = this.scale;
     this.paintLayers();
 
     if (this.lastState) {

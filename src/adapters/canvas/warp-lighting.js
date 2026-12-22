@@ -6,6 +6,7 @@
  * facets are polygons. Near-only details keep the full-width mobile renderer inexpensive.
  *
  * @import { Look, Scene } from './warp-scenery.js'
+ * @import { Light, Rgb } from '../model/render.js'
  */
 
 import { mixRgb } from './theme.js';
@@ -102,6 +103,49 @@ export function drawSkyLighting({ ctx, config, view, look, still, now }) {
     ctx.fill();
   }
   ctx.restore();
+}
+
+/** @param {string} color "r, g, b" or "#rrggbb" @returns {Rgb} */
+function rgbOf(color) {
+  if (color.startsWith('#')) {
+    const bits = Number.parseInt(color.slice(1), 16);
+    return [bits >> 16, (bits >> 8) & 255, bits & 255];
+  }
+
+  return /** @type {Rgb} */ (/** @type {unknown} */ (color.split(',').map(Number)));
+}
+
+/** @type {WeakMap<Look, { key: string, light: Light }>} */
+const MODEL_LIGHTS = new WeakMap();
+
+/**
+ * A course's sky as its craft are lit by it and mirror it: its colors overhead and along the
+ * horizon, the ground, the lane's own lit edges from below, and its sun or its moon.
+ *
+ * @param {Look} look
+ * @returns {{ key: string, light: Light }}
+ */
+export function modelLight(look) {
+  const known = MODEL_LIGHTS.get(look);
+
+  if (known) {
+    return known;
+  }
+
+  const orbit = look.skyline === 'planet';
+  const lit = {
+    key: `${look.haze} ${look.edge}`,
+    light: {
+      zenith: rgbOf(mixRgb(rgbOf(look.sky[1]).join(', '), '120, 140, 190', 0.25)),
+      horizon: rgbOf(mixRgb(look.haze, '240, 236, 230', 0.25)),
+      ground: rgbOf(look.ground ? look.ground[0] : look.depths),
+      rim: rgbOf(look.edge),
+      sun: /** @type {const} */ ([look.skyline === 'city' ? 0.5 : orbit ? -0.75 : -0.5, 0.85, 0.3]),
+      sunlight: rgbOf(mixRgb(look.haze, orbit ? '236, 240, 255' : '255, 240, 220', 0.72)),
+    },
+  };
+  MODEL_LIGHTS.set(look, lit);
+  return lit;
 }
 
 /** @param {RoadRow} row @param {number} share */
