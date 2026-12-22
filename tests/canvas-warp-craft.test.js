@@ -525,3 +525,31 @@ test('under the place: the nitro in the tank, the rockets aboard and the shields
   assert.equal(line(0).length, 0);
   assert.ok(line(rules.loadout.nitroSeconds)[0].args[2] > line(rules.loadout.nitroSeconds / 3)[0].args[2]);
 });
+
+test('close-up precision hardware has metal louvers and segmented exhaust collars, but distant ships omit them', () => {
+  for (const kind of KINDS) {
+    const near = hull({ kind, scale: 1.2 });
+    const far = hull({ kind, scale: 0.5 });
+    assert.ok(stroked(near, 'rgba(176, 190, 208, 0.66)') >= 1, kind);
+    assert.equal(stroked(far, 'rgba(176, 190, 208, 0.66)'), 0, kind);
+    assert.ok(filled(near, 'rgba(7, 11, 20, 0.88)') >= 1, kind);
+    assert.equal(filled(far, 'rgba(7, 11, 20, 0.88)'), 0, kind);
+    assert.ok(stroked(hull({ kind, active: true }), 'rgba(154, 120, 236, 0.94)') >= 1, kind);
+    assert.equal(stroked(near, 'rgba(154, 120, 236, 0.94)'), 0, kind);
+    assert.ok(stroked(hull({ kind, damage: 1 }), 'rgba(173, 184, 197, 0.52)') >= 1, kind);
+  }
+});
+
+
+test('near craft use different directional metal, ceramic and hot nozzle responses without changing the beacon', () => {
+  const lighting = { key: '201, 140, 90', bounce: '83, 117, 153', engine: '165, 96, 65', direction: 0.8, heat: 0.8 };
+  for (const kind of KINDS) {
+    const near = hull({ kind, lighting });
+    const far = hull({ kind, lighting, scale: 0.3 });
+    assert.ok(stroked(near, 'rgba(83, 117, 153, 0.48)') >= 2, kind);
+    assert.ok(filled(near, 'rgba(24, 30, 42, 0.72)') >= 2, kind);
+    assert.equal(stroked(far, 'rgba(83, 117, 153, 0.48)'), 0, kind);
+    assert.notEqual(picture(near), picture(hull({ kind, lighting: { ...lighting, direction: -0.8 } })), kind);
+    assert.equal(callsNamed(near, 'fill').filter(({ brush }) => brush.fillStyle === CORE).length, 1, kind);
+  }
+});
