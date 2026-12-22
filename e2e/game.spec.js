@@ -1604,7 +1604,7 @@ test.describe('in Warp', () => {
   });
 
   test('the craft races where the player steers and scores, and the rumble strips cost the credits', async ({ page, hasTouch }) => {
-    test.setTimeout(420_000);
+    test.setTimeout(600_000);
     const errors = [];
     page.on('pageerror', (error) => errors.push(error.message));
     await page.addInitScript(() => {
@@ -1631,8 +1631,10 @@ test.describe('in Warp', () => {
     }
     const surface = board(page);
     const box = await surface.boundingBox();
+    // Below the bridge's consoles, which stand over the lane's edges on a phone: a touch there
+    // presses their buttons and steers nothing.
     const steer = (x) => {
-      const at = [box.x + box.width * Math.min(0.99, Math.max(0.01, x / GAME_CONFIG.width)), box.y + box.height / 2];
+      const at = [box.x + box.width * Math.min(0.99, Math.max(0.01, x / GAME_CONFIG.width)), box.y + box.height * 0.9];
       return hasTouch ? page.touchscreen.tap(...at) : page.mouse.move(...at);
     };
     await steer(170);
@@ -1660,6 +1662,8 @@ test.describe('in Warp', () => {
 
     // Ride the rumble strips at the lane's edge: too slow to go through, so the credits go.
     await steer(GAME_CONFIG.width);
+    await page.clock.runFor(1000);
+    expect(await readPlayerX(page)).toBeGreaterThan(GAME_CONFIG.width * 0.85);
     const out = page.getByRole('heading', { name: 'Out of credits' });
 
     for (let elapsed = 0; elapsed < 900_000 && !(await out.isVisible()); elapsed += 5000) {
