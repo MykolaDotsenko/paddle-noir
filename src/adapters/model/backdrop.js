@@ -38,17 +38,17 @@ export const SKYLINE_LOW = 14;
 const MOST = 244;
 
 /** @param {Rgb} rgb @returns {Light} */
-const lightOf = ([red, green, blue]) => [linear(red), linear(green), linear(blue)];
+export const lightOf = ([red, green, blue]) => [linear(red), linear(green), linear(blue)];
 
 /** @param {Light} to @param {Light} from @param {number} share */
-function mix(to, from, share) {
+export function mix(to, from, share) {
   to[0] += (from[0] - to[0]) * share;
   to[1] += (from[1] - to[1]) * share;
   to[2] += (from[2] - to[2]) * share;
 }
 
 /** @param {Light} to @param {Light} from @param {number} share */
-function add(to, from, share) {
+export function add(to, from, share) {
   to[0] += from[0] * share;
   to[1] += from[1] * share;
   to[2] += from[2] * share;
@@ -63,7 +63,7 @@ function add(to, from, share) {
  *   gives how much of it there is
  * @returns {Picture}
  */
-function paint(wide, high, shade) {
+export function paint(wide, high, shade) {
   const data = new Uint8ClampedArray(wide * high * 4);
   /** @type {Light} */
   const color = [0, 0, 0];
@@ -96,7 +96,7 @@ function paint(wide, high, shade) {
 }
 
 /** @param {number} x @param {number} y @param {number} density @param {Light} color how brightly one star is lit */
-function star(x, y, density, color) {
+export function star(x, y, density, color) {
   const cell = grain(Math.floor(x / 3), Math.floor(y / 3));
 
   if (cell > density) {
@@ -120,7 +120,7 @@ function star(x, y, density, color) {
  * @param {readonly [number, number, number]} sun
  * @returns {{ covered: number, lit: number, u: number, v: number, edge: number } | null}
  */
-function ball(dx, dy, radius, sun) {
+export function ball(dx, dy, radius, sun) {
   const from = Math.hypot(dx, dy) / radius;
 
   if (from >= 1.02) {

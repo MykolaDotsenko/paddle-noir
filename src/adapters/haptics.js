@@ -40,7 +40,19 @@ function patternFor(event) {
     case 'ship-hit':
       return 70;
     case 'enemy-down':
-      return event.kind === 'boss' ? [40, 40, 80, 40, 120] : event.kind === 'gunship' ? 20 : null;
+      return event.kind === 'boss' ? [40, 40, 80, 40, 120] : event.kind === 'gunship' || event.kind === 'lancer' || event.kind === 'turret' ? 20 : null;
+    case 'pod-blast':
+      return 25;
+    case 'parry':
+      return [10, 20, 25];
+    case 'barrel':
+      return 10;
+    case 'graze':
+      return 6;
+    case 'beam':
+      return 30;
+    case 'module':
+      return [15, 30, 40];
     case 'loot':
       return 15;
     case 'super-fire':

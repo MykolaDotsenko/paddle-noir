@@ -3,78 +3,38 @@ import assert from 'node:assert/strict';
 
 import { GAME_CONFIG, NOVA_CONFIG, NOVA_LIVES } from '../src/config.js';
 import { advanceGame, createInitialState, GAME_PHASE, getWinner, startGame } from '../src/domain/game.js';
-import { bossOf, bossPhase, LOOT_SHARES, multiplier, sectorState, shipY } from '../src/domain/nova.js';
+import { LOOT_SHARES, multiplier, shipY } from '../src/domain/nova.js';
 import { NOVA_SECTORS } from '../src/sectors.js';
+import { at, bolt, bossOfTest, EMPTY, enemy, game, named, RULES, run, SHIP_Y, shotAt, space, STEP } from './support/nova-space.js';
 
-// The Nova game: the paddle is a starship. These tests put enemies, shots and bonuses where
-// each case needs them and let the game run.
-
-const RULES = NOVA_CONFIG.nova;
-const STEP = NOVA_CONFIG.fixedStepSeconds;
-const SHIP_Y = shipY(NOVA_CONFIG);
-const IDLE = { horizontalAxis: 0, pointerX: null, opponentAxis: 0, opponentPointerX: null };
-const at = (x) => ({ ...IDLE, pointerX: x });
-
-/** A sector of the test's own, with nothing coming in unless the test asks. */
-function game({ sectors = [{ name: 'Test', boss: false, waves: [] }, { name: 'Next', boss: false, waves: [{ kind: 'rock', count: 1, every: 1, formation: 'scatter' }] }], supers = false, nova = {}, seed = 7 } = {}) {
-  const config = { ...NOVA_CONFIG, supers: { ...NOVA_CONFIG.supers, enabled: supers }, nova: { ...RULES, ...nova, sectors } };
-  const started = startGame(createInitialState(config, seed), config);
-  // Past the countdown, with the ship's first shot a while away so that it hits nothing by
-  // chance, and the sector held in its calm, so that nothing comes in and it never clears,
-  // unless the test lets it.
-  const state = { ...started, serveCountdown: 0, nova: { ...started.nova, fireIn: 99, calm: 999 } };
-  return { config, state };
-}
-
-/** An enemy of a kind, with whatever the test sets. */
-function enemy(kind, placed = {}) {
-  const sizes = { rock: [24, 24, 3], pebble: [13, 13, 1], drone: [16, 13, 2], gunship: [26, 18, 7], boss: [86, 30, 160] };
-  const [rx, ry, hp] = sizes[kind];
-  return { id: 500 + Math.round((placed.x ?? 250) + (placed.y ?? 0)), kind, x: 250, y: 300, vx: 0, vy: 0, rx, ry, hp, maxHp: hp, age: 0, home: 0, sway: 0, phase: 0, angle: 0, spin: 0, fireIn: 99, altIn: 99, ...placed };
-}
-
-const space = (state, changes) => ({ ...state, nova: { ...state.nova, ...changes } });
-const named = (events, type) => events.filter((event) => event.type === type);
-
-function run(state, config, seconds, { input = IDLE, until = () => false } = {}) {
-  const events = [];
-  let next = state;
-
-  for (let step = 0; step < Math.round(seconds / STEP) && next.phase === GAME_PHASE.RUNNING; step += 1) {
-    next = advanceGame(next, STEP, typeof input === 'function' ? input(next) : input, config);
-    events.push(...next.events);
-
-    if (until(next, events)) {
-      break;
-    }
-  }
-
-  return { state: next, events };
-}
+// The Nova game: the paddle is a starship. This is the ship and what happens to it; what flies
+// at it is in nova-enemies.test.js, and what it fights with in nova-arsenal.test.js.
 
 test('every other game has no space in it', () => {
   assert.equal(createInitialState(GAME_CONFIG, 1).nova, null);
   assert.equal(GAME_CONFIG.nova, null);
 });
 
-test('a Nova game starts in the first sector, with three ships, nothing in space and no ball in play', () => {
+test('a Nova game starts in the first sector, with three ships, nothing in space but three modules to choose from, and no ball', () => {
   const state = createInitialState(NOVA_CONFIG, 1);
 
   assert.equal(state.lives, NOVA_LIVES);
   assert.equal(state.nova.sector, 0);
-  assert.deepEqual([state.nova.enemies, state.nova.shots, state.nova.fire, state.nova.loot], [[], [], [], []]);
+  assert.deepEqual([state.nova.enemies, state.nova.shots, state.nova.fire, state.nova.beams, state.nova.loot, state.nova.dust], [[], [], [], [], [], []]);
   assert.deepEqual({ points: state.nova.points, shield: state.nova.shield, chain: state.nova.chain }, { points: 0, shield: 0, chain: 0 });
+  assert.equal(state.nova.offer.kinds.length, 3);
   assert.deepEqual(state.ball, { x: NOVA_CONFIG.width / 2, y: NOVA_CONFIG.height / 2, vx: 0, vy: 0, spin: 0 });
-  assert.equal(SHIP_Y, NOVA_CONFIG.height - NOVA_CONFIG.paddle.inset - NOVA_CONFIG.paddle.height / 2, 'the ship flies where a paddle\'s middle runs');
+  assert.equal(shipY(NOVA_CONFIG), NOVA_CONFIG.height - NOVA_CONFIG.paddle.inset - NOVA_CONFIG.paddle.height / 2, 'the ship flies where a paddle\'s middle runs');
 });
 
-test('the countdown runs as before a match, and nothing comes in during it', () => {
+test('the countdown runs as before a match, and nothing moves during it', () => {
   const config = NOVA_CONFIG;
   const { state: after, events } = run(startGame(createInitialState(config, 3), config), config, config.startDelaySeconds - 0.1);
 
   assert.deepEqual(named(events, 'countdown').map((event) => event.value), [3, 2, 1]);
   assert.equal(after.nova.enemies.length, 0);
-  assert.equal(after.nova.shots.length, 0, 'and the ship holds its fire');
+  assert.equal(after.nova.shots.length, 0, 'the ship holds its fire');
+  assert.deepEqual(after.nova.offer, createInitialState(config, 3).nova.offer, 'and the modules hang where the player can look them over');
 });
 
 test('the ship flies where the player steers, nearer the walls than a paddle can', () => {
@@ -87,57 +47,25 @@ test('the ship flies where the player steers, nearer the walls than a paddle can
   assert.ok(config.paddle.width < GAME_CONFIG.paddle.width);
 });
 
-test('the ship fires by itself, a bolt a fifth of a second, straight up from its nose', () => {
-  const { config, state } = game();
-  const { state: after, events } = run(space(state, { fireIn: 0 }), config, 1.01, { input: at(200) });
-  const fired = named(events, 'ship-fire');
-
-  assert.equal(fired.length, 6, 'at once, then every fifth of a second');
-  assert.ok(fired.every((event) => event.x === 200 && event.y < SHIP_Y));
-  assert.ok(after.nova.shots.every((shot) => shot.kind === 'bolt' && shot.vx === 0 && shot.vy === -RULES.shotSpeed));
-  assert.ok(after.nova.shots.length >= 5, 'and its bolts fly up the court');
-});
-
-test('bolts that meet nothing leave the court', () => {
-  const { config, state } = game();
-  const { state: after } = run(space(state, { fireIn: 0 }), config, 1.2, { input: at(200), until: (next) => next.nova.time > 0.2 && (next.nova.fireIn = 99) && false });
-
-  assert.ok(after.nova.shots.length <= 6);
-  const later = run(space(after, { fireIn: 99 }), config, 1.2).state;
-  assert.equal(later.nova.shots.length, 0);
-});
-
-test('rapid fire fires twice as fast, and the triple shot fans three bolts', () => {
-  const { config, state } = game();
-  const rapid = run(space(state, { fireIn: 0, rapid: 5 }), config, 1.01);
-  assert.equal(named(rapid.events, 'ship-fire').length, 11);
-
-  const triple = run(space(state, { fireIn: 0, triple: 5 }), config, STEP);
-  const fan = triple.state.nova.shots.map((shot) => Math.sign(shot.vx));
-  assert.deepEqual(fan.sort(), [-1, 0, 1]);
-});
-
 test('a bolt damages what it meets and is spent; an enemy with no health left goes down and scores', () => {
-  const { config, state } = game();
-  const drone = enemy('drone', { x: 250, y: 300, home: 250, hp: 2, maxHp: 2 });
-  const shooting = space(state, { enemies: [drone], shots: [{ id: 1, kind: 'bolt', x: 250, y: 330, vx: 0, vy: -900, power: 1, radius: 3, hits: [] }] });
-  const first = run(shooting, config, 0.05);
+  const { config, state } = game({ space: { enemies: [enemy('drone', { home: 250, hp: 2 })], shots: [bolt(250, 330)] } });
+  const first = run(state, config, 0.05);
+  const [hit] = named(first.events, 'enemy-hit');
 
-  assert.deepEqual(named(first.events, 'enemy-hit').map(({ kind, hp }) => [kind, hp]), [['drone', 1]]);
+  assert.deepEqual([hit.kind, hit.hp, hit.id], ['drone', 1, state.nova.enemies[0].id]);
   assert.equal(first.state.nova.shots.length, 0);
 
-  const second = run(space(first.state, { shots: [{ id: 2, kind: 'bolt', x: first.state.nova.enemies[0].x, y: 330, vx: 0, vy: -900, power: 1, radius: 3, hits: [] }] }), config, 0.05);
+  const second = run(space(first.state, { shots: [bolt(250, 330)] }), config, 0.05);
   const [down] = named(second.events, 'enemy-down');
-  assert.deepEqual({ kind: down.kind, by: down.by, points: down.points, multiplier: down.multiplier }, { kind: 'drone', by: 'bolt', points: RULES.worth.drone, multiplier: 1 });
+  assert.deepEqual([down.kind, down.by, down.points, down.multiplier], ['drone', 'bolt', RULES.worth.drone, 1]);
   assert.equal(second.state.nova.enemies.length, 0);
   assert.equal(second.state.nova.points, RULES.worth.drone);
   assert.equal(second.state.nova.chain, 1);
 });
 
 test('a rock splits in two pebbles that fly apart more than they fall', () => {
-  const { config, state } = game();
-  const rock = enemy('rock', { x: 250, y: 300, hp: 1, vy: 100 });
-  const { state: after, events } = run(space(state, { enemies: [rock], shots: [{ id: 1, kind: 'bolt', x: 250, y: 330, vx: 0, vy: -900, power: 1, radius: 3, hits: [] }] }), config, 0.05);
+  const { config, state } = game({ space: { enemies: [enemy('rock', { hp: 1, vy: 100 })], shots: [bolt(250, 330)] } });
+  const { state: after, events } = run(state, config, 0.05);
   const pebbles = after.nova.enemies;
 
   assert.equal(named(events, 'enemy-down')[0].kind, 'rock');
@@ -147,91 +75,90 @@ test('a rock splits in two pebbles that fly apart more than they fall', () => {
   assert.notEqual(pebbles[0].id, pebbles[1].id);
 });
 
-test('rocks drift down, turn and come off the side walls', () => {
-  const { config, state } = game();
-  const rock = enemy('rock', { x: 30, y: 100, vx: -60, vy: 80, spin: 1 });
-  const { state: after } = run(space(state, { enemies: [rock] }), config, 0.5, { input: at(450) });
-  const [moved] = after.nova.enemies;
+test('a pod blows up and takes what is near with it, other pods too', () => {
+  const near = [enemy('pod', { hp: 1 }), enemy('drone', { x: 300, home: 300 }), enemy('pod', { x: 250, y: 220 }), enemy('drone', { x: 250, y: 130, home: 250 }), enemy('gunship', { x: 470, y: 300 })];
+  const { config, state } = game({ space: { enemies: near, shots: [bolt(250, 325)] } });
+  const { state: after, events } = run(state, config, 0.05);
 
-  assert.ok(moved.vx > 0, 'off the wall');
-  assert.ok(moved.y > 130 && moved.angle > 0.4);
+  assert.deepEqual(named(events, 'pod-blast').map((event) => event.caught), [2, 1], 'the drone beside it and the next pod, whose blast reaches the drone above');
+  assert.deepEqual(named(events, 'enemy-down').map((event) => event.by), ['bolt', 'blast', 'blast', 'blast']);
+  assert.deepEqual(after.nova.enemies.map((e) => [e.kind, e.hp]), [['gunship', near[4].hp]], 'what is far off is spared');
 });
 
-test('a drone weaves down about its line and fires at the ship, never from close by', () => {
-  const { config, state } = game();
-  const drone = enemy('drone', { x: 250, y: 100, vy: 80, home: 250, sway: 60, fireIn: 0.01 });
-  const { state: after, events } = run(space(state, { enemies: [drone] }), config, 1, { input: at(120) });
-  const [fired] = named(events, 'enemy-fire');
-  const [shot] = after.nova.fire;
-
-  assert.ok(Math.abs(after.nova.enemies[0].x - 250) > 30 && Math.abs(after.nova.enemies[0].x - 250) <= 60, 'it weaves');
-  assert.deepEqual({ kind: fired.kind, count: fired.count }, { kind: 'drone', count: 1 });
-  assert.ok(shot.vx < 0, 'toward where the ship is');
-  assert.ok(Math.abs(Math.hypot(shot.vx, shot.vy) - RULES.enemyShotSpeed) < 1e-6);
-
-  const close = enemy('drone', { x: 250, y: SHIP_Y - 150, vy: 80, home: 250, sway: 0, fireIn: 0.01 });
-  assert.equal(named(run(space(state, { enemies: [close] }), config, 0.1, { input: at(400) }).events, 'enemy-fire').length, 0);
-});
-
-test('a gunship comes down to its line, then strafes from side to side and fires in threes', () => {
-  const { config, state } = game();
-  const gunship = enemy('gunship', { x: 200, y: -10, vy: 75, home: 150, vx: 60, fireIn: 2.8 });
-  const { state: after, events } = run(space(state, { enemies: [gunship] }), config, 3, { input: at(400) });
-  const [moved] = after.nova.enemies;
-
-  assert.equal(moved.y, 150, 'it stops at its line');
-  assert.ok(moved.x > 200, 'and strafes');
-  assert.deepEqual(named(events, 'enemy-fire').map((event) => event.count), [3]);
-  assert.equal(after.nova.fire.length, 3);
-});
-
-test('an enemy shot that reaches the ship costs a ship; the next is a while away', () => {
-  const { config, state } = game({ nova: {} });
-  const incoming = space(state, { chain: 12, fire: [{ id: 1, x: 250, y: SHIP_Y - 20, vx: 0, vy: 250 }, { id: 2, x: 100, y: 100, vx: 0, vy: 250 }] });
-  const { state: after, events } = run(incoming, config, 0.2, { input: at(250) });
+test('an enemy shot that reaches the ship costs a ship, half of the chain and the enemies\' fire; the next is a while away', () => {
+  const { config, state } = game({ space: { chain: 13, fire: [shotAt(250, SHIP_Y - 20), shotAt(100, 100)] } });
+  const { state: after, events } = run(state, config, 0.2, { input: at(250) });
 
   assert.deepEqual(events.filter((event) => ['ship-hit', 'life-lost'].includes(event.type)).map((event) => event.type), ['ship-hit', 'life-lost']);
   assert.equal(after.lives, NOVA_LIVES - 1);
-  assert.equal(after.nova.chain, 0, 'the multiplier starts again');
-  assert.equal(after.nova.fire.length, 0, 'and the enemy fire is cleared, to give a moment to breathe');
+  assert.equal(after.nova.chain, 6);
+  assert.equal(after.nova.flawless, false);
+  assert.equal(after.nova.fire.length, 0, 'a moment to breathe');
   assert.ok(after.nova.invulnerable > RULES.invulnerableSeconds - 0.3);
 
-  const again = run(space(after, { fire: [{ id: 3, x: 250, y: SHIP_Y - 10, vx: 0, vy: 250 }] }), config, 0.2, { input: at(250) });
+  const again = run(space(after, { fire: [shotAt(250, SHIP_Y - 10)] }), config, 0.2, { input: at(250) });
   assert.equal(named(again.events, 'life-lost').length, 0, 'a ship just hit takes nothing');
 });
 
-test('the ship is hit as a small circle: a shot that grazes its wing goes by', () => {
-  const { config, state } = game();
-  const grazing = space(state, { fire: [{ id: 1, x: 250 + RULES.shipRadius + RULES.enemyShotRadius + 2, y: SHIP_Y - 30, vx: 0, vy: 250 }] });
+test('a shot that only just misses scores and charges the super; one that passes well clear does not', () => {
+  const passing = (dx, changes = {}) => {
+    const { config, state } = game({ supers: true, space: { fire: [shotAt(250 + dx, SHIP_Y - 30)], ...changes } });
+    return run(state, config, 0.3, { input: at(250) });
+  };
+  const close = passing(RULES.shipRadius + RULES.enemyShotRadius + 4);
 
-  assert.equal(named(run(grazing, config, 0.3, { input: at(250) }).events, 'ship-hit').length, 0);
+  assert.equal(named(close.events, 'ship-hit').length, 0, 'the ship is hit as a small circle');
+  assert.deepEqual(named(close.events, 'graze').map((event) => event.points), [RULES.grazeWorth]);
+  assert.equal(close.state.nova.points, RULES.grazeWorth);
+  assert.ok(Math.abs(close.state.meters.player.charge - RULES.grazeCharge) < 1e-9);
+  assert.equal(named(passing(RULES.grazeReach + 5).events, 'graze').length, 0);
+  assert.equal(named(passing(20, { cloak: 2 }).events, 'graze').length, 0, 'nor is there any skill in it for a phantom');
+});
+
+test('a roll lets nothing touch the ship, throws back what comes near, and has to be waited for', () => {
+  const { config, state } = game({ space: { fire: [shotAt(256, SHIP_Y - 45), shotAt(400, SHIP_Y - 45)], enemies: [enemy('drone', { x: 256, y: 420, home: 256, hp: 3 })] } });
+  const { state: rolled, events } = run(state, config, 0.3, { input: (next) => at(250, { roll: next.nova.rollIn === 0 ? -1 : 0 }) });
+  const [parry] = named(events, 'parry');
+
+  assert.deepEqual(named(events, 'barrel').map((event) => event.way), [-1]);
+  assert.equal(parry.points, RULES.parryWorth);
+  assert.equal(named(events, 'ship-hit').length, 0);
+  assert.equal(rolled.nova.fire.length, 1, 'the other flies on');
+  const [back] = rolled.nova.shots;
+  assert.equal(back.kind, 'parried');
+  assert.ok(back.vy < 0);
+
+  const later = run(rolled, config, 0.6, { input: at(250, { roll: 1 }) });
+  assert.equal(named(later.events, 'barrel').length, 0, 'not again so soon');
+  assert.equal(named(later.events, 'enemy-down').length, 1, 'and what it threw back brings a drone down');
+  assert.equal(later.state.nova.roll, 0);
+
+  const again = run(later.state, config, RULES.rollEvery, { input: at(250, { roll: 1 }) });
+  assert.deepEqual(named(again.events, 'barrel').map((event) => event.way), [1]);
 });
 
 test('a shield takes one hit in the ship\'s place', () => {
-  const { config, state } = game();
-  const shielded = space(state, { shield: 1, fire: [{ id: 1, x: 250, y: SHIP_Y - 20, vx: 0, vy: 250 }] });
-  const { state: after, events } = run(shielded, config, 0.2, { input: at(250) });
+  const { config, state } = game({ space: { shield: 1, fire: [shotAt(250, SHIP_Y - 20)] } });
+  const { state: after, events } = run(state, config, 0.2, { input: at(250) });
 
   assert.deepEqual(named(events, 'shield-save').map((event) => event.x), [250]);
   assert.equal(named(events, 'life-lost').length, 0);
-  assert.deepEqual([after.lives, after.nova.shield], [NOVA_LIVES, 0]);
+  assert.deepEqual([after.lives, after.nova.shield, after.nova.flawless], [NOVA_LIVES, 0, false]);
 });
 
 test('an enemy that flies into the ship goes down with the blow, and scores nothing', () => {
-  const { config, state } = game();
-  const ram = space(state, { enemies: [enemy('pebble', { x: 250, y: SHIP_Y - 40, vy: 120 })] });
-  const { state: after, events } = run(ram, config, 0.5, { input: at(250) });
+  const { config, state } = game({ space: { enemies: [enemy('pebble', { y: SHIP_Y - 40, vy: 120 })] } });
+  const { state: after, events } = run(state, config, 0.5, { input: at(250) });
   const [down] = named(events, 'enemy-down');
 
   assert.deepEqual({ by: down.by, points: down.points }, { by: 'ram', points: 0 });
   assert.equal(after.lives, NOVA_LIVES - 1);
-  assert.equal(after.nova.points, 0);
+  assert.deepEqual([after.nova.points, after.nova.dust.length], [0, 0]);
 });
 
-test('the last ship lost ends the game', () => {
-  const { config, state } = game();
-  const last = { ...space(state, { fire: [{ id: 1, x: 250, y: SHIP_Y - 20, vx: 0, vy: 250 }] }), lives: 1 };
-  const { state: after, events } = run(last, config, 0.3, { input: at(250) });
+test('the last ship lost ends the game, and space falls still', () => {
+  const { config, state } = game({ lives: 1, space: { fire: [shotAt(250, SHIP_Y - 20)], shots: [bolt(30, 400)] } });
+  const { state: after, events } = run(state, config, 0.3, { input: at(250) });
 
   assert.deepEqual(events.slice(-3).map((event) => event.type), ['ship-hit', 'life-lost', 'game-over']);
   assert.equal(after.phase, GAME_PHASE.GAME_OVER);
@@ -240,9 +167,8 @@ test('the last ship lost ends the game', () => {
 });
 
 test('enemies that get past the ship are gone, and cost nothing', () => {
-  const { config, state } = game();
-  const passing = space(state, { enemies: [enemy('rock', { x: 40, y: config.height - 10, vy: 100 })] });
-  const { state: after } = run(passing, config, 0.5, { input: at(400) });
+  const { config, state } = game({ space: { enemies: [enemy('rock', { x: 40, y: 790, vy: 100 })] } });
+  const { state: after } = run(state, config, 0.5, { input: at(400) });
 
   assert.equal(after.nova.enemies.length, 0);
   assert.equal(after.lives, NOVA_LIVES);
@@ -250,115 +176,74 @@ test('enemies that get past the ship are gone, and cost nothing', () => {
 
 test('downing enemies without being hit raises the multiplier, a step every few, up to its highest', () => {
   const s = (chain) => multiplier({ chain }, RULES);
-
   assert.deepEqual([s(0), s(RULES.chainStep - 1), s(RULES.chainStep), s(RULES.chainStep * 2), s(1000)], [1, 1, 2, 3, RULES.maxMultiplier]);
 
-  const { config, state } = game();
-  const chained = space(state, { chain: RULES.chainStep * 2 - 1, enemies: [enemy('pebble', { x: 250, y: 300 })], shots: [{ id: 1, kind: 'bolt', x: 250, y: 320, vx: 0, vy: -900, power: 1, radius: 3, hits: [] }] });
-  const [down] = named(run(chained, config, 0.05).events, 'enemy-down');
+  const { config, state } = game({ space: { chain: RULES.chainStep * 2 - 1, enemies: [enemy('pebble')], shots: [bolt(250, 320)] } });
+  const [down] = named(run(state, config, 0.05).events, 'enemy-down');
   assert.deepEqual([down.multiplier, down.points], [3, RULES.worth.pebble * 3]);
 });
 
-test('waves come in one after another, each enemy a moment after the last', () => {
-  const sector = { name: 'Test', boss: false, waves: [{ kind: 'drone', count: 3, every: 0.5, formation: 'line' }, { kind: 'rock', count: 2, every: 0.5, formation: 'scatter' }] };
-  const { config, state: held } = game({ sectors: [sector, sector] });
-  const state = space(held, { calm: 0 });
-  const first = run(state, config, 1.1, { input: at(30) });
+test('what goes down leaves stardust, which drifts down, flies to the ship once near, and scores more run after run', () => {
+  const { config, state } = game({ supers: true, space: { enemies: [enemy('crystal', { x: 250, y: 560, hp: 1 })], shots: [bolt(250, 590)] } });
+  const shed = run(state, config, 0.1, { input: at(250) });
+  assert.equal(shed.state.nova.dust.length, RULES.stardust.crystal);
 
-  assert.deepEqual(first.state.nova.enemies.map((e) => e.kind), ['drone', 'drone', 'drone']);
-  const xs = first.state.nova.enemies.map((e) => e.home);
-  assert.deepEqual(xs.map(Math.round), [125, 250, 375], 'abreast, across the court');
-  assert.equal(first.state.nova.wave, 0);
+  const far = run(shed.state, config, 6, { input: at(30) });
+  assert.equal(far.state.nova.dust.length, 0, 'what is not caught is gone');
 
-  // The next wave waits while the first is still about, until the gap has passed.
-  const waiting = run(first.state, config, 2, { input: at(30) });
-  assert.equal(waiting.state.nova.wave, 0);
-  const next = run(space(first.state, { enemies: [] }), config, 1.5, { input: at(30) });
-  assert.equal(next.state.nova.wave, 1, 'once the court has cleared');
-  assert.ok(next.state.nova.enemies.some((e) => e.kind === 'rock'));
+  const gathered = run({ ...shed.state, meters: { ...shed.state.meters, player: { charge: 0, kind: 'fireball' } } }, config, 4, { input: at(250) });
+  const grains = named(gathered.events, 'dust');
+  assert.ok(grains.length >= RULES.stardust.crystal - 2, `${grains.length} caught by staying under it`);
+  assert.equal(grains[0].run, 1);
+  assert.ok(Math.max(...grains.map((grain) => grain.run)) >= 3, 'a run of them');
+  assert.ok(grains.every((grain) => grain.points === RULES.dustWorth));
+  assert.ok(Math.abs(gathered.state.meters.player.charge - grains.length * RULES.dustCharge) < 1e-9);
 });
 
-test('every drone formation comes in where it should', () => {
-  const homes = (formation) => {
-    const sector = { name: 'Test', boss: false, waves: [{ kind: 'drone', count: 3, every: 0.01, formation }] };
-    const { config, state } = game({ sectors: [sector, sector] });
-    return run(space(state, { calm: 0 }), config, 0.1, { input: at(30) }).state.nova.enemies.map((e) => ({ home: e.home, sway: e.sway, phase: e.phase }));
+test('a sector is over once its boss is down: a moment to gather, a bonus, twice that if the ship was never hit, then the next', () => {
+  const layout = bossOfTest({ hp: 1 });
+  const sectors = [{ ...EMPTY, boss: layout }, EMPTY];
+  const boss = enemy('boss', { y: 150, rx: 60, ry: 40, hp: 1, maxHp: 1, timers: [9] });
+  const clear = (flawless) => {
+    const { config, state } = game({ sectors, space: { calm: 0, bossSent: true, flawless, shield: 1, chain: 4, points: 50, rapid: 9, modules: { ...game().state.nova.modules, rails: 1 }, enemies: [boss, enemy('drone')], fire: [shotAt(40, 100)], shots: [bolt(250, 200)] } });
+    return { config, ...run(state, config, 5, { input: at(480), until: (_, seen) => named(seen, 'sector-clear').length > 0 }) };
   };
+  const { config, state: after, events } = clear(true);
 
-  assert.ok(homes('snake').every((d) => d.home === 250 && d.sway === 150), 'down the middle');
-  assert.ok(homes('snake')[1].phase < homes('snake')[0].phase, 'one behind the other');
-  assert.ok(homes('left').every((d) => d.home < 250));
-  assert.ok(homes('right').every((d) => d.home > 250));
-  assert.equal(new Set(homes('scatter').map((d) => d.home)).size, 3, 'anywhere');
-});
+  assert.deepEqual(named(events, 'enemy-down').map((event) => event.kind), ['boss', 'drone'], 'what it had with it goes up too');
+  assert.equal(named(events, 'enemy-down')[0].points, layout.worth);
+  assert.equal(named(events, 'ship-hit').length, 0);
+  assert.deepEqual(named(events, 'sector-clear'), [{ type: 'sector-clear', sector: 0, bonus: RULES.sectorBonus + RULES.flawlessBonus, flawless: true, last: false }]);
+  assert.deepEqual(named(clear(false).events, 'sector-clear').map((event) => [event.bonus, event.flawless]), [[RULES.sectorBonus, false]]);
 
-test('a sector with nothing left in it is clear: a bonus, then the next after a calm', () => {
-  const sector = { name: 'Test', boss: false, waves: [{ kind: 'pebble', count: 1, every: 0.1, formation: 'scatter' }] };
-  const { config, state } = game({ sectors: [sector, { ...sector, name: 'Two' }] });
-  const sent = run(space(state, { calm: 0 }), config, 0.2, { input: at(30) }).state;
-  const target = sent.nova.enemies[0];
-  const shot = space(sent, { shield: 1, chain: 4, points: 50, rapid: 3, shots: [{ id: 999, kind: 'bolt', x: target.x, y: target.y + 20, vx: 0, vy: -900, power: 1, radius: 3, hits: [] }] });
-  const { state: after, events } = run(shot, config, 1.5, { input: at(30), until: (_, seen) => named(seen, 'sector-clear').length > 0 });
-
-  assert.deepEqual(named(events, 'sector-clear'), [{ type: 'sector-clear', sector: 0, bonus: RULES.sectorBonus, last: false }]);
   assert.equal(after.nova.sector, 1);
-  assert.equal(after.nova.points, 50 + RULES.worth.pebble + RULES.sectorBonus);
-  assert.deepEqual([after.nova.shield, after.nova.chain], [1, 5], 'the shield and the multiplier are kept');
-  assert.ok(after.nova.rapid > 2);
-  assert.equal(after.nova.calm, RULES.calmSeconds);
+  assert.deepEqual([after.nova.shield, after.nova.chain, after.nova.modules.rails], [1, 6, 1], 'the shield, the chain and the modules are kept');
+  assert.ok(after.nova.rapid > 6);
   assert.equal(after.phase, GAME_PHASE.RUNNING);
 
-  const calm = run(after, config, RULES.calmSeconds - 0.2, { input: at(30) });
-  assert.equal(calm.state.nova.enemies.length, 0, 'nothing comes in during the calm');
+  const next = run(after, config, STEP * 2);
+  assert.equal(named(next.events, 'offer').length, 1, 'and the next sector begins with modules to choose from');
 });
 
-test('the boss comes once the last sector\'s waves are down, fights in three patterns, and downing it wins the game', () => {
-  const sector = { name: 'Boss', boss: true, waves: [] };
-  const { config, state } = game({ sectors: [sector] });
-  const arrived = run(space(state, { calm: 0 }), config, 0.1, { input: at(30) });
-  const [boss] = arrived.state.nova.enemies;
+test('the last boss down saves the galaxy', () => {
+  const boss = enemy('boss', { y: 150, rx: 60, ry: 40, hp: 1, maxHp: 100, timers: [9, 9] });
+  const { config, state } = game({ sectors: [{ ...EMPTY, boss: bossOfTest() }], space: { calm: 0, bossSent: true, enemies: [boss], shots: [bolt(250, 200)] } });
+  const { state: won, events } = run(state, config, 5, { input: at(480) });
 
-  assert.deepEqual(named(arrived.events, 'enemy-arrive').map((e) => e.kind), ['boss']);
-  assert.equal(boss.kind, 'boss');
-  assert.equal(boss.hp, RULES.bossHp);
-  assert.strictEqual(bossOf(arrived.state.nova), arrived.state.nova.enemies[0]);
-  assert.equal(bossOf(sectorState(config, 0)), null);
-
-  // It comes down to its place and swings.
-  const swinging = run(arrived.state, config, 5.5, { input: at(30) });
-  assert.ok(Math.abs(bossOf(swinging.state.nova).y - 130) < 1e-6);
-  assert.ok(named(swinging.events, 'enemy-fire').some((e) => e.count === 3), 'fans aimed at the ship');
-
-  assert.deepEqual([bossPhase({ hp: 160, maxHp: 160 }), bossPhase({ hp: 100, maxHp: 160 }), bossPhase({ hp: 40, maxHp: 160 })], [0, 1, 2]);
-
-  // Hurt into its second third: it rages, and fires rings.
-  const hurt = space(swinging.state, { enemies: [{ ...bossOf(swinging.state.nova), hp: 107 }] });
-  const raging = run(space(hurt, { shots: [{ id: 1, kind: 'bolt', x: bossOf(hurt.nova).x, y: 170, vx: 0, vy: -900, power: 1, radius: 3, hits: [] }] }), config, 3, { input: at(30) });
-  assert.deepEqual(named(raging.events, 'boss-rage').map((e) => e.phase), [1]);
-  assert.ok(named(raging.events, 'enemy-fire').some((e) => e.count === 12), 'a ring');
-
-  // In its last third, rings of fourteen and drones called in.
-  const last = run(space(raging.state, { enemies: [{ ...bossOf(raging.state.nova), hp: 30, home: 8.9 }] }), config, 2, { input: at(30) });
-  assert.ok(named(last.events, 'enemy-fire').some((e) => e.count === 14));
-  assert.ok(last.state.nova.enemies.some((e) => e.kind === 'drone'));
-
-  // Down: its guns fall silent and the game is won.
-  const finale = space(last.state, { enemies: [{ ...bossOf(last.state.nova), hp: 1 }], shots: [{ id: 2, kind: 'bolt', x: bossOf(last.state.nova).x, y: 170, vx: 0, vy: -900, power: 1, radius: 3, hits: [] }] });
-  const won = run({ ...finale, nova: { ...finale.nova, enemies: finale.nova.enemies.filter((e) => e.kind === 'boss') } }, config, 0.1, { input: at(30) });
-  assert.deepEqual(won.events.slice(-3).map((e) => e.type), ['enemy-down', 'sector-clear', 'game-over']);
-  assert.equal(named(won.events, 'enemy-down')[0].kind, 'boss');
-  assert.equal(won.state.phase, GAME_PHASE.GAME_OVER);
-  assert.equal(getWinner(won.state), 'player');
+  assert.deepEqual(events.slice(-2).map((event) => event.type), ['sector-clear', 'game-over']);
+  assert.equal(named(events, 'sector-clear')[0].last, true);
+  assert.equal(won.phase, GAME_PHASE.GAME_OVER);
+  assert.equal(getWinner(won), 'player');
 });
 
-test('a downed enemy may let a bonus fall, which the ship catches by flying into it', () => {
-  const { config, state } = game({ nova: { lootChance: 1 } });
-  const shooting = space(state, { enemies: [enemy('pebble', { x: 250, y: 300 })], shots: [{ id: 1, kind: 'bolt', x: 250, y: 320, vx: 0, vy: -900, power: 1, radius: 3, hits: [] }] });
-  const dropped = run(shooting, config, 0.05, { input: at(400) });
+test('a downed enemy may let a bonus fall, which the ship catches by flying into it; a crystal always does', () => {
+  const { config, state } = game({ nova: { lootChance: 0 }, space: { enemies: [enemy('crystal', { hp: 1 })], shots: [bolt(250, 330)] } });
+  const dropped = run(state, config, 0.05, { input: at(400) });
   const [spawned] = named(dropped.events, 'loot-spawn');
 
   assert.ok(LOOT_SHARES.some(([kind]) => kind === spawned.kind));
   assert.equal(dropped.state.nova.loot.length, 1);
+  assert.equal(named(run(space(state, { enemies: [enemy('drone', { hp: 1, home: 250 })] }), config, 0.05).events, 'loot-spawn').length, 0);
 
   const missed = run(dropped.state, config, 5, { input: at(450) });
   assert.equal(missed.state.nova.loot.length, 0, 'it falls out of the court');
@@ -369,40 +254,39 @@ test('a downed enemy may let a bonus fall, which the ship catches by flying into
 });
 
 test('every bonus does what it says', () => {
-  const catching = (kind, changes = {}) => {
-    const { config, state } = game();
-    const falling = { ...space(state, { loot: [{ id: 1, kind, x: 250, y: SHIP_Y - 30 }], ...changes }), lives: changes.lives ?? NOVA_LIVES };
-    return run(falling, config, 0.5, { input: at(250), until: (_, seen) => named(seen, 'loot').length > 0 }).state;
+  const catching = (kind, lives = NOVA_LIVES) => {
+    const { config, state } = game({ lives, space: { loot: [{ id: 1, kind, x: 250, y: SHIP_Y - 30 }] } });
+    return run(state, config, 0.5, { input: at(250), until: (_, seen) => named(seen, 'loot').length > 0 }).state;
   };
 
   assert.equal(catching('rapid').nova.rapid, RULES.powerSeconds);
   assert.equal(catching('triple').nova.triple, RULES.powerSeconds);
   assert.equal(catching('shield').nova.shield, 1);
   assert.equal(catching('life').lives, NOVA_LIVES + 1);
-  assert.equal(catching('life', { lives: RULES.maxLives }).lives, RULES.maxLives, 'no more ships than a player can hold');
+  assert.equal(catching('life', RULES.maxLives).lives, RULES.maxLives, 'no more ships than a player can hold');
   assert.equal(LOOT_SHARES.reduce((sum, [, share]) => sum + share, 0), 100);
 });
 
-test('with supers on, downed enemies charge the meter; with them off nothing does', () => {
-  const downing = (supers) => {
-    const { config, state } = game({ supers });
-    const shooting = space(state, { enemies: [enemy('pebble', { x: 250, y: 300 })], shots: [{ id: 1, kind: 'bolt', x: 250, y: 320, vx: 0, vy: -900, power: 1, radius: 3, hits: [] }] });
-    return run(shooting, config, 0.05, { input: at(400) }).state.meters.player.charge;
+test('with supers on, downed enemies charge the meter, faster with the capacitor; with them off nothing does', () => {
+  const downing = (supers, capacitor = 0) => {
+    const { config, state } = game({ supers, space: { modules: { ...game().state.nova.modules, capacitor }, enemies: [enemy('pebble')], shots: [bolt(250, 320)] } });
+    return run(state, config, 0.05, { input: at(400) }).state.meters.player.charge;
   };
 
   assert.ok(Math.abs(downing(true) - RULES.chargePerKill) < 1e-9);
+  assert.ok(Math.abs(downing(true, 2) - RULES.chargePerKill * (1 + 2 * RULES.capacitorShare)) < 1e-9);
   assert.equal(downing(false), 0);
 });
 
 /** A full meter, and a flick of the ship. */
 function firing(kind, changes = {}) {
-  const { config, state } = game({ supers: true });
-  const loaded = { ...space(state, changes), meters: { ...state.meters, player: { charge: 1, kind } }, player: { x: 250, vx: config.supers.flickSpeed * 4 } };
+  const { config, state } = game({ supers: true, space: changes });
+  const loaded = { ...state, meters: { ...state.meters, player: { charge: 1, kind } }, player: { x: 250, vx: config.supers.flickSpeed * 4 } };
   const { state: after, events } = run(loaded, config, STEP, { input: at(250) });
   return { config, after, events };
 }
 
-test('a full meter fires its super with a flick; a full meter and a still ship keep it', () => {
+test('a full meter fires its super with a flick, or when it is asked for; a still ship keeps it', () => {
   const fired = firing('fireball');
   assert.deepEqual(named(fired.events, 'super-fire').map((e) => [e.kind, e.x]), [['fireball', 250]]);
   assert.deepEqual(fired.after.meters.player, { charge: 0, kind: 'fireball' });
@@ -412,10 +296,11 @@ test('a full meter fires its super with a flick; a full meter and a still ship k
   const kept = run(still, config, 0.2, { input: at(250) });
   assert.equal(named(kept.events, 'super-fire').length, 0);
   assert.equal(kept.state.meters.player.charge, 1);
+  assert.equal(named(run(still, config, STEP, { input: at(250, { action: true }) }).events, 'super-fire').length, 1);
 });
 
 test('a fireball goes through everything in its way, hitting each once', () => {
-  const column = [enemy('drone', { x: 250, y: 500, home: 250, hp: 2 }), enemy('gunship', { x: 250, y: 380, hp: 7 }), enemy('rock', { x: 250, y: 250, hp: 3 })];
+  const column = [enemy('drone', { y: 500, home: 250 }), enemy('gunship', { y: 380 }), enemy('rock', { y: 250 })];
   const { config, after } = firing('fireball', { enemies: column });
   const [ball] = after.nova.shots.filter((shot) => shot.kind === 'fireball');
 
@@ -454,19 +339,24 @@ test('a phantom keeps the ship out of harm\'s way a while, and fires fast', () =
   assert.ok(after.nova.cloak > RULES.cloakSeconds - 0.1);
   assert.ok(after.nova.rapid > RULES.cloakSeconds - 0.1);
 
-  const shot = run({ ...after, nova: { ...after.nova, fire: [{ id: 1, x: 250, y: SHIP_Y - 20, vx: 0, vy: 250 }] } }, config, 0.3, { input: at(250) });
+  const shot = run(space(after, { fire: [shotAt(250, SHIP_Y - 20)] }), config, 0.3, { input: at(250) });
   assert.equal(named(shot.events, 'life-lost').length, 0);
 });
 
-test('the game\'s own sectors are well made: named, enemies to shoot, the boss last', () => {
-  assert.ok(NOVA_SECTORS.length >= 4);
+test('the game\'s own sectors are well made: named, plenty to shoot, each with a boss of its own', () => {
+  assert.equal(NOVA_SECTORS.length, 5);
   assert.equal(new Set(NOVA_SECTORS.map((sector) => sector.name)).size, NOVA_SECTORS.length);
-  assert.deepEqual(NOVA_SECTORS.map((sector) => sector.boss), [...NOVA_SECTORS.slice(0, -1).map(() => false), true]);
+  assert.equal(new Set(NOVA_SECTORS.map((sector) => sector.boss.look)).size, NOVA_SECTORS.length);
 
-  for (const sector of NOVA_SECTORS) {
-    assert.ok(sector.waves.length >= 3, sector.name);
-    assert.ok(sector.waves.every((wave) => wave.count > 0 && wave.every > 0), sector.name);
+  for (const { name, waves, boss } of NOVA_SECTORS) {
+    assert.ok(waves.length >= 6, name);
+    assert.ok(waves.every(({ count, every }) => count > 0 && every > 0), name);
+    assert.ok(boss.phases.length >= 2 && boss.phases.every((attacks) => attacks.length > 0), boss.name);
+    assert.ok(boss.swing + boss.rx < NOVA_CONFIG.width / 2, `${boss.name} stays on the court`);
   }
+
+  const toughness = NOVA_SECTORS.map((sector) => sector.boss.hp);
+  assert.deepEqual([...toughness].sort((a, b) => a - b), toughness, 'each tougher than the last');
 });
 
 test('the same seed and the same hands fly the same game', () => {
@@ -477,7 +367,7 @@ test('the same seed and the same hands fly the same game', () => {
 
     for (let step = 0; step < 120 * 40 && state.phase === GAME_PHASE.RUNNING; step += 1) {
       const target = state.nova.enemies.find((e) => e.y > 0)?.x ?? 250;
-      state = advanceGame(state, STEP, at(target + Math.sin(step / 29) * 60), config);
+      state = advanceGame(state, STEP, at(target + Math.sin(step / 29) * 60, { roll: step % 400 === 0 ? 1 : 0 }), config);
       trace.push(...state.events.map((event) => event.type));
     }
 

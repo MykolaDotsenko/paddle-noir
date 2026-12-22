@@ -39,7 +39,7 @@ import { ease, fbm, grain, linear, noise } from './noise.js';
  * @property {Uint8ClampedArray} data red, green, blue and alpha of each pixel
  */
 
-export const MATERIAL = Object.freeze({ PAINT: 0, TRIM: 1, DARK: 2, METAL: 3, GLASS: 4, THROAT: 5, GLOW: 6, RED: 7, BARE: 8, HAZARD: 9, HULL: 10, ROCK: 11, WINDOWS: 12, WALL: 13, HOT: 14 });
+export const MATERIAL = Object.freeze({ PAINT: 0, TRIM: 1, DARK: 2, METAL: 3, GLASS: 4, THROAT: 5, GLOW: 6, RED: 7, BARE: 8, HAZARD: 9, HULL: 10, ROCK: 11, WINDOWS: 12, WALL: 13, HOT: 14, MAGMA: 15, GEM: 16 });
 
 /** @typedef {{ color: Rgb | null, metal: number, rough: number, coat: number, panels: number }} Surface */
 
@@ -61,6 +61,8 @@ const SURFACES = Object.freeze([
   { color: [16, 22, 36], metal: 0.4, rough: 0.12, coat: 1, panels: 0 },
   { color: [52, 58, 74], metal: 0.35, rough: 0.5, coat: 0.25, panels: 0.5 },
   { color: [255, 120, 60], metal: 0, rough: 1, coat: 0, panels: 0 },
+  { color: null, metal: 0, rough: 0.9, coat: 0.03, panels: 0 },
+  { color: null, metal: 0.5, rough: 0.07, coat: 1.6, panels: 0 },
 ]);
 
 /** What tints a lit window: most are warm, a few floors of each tower are cold. */
@@ -462,8 +464,9 @@ export function render({ mesh, livery, light: world, pose, scale, width, height,
       }
 
       let window = 0;
+      let ember = 0;
 
-      if (material === MATERIAL.ROCK) {
+      if (material === MATERIAL.ROCK || material === MATERIAL.MAGMA) {
         // Strata across it, cracks down it, and paler dust on what lies flat.
         const side = Math.abs(mx) > Math.abs(mz) ? oz : ox;
         const strata = fbm(side * 0.05, oy * 0.42, 3);
@@ -474,6 +477,12 @@ export function render({ mesh, livery, light: world, pose, scale, width, height,
         blue *= value;
         nx += (noise(side * 1.1, oy * 1.1) - 0.5) * 0.55;
         ny += (noise(side * 1.1 + 40, oy * 1.1) - 0.5) * 0.55;
+
+        if (material === MATERIAL.MAGMA) {
+          // Its heart shows through its cracks, hottest where they are deepest.
+          const vein = Math.abs(fbm(side * 0.055 + 31, oy * 0.06 + ox * 0.03 + 5, 4) - 0.5);
+          ember = ease(0.055, 0.004, vein) * (0.35 + 0.9 * strata) + 0.12 * ease(0.16, 0.02, vein);
+        }
       } else if (material === MATERIAL.WINDOWS && Math.abs(my) < 0.6) {
         // A curtain wall: floors of glass in a grid, some of them lit, whole runs of a floor at once.
         const side = (Math.abs(mx) > Math.abs(mz) ? oz + 60 : ox) + 300;
@@ -539,7 +548,7 @@ export function render({ mesh, livery, light: world, pose, scale, width, height,
         const matte = own * (1 - surface.metal * 0.72) * (sunlight[channel] * direct * 1.55 + around * 1.05);
         const polished = (own * surface.metal + 0.04) * (mirror * 1.35 + sunlight[channel] * shine);
         const lacquer = coat * (mirror * 1.7 + sunlight[channel] * shine * 1.4);
-        sum[pixel + channel] += (matte + polished + lacquer) * wear + window * (channel === 0 ? 0.85 : channel === 1 ? 0.56 : 0.3) * WINDOW[Math.floor(oy / 8.4) & 1][channel];
+        sum[pixel + channel] += (matte + polished + lacquer) * wear + ember * (channel === 0 ? 2.1 : channel === 1 ? 0.62 : 0.1) + window * (channel === 0 ? 0.85 : channel === 1 ? 0.56 : 0.3) * WINDOW[Math.floor(oy / 8.4) & 1][channel];
       }
 
       sum[pixel + 3] += 1;

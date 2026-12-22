@@ -395,3 +395,45 @@ test('a sparing flash is skipped while the board has flashed within the gap, so 
   effects.flashSparingly('#0f0', 0.9, 0.05);
   assert.equal(effects.flashColor, '#0f0');
 });
+
+test('fireballs burn out, and only so many burn at once', () => {
+  const effects = new Effects({ random: () => 0.5 });
+  for (let blast = 0; blast < 40; blast += 1) effects.blast({ x: blast, y: 0, size: 20 });
+
+  assert.ok(effects.blasts.length < 30 && effects.blasts.at(-1).x === 39, 'the oldest makes way');
+  assert.ok(effects.active);
+  effects.update(0.05);
+  assert.ok(effects.blasts.every((blast) => blast.life < blast.maxLife));
+  for (let frame = 0; frame < 30; frame += 1) effects.update(0.05);
+  assert.equal(effects.blasts.length, 0);
+  assert.ok(!effects.active);
+});
+
+test('what is hit again and again glints a few times a second, never so fast that it flickers', () => {
+  const effects = new Effects({ random: () => 0.5 });
+  let glints = 0;
+  let lit = false;
+
+  for (let frame = 0; frame < 120; frame += 1) {
+    effects.glint(3, 0.6);
+    if (effects.glints.has(3) && !lit) glints += 1;
+    lit = effects.glints.has(3);
+    effects.update(1 / 60);
+  }
+
+  assert.ok(glints >= 4 && glints <= 6, `${glints} in two seconds`);
+  effects.clear();
+  assert.equal(effects.glints.size, 0);
+
+  const calm = new Effects({ random: () => 0.5, reducedMotion: true });
+  calm.glint(3, 0.6);
+  assert.equal(calm.glints.size, 0);
+});
+
+test('of callouts that share a key one shows at a time, beside whatever else does', () => {
+  const effects = new Effects({ random: () => 0.5 });
+  effects.label({ text: 'SECTOR 1', x: 0, y: 0, color: 'red' });
+  effects.label({ text: 'CLOSE! +10', x: 0, y: 0, color: 'gold', stack: true, key: 'near' });
+  effects.label({ text: 'CLOSE! +20', x: 0, y: 0, color: 'gold', stack: true, key: 'near' });
+  assert.deepEqual(effects.labels.map((label) => label.text), ['SECTOR 1', 'CLOSE! +20']);
+});

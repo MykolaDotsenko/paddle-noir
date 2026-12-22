@@ -219,6 +219,7 @@ export function drawLabels(ctx, labels) {
     ctx.textBaseline = 'middle';
     ctx.font = `900 ${label.size}px ${FONT}`;
     ctx.lineWidth = 5;
+    ctx.lineJoin = 'round';
     ctx.strokeStyle = 'rgba(5, 6, 15, 0.85)';
     ctx.strokeText(label.text, 0, 0);
     ctx.fillStyle = label.color;

@@ -1,15 +1,20 @@
 import { paintSky, paintSkyline, SKYLINE_HIGH } from './backdrop.js';
+import { paintBlast } from './blast.js';
 import { craftMesh } from './crafts.js';
+import { paintDeep } from './deep-space.js';
+import { fleetMesh } from './fleet.js';
 import { propMesh, PROPS } from './props.js';
 import { frameOf, render } from './render.js';
 
 /**
- * The darkroom of the Warp game's pictures: a worker that is sent what to picture, a craft,
- * something beside the lane, a sky or what stands on its horizon, and sends the picture back,
- * so that a race never waits for one.
+ * The darkroom of the Warp and Nova games' pictures: a worker that is sent what to picture, a
+ * craft, something beside the lane, a ship of the fleet, a sky, what stands on its horizon or a
+ * fireball, and sends the picture back, so that a game never waits for one.
  *
  * @import { CraftKind } from '../../domain/types.js'
  * @import { View, World } from './backdrop.js'
+ * @import { DeepKind } from './deep-space.js'
+ * @import { FleetKind } from './fleet.js'
  * @import { Mesh } from './mesh.js'
  * @import { Light, Livery, Picture, Pose } from './render.js'
  *
@@ -25,7 +30,19 @@ import { frameOf, render } from './render.js';
  * @typedef {{ what: 'prop', kind: string, livery: Livery, light: Light, scale: number }} PropOrder
  * @typedef {{ what: 'sky', world: World, view: View, scale: number }} SkyOrder
  * @typedef {{ what: 'skyline', world: World, scale: number }} SkylineOrder
- * @typedef {CraftOrder | PropOrder | SkyOrder | SkylineOrder} Subject
+ * @typedef {{ what: 'deep', kind: DeepKind, scale: number }} DeepOrder the space round a sector of the Nova game
+ * @typedef {{ what: 'blast', seed: number, scale: number }} BlastOrder a fireball, every frame of it
+ *
+ * @typedef {object} FigureOrder something that flies in the Nova game
+ * @property {'figure'} what
+ * @property {FleetKind} kind
+ * @property {number} kit what it carries
+ * @property {Livery} livery
+ * @property {Light} light
+ * @property {Pose} pose
+ * @property {number} scale pixels to one of its units
+ *
+ * @typedef {CraftOrder | FigureOrder | PropOrder | SkyOrder | SkylineOrder | DeepOrder | BlastOrder} Subject
  * @typedef {Subject & { id: number }} Order
  *
  * @typedef {Picture & { x: number, y: number }} Taken a picture, and where the middle of what it
@@ -48,6 +65,17 @@ function kept(key, build) {
 }
 
 /**
+ * @param {Mesh} mesh
+ * @param {{ livery: Livery, light: Light, scale: number }} order
+ * @param {Pose} pose
+ * @returns {Taken}
+ */
+function pictured(mesh, { livery, light, scale }, pose) {
+  const frame = frameOf(mesh, pose, scale);
+  return { x: frame.x, y: frame.y, ...render({ mesh, livery, light, pose, scale, ...frame }) };
+}
+
+/**
  * @param {Subject} subject
  * @returns {Taken}
  */
@@ -57,16 +85,16 @@ export function develop(subject) {
       return { x: -subject.view.left * subject.scale, y: -subject.view.top * subject.scale, ...paintSky(subject.world, subject.view) };
     case 'skyline':
       return { x: 0, y: SKYLINE_HIGH * subject.scale, ...paintSkyline(subject.world, subject.scale) };
-    default: {
-      const craft = subject.what === 'craft';
-      const { livery, light, scale } = subject;
-      const pose = craft ? subject.pose : PROPS[subject.kind];
-      const mesh = craft
-        ? kept(`${subject.kind} ${subject.rockets}`, () => craftMesh(subject.kind, subject.rockets))
-        : kept(subject.kind, () => propMesh(subject.kind));
-      const frame = frameOf(mesh, pose, scale);
-      return { x: frame.x, y: frame.y, ...render({ mesh, livery, light, pose, scale, ...frame }) };
-    }
+    case 'deep':
+      return { x: 0, y: 0, ...paintDeep(subject.kind, subject.scale) };
+    case 'blast':
+      return { x: 0, y: 0, ...paintBlast(subject.seed, subject.scale) };
+    case 'craft':
+      return pictured(kept(`${subject.kind} ${subject.rockets}`, () => craftMesh(subject.kind, subject.rockets)), subject, subject.pose);
+    case 'figure':
+      return pictured(kept(`fleet ${subject.kind} ${subject.kit}`, () => fleetMesh(subject.kind, subject.kit)), subject, subject.pose);
+    default:
+      return pictured(kept(subject.kind, () => propMesh(subject.kind)), subject, PROPS[subject.kind]);
   }
 }
 

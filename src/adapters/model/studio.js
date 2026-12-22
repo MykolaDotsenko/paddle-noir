@@ -1,15 +1,17 @@
 import { MOUNTS, RACKS, RAISE } from './crafts.js';
+import { FLEET } from './fleet.js';
 
 /**
- * Where the craft of the Warp game have their pictures taken: each craft, in its paint, under
- * the sky of the course it flies, from every angle it banks and rolls through. A worker takes
- * them one after another, the one a frame is waiting for first; a craft is shown from the
- * nearest angle there is until then. Where there is no worker there are no pictures, and the
- * craft are drawn as plates instead.
+ * Where the craft of the Warp game and the fleets of the Nova game have their pictures taken:
+ * each, in its paint, under the sky it flies in, from every angle it banks, rolls and tumbles
+ * through. A worker takes them one after another, the one a frame is waiting for first; a craft
+ * is shown from the nearest angle there is until then. Where there is no worker there are no
+ * pictures, and everything is drawn plainly instead.
  *
  * @import { CraftKind } from '../../domain/types.js'
+ * @import { FleetKind } from './fleet.js'
  * @import { Light, Pose, Rgb } from './render.js'
- * @import { CraftOrder, Order, Print, Subject } from './worker.js'
+ * @import { CraftOrder, FigureOrder, Order, Print, Subject } from './worker.js'
  *
  * @typedef {object} Sitter a craft to be pictured
  * @property {CraftKind} kind
@@ -18,17 +20,25 @@ import { MOUNTS, RACKS, RAISE } from './crafts.js';
  * @property {string} decal
  * @property {number} rockets
  *
+ * @typedef {object} Figure something of the Nova game's to be pictured
+ * @property {FleetKind} kind
+ * @property {string} paint "r, g, b"
+ * @property {string} glow "r, g, b"
+ * @property {number} [kit] what it carries
+ *
  * @typedef {object} Shot a picture of a craft, ready to draw
  * @property {HTMLCanvasElement} canvas
  * @property {number} x where the craft's middle is in it, in pixels
  * @property {number} y
  * @property {number} scale pixels to one of the craft's units
  * @property {number} roll how far it rolls in the picture, in radians
+ * @property {number} [age] how far a sky has come up since it was painted, from 0 to 1
  *
  * @typedef {object} Session the pictures of one craft, under one sky, at one size
  * @property {string} key
  * @property {string} who the craft and the size, whatever it carries and whatever sky it is under
- * @property {Omit<CraftOrder, 'pose'>} order
+ * @property {Omit<CraftOrder, 'pose'> | Omit<FigureOrder, 'pose'>} order
+ * @property {(roll: number) => Pose} pose
  * @property {readonly number[]} rolls
  * @property {Map<number, Shot>} shots by which of the rolls they show
  * @property {Set<number>} taking those being taken
@@ -40,8 +50,11 @@ import { MOUNTS, RACKS, RAISE } from './crafts.js';
 const TURN = Math.PI * 2;
 /** Orders the worker has at once, so it never waits for the next frame to be given one. */
 const IN_HAND = 2;
-/** Sessions whose pictures are kept: both sizes of five rivals, and the player's with fewer and fewer rockets. */
-const MOST_SESSIONS = 16;
+/**
+ * Sessions whose pictures are kept: both sizes of five rivals, and the player's with fewer and
+ * fewer rockets; or everything that flies in two sectors.
+ */
+const MOST_SESSIONS = 30;
 /** Skies, horizons and what stands beside the lanes: those of two courses. */
 const MOST_STILLS = 44;
 /** Pictures of a craft are scaled in steps this large, so a board resized a little keeps them. */
@@ -72,6 +85,13 @@ function rollsBy(step, banks, round) {
 
 /** The player's craft is seen the whole race long; a rival is smaller, and there are five. */
 const ROLLS = Object.freeze({ near: rollsBy(0.07, 0.42, TURN / 24), far: rollsBy(0.17, 0.34, TURN / 10) });
+
+/** @param {number} count @returns {number[]} so many angles, evenly round a whole turn */
+const round = (count) => Array.from({ length: count }, (_, index) => (index / count) * TURN);
+
+/** The angles each of the Nova game's figures is seen from, by how it turns. */
+/** @type {Readonly<Record<'ship' | 'roll' | 'yaw' | 'slow', readonly number[]>>} */
+const TURNS = Object.freeze({ ship: rollsBy(0.09, 0.45, TURN / 22), roll: [0, 0.13, -0.13, 0.26, -0.26, 0.39, -0.39], yaw: round(16), slow: round(10) });
 
 /** @param {number} angle @returns {number} the same angle, from half a turn one way to half the other */
 const wrapped = (angle) => angle - TURN * Math.round(angle / TURN);
@@ -149,7 +169,46 @@ export class CraftStudio {
       return null;
     }
 
-    const session = this.sessionOf(sitter, sky, size, angles);
+    return this.turned(this.sessionOf(sitter, sky, size, angles), roll);
+  }
+
+  /**
+   * One of the Nova game's figures as it is turned now, or as near to that as there is a picture
+   * of: a ship as it banks, a rock as it spins.
+   *
+   * @param {Figure} figure
+   * @param {{ key: string, light: Light }} sky
+   * @param {number} size how large it is shown, in board units to one of its own
+   * @param {number} [turn] radians
+   * @returns {Shot | null} null while there is none
+   */
+  figure({ kind, paint, glow, kit = 0 }, sky, size, turn = 0) {
+    if (!this.opens()) {
+      return null;
+    }
+
+    const { raise, yaw, turns, span } = FLEET[kind];
+    const scale = this.fineness(size);
+    const who = `${kind} ${paint} ${glow} ${scale.toFixed(1)}`;
+
+    return this.turned(this.session(who, `${who} ${kit} ${sky.key}`, () => ({
+      order: { what: 'figure', kind, kit, scale, light: sky.light, livery: { paint: parsed(paint), glow: parsed(glow), decal: 'none', span } },
+      pose: (/** @type {number} */ by) => (turns === 'yaw' || turns === 'slow' ? { raise, yaw: yaw + by } : { raise, yaw, roll: by }),
+      rolls: TURNS[turns],
+    })), turn);
+  }
+
+  /** @param {number} size board units to one of a model's own @returns {number} pixels to one of them */
+  fineness(size) {
+    return Math.max(SCALE_STEP * 2, Math.round((size * this.scale) / SCALE_STEP) * SCALE_STEP);
+  }
+
+  /**
+   * @param {Session} session
+   * @param {number} roll radians
+   * @returns {Shot | null}
+   */
+  turned(session, roll) {
     const wanted = nearest(session.rolls, roll, () => true);
     session.asked = wanted;
     this.pump();
@@ -184,9 +243,25 @@ export class CraftStudio {
   sessionOf(sitter, sky, size, angles) {
     const { kind, paint, glow, decal } = sitter;
     const rockets = Math.min(sitter.rockets, RACKS);
-    const scale = Math.max(SCALE_STEP * 2, Math.round((size * this.scale) / SCALE_STEP) * SCALE_STEP);
+    const scale = this.fineness(size);
     const who = `${kind} ${paint} ${glow} ${decal} ${scale.toFixed(1)} ${angles}`;
-    const key = `${who} ${rockets} ${sky.key}`;
+
+    return this.session(who, `${who} ${rockets} ${sky.key}`, () => ({
+      order: { what: 'craft', kind, rockets, scale, light: sky.light, livery: { paint: parsed(paint), glow: parsed(glow), decal, span: MOUNTS[kind].tip[0] } },
+      pose: (/** @type {number} */ roll) => ({ raise: RAISE, roll }),
+      rolls: ROLLS[angles],
+    }));
+  }
+
+  /**
+   * The session of that key, begun if it has not been.
+   *
+   * @param {string} who
+   * @param {string} key
+   * @param {() => Pick<Session, 'order' | 'pose' | 'rolls'>} begin
+   * @returns {Session}
+   */
+  session(who, key, begin) {
     const known = this.sessions.get(key);
 
     if (known) {
@@ -200,8 +275,7 @@ export class CraftStudio {
     const session = {
       key,
       who,
-      order: { what: 'craft', kind, rockets, scale, light: sky.light, livery: { paint: parsed(paint), glow: parsed(glow), decal, span: MOUNTS[kind].tip[0] } },
-      rolls: ROLLS[angles],
+      ...begin(),
       shots: new Map(),
       taking: new Set(),
       asked: 0,
@@ -307,7 +381,7 @@ export class CraftStudio {
       const [session, index] = next;
       const roll = session.rolls[index];
       session.taking.add(index);
-      this.send({ ...session.order, pose: { raise: RAISE, roll } }, (shot) => {
+      this.send({ ...session.order, pose: session.pose(roll) }, (shot) => {
         session.taking.delete(index);
         session.shots.set(index, shot);
       }, roll);

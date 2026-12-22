@@ -7,11 +7,10 @@ import { ModelBuilder } from '../src/adapters/model/mesh.js';
 import { ease, fbm, grain, linear, noise } from '../src/adapters/model/noise.js';
 import { propMesh, PROPS } from '../src/adapters/model/props.js';
 import { frameOf, MATERIAL, placeOf, render } from '../src/adapters/model/render.js';
-import { CraftStudio } from '../src/adapters/model/studio.js';
 import { develop, open } from '../src/adapters/model/worker.js';
 import { modelLight } from '../src/adapters/canvas/warp-lighting.js';
 import { LOOKS } from '../src/adapters/canvas/warp-scenery.js';
-import { FakeCanvas } from './support/fake-canvas.js';
+import { edgeAlpha, studio, survey } from './support/pictures.js';
 
 // The pictures of the Warp game, taken by a worker: solid models of the craft and of what
 // stands beside the lane, and the skies, all worked out here a pixel at a time.
@@ -21,28 +20,6 @@ const { light } = modelLight(LOOKS.sunset);
 const livery = { paint: [34, 211, 238], glow: [34, 211, 238], decal: 'none', span: 34 };
 const worldOf = (theme) => ({ theme, sky: [[12, 8, 40], [90, 30, 110], [250, 120, 90]], haze: [251, 146, 60], edge: [34, 211, 238], ground: [24, 18, 40] });
 const small = (changes = {}) => ({ what: 'craft', kind: 'jet', rockets: 0, livery, light, pose: { raise: RAISE, roll: 0 }, scale: 1, ...changes });
-
-/** What a picture holds: how much of it is painted, and its average color. */
-function survey({ width, height, data }) {
-  let count = 0;
-  const sum = [0, 0, 0];
-
-  for (let at = 0; at < data.length; at += 4) {
-    if (data[at + 3] > 128) {
-      count += 1;
-      for (let channel = 0; channel < 3; channel += 1) sum[channel] += data[at + channel];
-    }
-  }
-
-  return { share: count / (width * height), mean: sum.map((value) => value / Math.max(1, count)) };
-}
-
-const edgeAlpha = ({ width, height, data }) => {
-  let most = 0;
-  for (let x = 0; x < width; x += 1) most = Math.max(most, data[x * 4 + 3], data[((height - 1) * width + x) * 4 + 3]);
-  for (let y = 0; y < height; y += 1) most = Math.max(most, data[y * width * 4 + 3], data[(y * width + width - 1) * 4 + 3]);
-  return most;
-};
 
 test('noise is the same every time, between 0 and 1, and smooth', () => {
   assert.equal(grain(3, 9), grain(3, 9));
@@ -189,25 +166,6 @@ test('the worker answers each order with its picture, by its number', () => {
 
 // The studio, with a worker that answers when the test says so.
 
-function studio({ fails = false } = {}) {
-  const worker = { orders: [], onmessage: null, onerror: null, ended: false, postMessage(order) { this.orders.push(order); }, terminate() { this.ended = true; } };
-  const made = new CraftStudio({
-    createCanvas: () => Object.assign(new FakeCanvas(), { getContext: () => ({ createImageData: (width, height) => ({ width, height, data: new Uint8ClampedArray(width * height * 4) }), putImageData() {} }) }),
-    createWorker: () => {
-      if (fails) throw new Error('no workers here');
-      return worker;
-    },
-  });
-  /** Answers the orders in hand, and those that follow, so many at most. */
-  const develops = (most = 1) => {
-    for (let done = 0; done < most && worker.orders.length; done += 1) {
-      const { id } = worker.orders.shift();
-      worker.onmessage({ data: { id, x: 4, y: 5, width: 8, height: 9, data: new Uint8ClampedArray(8 * 9 * 4) } });
-    }
-  };
-  return { made, worker, develops };
-}
-
 const SITTER = { kind: 'jet', paint: '34, 211, 238', glow: '34, 211, 238', decal: 'none', rockets: 1 };
 const SKY = { key: 'sunset', light };
 
@@ -232,8 +190,8 @@ test('the studio shows the nearest picture it has, and has the one asked for tak
 test('the studio keeps only so many crafts, and never has more than a few orders out', () => {
   const { made, worker } = studio();
 
-  for (let at = 0; at < 30; at += 1) made.shot({ ...SITTER, paint: `${at}, 0, 0` }, SKY, 1, 'far');
-  assert.ok(made.sessions.size <= 16);
+  for (let at = 0; at < 50; at += 1) made.shot({ ...SITTER, paint: `${at}, 0, 0` }, SKY, 1, 'far');
+  assert.ok(made.sessions.size <= 30);
   assert.ok(worker.orders.length <= 2);
 
   for (let at = 0; at < 80; at += 1) made.still(`thing ${at}`, () => small());

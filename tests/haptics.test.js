@@ -97,9 +97,16 @@ test('in Nova only what stands out is felt: the ship hit, a gunship or the boss 
     { type: 'super-fire', kind: 'zigzag', x: 0, y: 0 },
     { type: 'enemy-arrive', kind: 'boss', x: 0, y: 0 },
     { type: 'sector-clear', sector: 0, bonus: 300, last: false },
+    { type: 'dust', run: 1, x: 0, y: 0, points: 2 },
+    { type: 'pod-blast', x: 0, y: 0, radius: 95, caught: 1 },
+    { type: 'graze', x: 0, y: 0, points: 10 },
+    { type: 'barrel', way: 1, x: 0, y: 0 },
+    { type: 'parry', x: 0, y: 0, points: 15 },
+    { type: 'beam', kind: 'lancer', x: 0, y: 0 },
+    { type: 'module', kind: 'rails', level: 1, x: 0, y: 0 },
   ]);
 
-  assert.deepEqual(calls, [70, 20, [40, 40, 80, 40, 120], 15, [25, 30, 45], [20, 60, 20, 60, 20], [30, 50, 30]]);
+  assert.deepEqual(calls, [70, 20, [40, 40, 80, 40, 120], 15, [25, 30, 45], [20, 60, 20, 60, 20], [30, 50, 30], 25, 6, 10, [10, 20, 25], 30, [15, 30, 40]]);
 });
 
 test('in Warp only what the craft feels is felt: its crash, a bump, a takedown, a landing, a rocket start and a race gone through', () => {

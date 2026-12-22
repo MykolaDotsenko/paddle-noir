@@ -79,6 +79,15 @@
  * @property {number} life seconds left
  * @property {number} maxLife
  * @property {number} size font size in board units
+ * @property {string} [key] of these callouts one shows at a time
+ *
+ * @typedef {object} Blast A fireball, which the Nova game's renderer draws from a picture.
+ * @property {number} x
+ * @property {number} y
+ * @property {number} size how far it reaches
+ * @property {number} turn radians
+ * @property {number} life seconds left
+ * @property {number} maxLife
  *
  * @typedef {object} Cameo Somebody leaning in from the side of the court for a moment.
  * @property {Side} side whose end of the court they lean in at
@@ -93,6 +102,11 @@
 // Exponential decay rates, per second.
 const DECAY = Object.freeze({ flash: 9, shake: 8, squash: 12, pulse: 5, pop: 5 });
 const SETTLED = 0.01;
+/** Fireballs burning at once, at most: the oldest makes way. */
+const MOST_BLASTS = 22;
+/** What is hit glints for this long, and no more often than this. */
+const GLINT_SECONDS = 0.09;
+const GLINT_EVERY = 0.35;
 
 /**
  * Short-lived visual feedback: sparks, shockwave rings, screen shake, flashes and paddle
@@ -120,6 +134,13 @@ export class Effects {
     this.shards = [];
     /** @type {Bolt[]} */
     this.bolts = [];
+    /** @type {Blast[]} */
+    this.blasts = [];
+    /** How brightly each enemy that was just hit glints, by its id. */
+    /** @type {Map<number, number>} */
+    this.glints = new Map();
+    /** @type {Map<number, number>} seconds until it may glint again */
+    this.glinted = new Map();
     /** A paddle the renderer must not draw, because its pieces are flying about instead. */
     /** @type {Side | null} */
     this.hiddenPaddle = null;
@@ -143,6 +164,7 @@ export class Effects {
       || this.rings.length > 0
       || this.shards.length > 0
       || this.bolts.length > 0
+      || this.blasts.length > 0
       || this.labels.length > 0
       || this.cameo !== null
       || this.scheduled.length > 0
@@ -190,6 +212,32 @@ export class Effects {
    */
   ring({ x, y, color, radius = 6, growth = 240, life = 0.45, width = 3 }) {
     this.rings.push({ x, y, radius, growth, life, maxLife: life, color, width });
+  }
+
+  /**
+   * A fireball.
+   *
+   * @param {{ x: number, y: number, size: number, life?: number }} options
+   */
+  blast({ x, y, size, life = 0.75 }) {
+    this.blasts.push({ x, y, size, turn: this.random() * Math.PI * 2, life, maxLife: life });
+
+    if (this.blasts.length > MOST_BLASTS) {
+      this.blasts.shift();
+    }
+  }
+
+  /**
+   * Something was hit and stands: it glints, but never so often that it flickers.
+   *
+   * @param {number} id
+   * @param {number} strength from 0 to 1
+   */
+  glint(id, strength) {
+    if (!this.reducedMotion && !this.glinted.has(id)) {
+      this.glints.set(id, strength);
+      this.glinted.set(id, GLINT_EVERY);
+    }
   }
 
   /** @param {ShardOptions} options */
@@ -315,11 +363,13 @@ export class Effects {
    * @param {number} [options.life]
    * @param {number} [options.size]
    * @param {boolean} [options.stack] joins the callouts showing instead of replacing them
+   * @param {string} [options.key] of these callouts one shows at a time, whatever it is stacked with
    */
-  label({ text, x, y, color, life = 0.9, size = 30, stack = false }) {
+  label({ text, x, y, color, life = 0.9, size = 30, stack = false, key }) {
     // One callout at a time reads best; a new one replaces the old, unless it belongs with it.
-    const label = { text, x, y, color, life, maxLife: life, size };
-    this.labels = stack ? [...this.labels, label] : [label];
+    const label = { text, x, y, color, life, maxLife: life, size, key };
+    const others = key === undefined ? this.labels : this.labels.filter((shown) => shown.key !== key);
+    this.labels = stack ? [...others, label] : [label];
   }
 
   clearLabels() {
@@ -395,6 +445,9 @@ export class Effects {
     this.rings = [];
     this.shards = [];
     this.bolts = [];
+    this.blasts = [];
+    this.glints.clear();
+    this.glinted.clear();
     this.hiddenPaddle = null;
     this.labels = [];
     this.cameo = null;
@@ -446,6 +499,22 @@ export class Effects {
       bolt.life -= deltaSeconds;
     }
 
+    for (const blast of this.blasts) {
+      blast.life -= deltaSeconds;
+    }
+
+    for (const [id, left] of this.glinted) {
+      if (left - deltaSeconds < GLINT_EVERY - GLINT_SECONDS) {
+        this.glints.delete(id);
+      }
+
+      if (left > deltaSeconds) {
+        this.glinted.set(id, left - deltaSeconds);
+      } else {
+        this.glinted.delete(id);
+      }
+    }
+
     if (this.cameo && (this.cameo.life -= deltaSeconds) <= 0) {
       this.cameo = null;
     }
@@ -454,6 +523,7 @@ export class Effects {
     this.rings = this.rings.filter((ring) => ring.life > 0);
     this.shards = this.shards.filter((shard) => shard.life > 0);
     this.bolts = this.bolts.filter((bolt) => bolt.life > 0);
+    this.blasts = this.blasts.filter((blast) => blast.life > 0);
     this.labels = this.labels.filter((label) => label.life > 0);
     this.flashAlpha = settle(this.flashAlpha * Math.exp(-DECAY.flash * deltaSeconds));
     this.flashAge += deltaSeconds;

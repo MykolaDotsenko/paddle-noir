@@ -2,7 +2,7 @@
  * The neon look shared by every part of the canvas renderer: colors, fonts and the few
  * drawing helpers they all use.
  *
- * @import { DropKind, EnemyKind, GameConfig, HazardKind, LootKind, PowerUpKind, SuperKind } from '../../domain/types.js'
+ * @import { DropKind, EnemyKind, GameConfig, HazardKind, LootKind, ModuleKind, PowerUpKind, SuperKind } from '../../domain/types.js'
  */
 
 // Pure white (#ffffff) is reserved for the ball core, and each paddle has a unique core
@@ -68,19 +68,38 @@ export const DROP_STYLE = Object.freeze({
   life: Object.freeze({ rgb: '244, 114, 182', glyph: '♥', label: '+1 BALL' }),
 });
 
-// The Nova game's enemies: rocks in the cold gray-violet of the court's lines, drones in the
-// top side's pink, gunships in amber and the boss in red.
+// The Nova game's enemies, each kind in the color its light, its blast and its gauge wear.
 /** @type {Readonly<Record<EnemyKind, string>>} */
 export const ENEMY_RGB = Object.freeze({
-  rock: '165, 180, 252',
-  pebble: '165, 180, 252',
+  rock: '196, 176, 164',
+  pebble: '196, 176, 164',
+  crystal: '94, 234, 212',
+  pod: '251, 146, 60',
+  meteor: '251, 120, 50',
   drone: '244, 114, 182',
+  dart: '248, 113, 80',
   gunship: '251, 191, 36',
+  lancer: '192, 132, 252',
+  turret: '248, 113, 113',
   boss: '239, 68, 68',
 });
 
-/** The enemies' fire: pale rose, so the ship's own cyan bolts are never mistaken for it. */
-export const ENEMY_FIRE_RGB = '253, 164, 175';
+/** Everything that can hit the ship is this one hot rose: shots, beams and the lines they are aimed by. */
+export const ENEMY_FIRE_RGB = '255, 62, 108';
+/** Stardust, and what flying close earns. */
+export const DUST_RGB = '253, 224, 130';
+
+// What the ship of the Nova game is built up with: a color, a name and what it does.
+/** @type {Readonly<Record<ModuleKind, { rgb: string, label: string, note: string }>>} */
+export const MODULE_STYLE = Object.freeze({
+  cannons: Object.freeze({ rgb: '251, 191, 36', label: 'CANNON', note: 'one more barrel' }),
+  seekers: Object.freeze({ rgb: '251, 146, 60', label: 'MISSILES', note: 'find their target' }),
+  wingmen: Object.freeze({ rgb: '96, 200, 250', label: 'WINGMAN', note: 'fires beside you' }),
+  rails: Object.freeze({ rgb: '192, 132, 252', label: 'RAILS', note: 'shots go through' }),
+  aegis: Object.freeze({ rgb: '167, 139, 250', label: 'AEGIS', note: 'shield comes back' }),
+  tractor: Object.freeze({ rgb: '94, 234, 212', label: 'TRACTOR', note: 'pulls in stardust' }),
+  capacitor: Object.freeze({ rgb: '163, 230, 53', label: 'CAPACITOR', note: 'super fills faster' }),
+});
 
 /** @type {Readonly<Record<LootKind, { rgb: string, glyph: string, label: string }>>} */
 export const LOOT_STYLE = Object.freeze({
