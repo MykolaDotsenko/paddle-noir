@@ -5,7 +5,7 @@ import { CRAFT_SCALE, drawHull, drawLamp, drawShield, drawUnderglow, spanOf } fr
 import { airframeLight, drawCinematicGrade, drawEngineWake, drawFlightAtmosphere, drawJumpLighting, modelLight } from './warp-lighting.js';
 import { drawChip, drawHyperGate, drawHyperspace, drawRepair, drawTurret, drawVent, duel } from './warp-duel.js';
 import { drawProp } from './warp-props.js';
-import { CORE_LIGHT, drawDust, drawSky, hash, HORIZON, LOOKS, paletteOf, roadside } from './warp-scenery.js';
+import { CORE_LIGHT, drawDust, drawSky, hash, HORIZON, LOOKS, paletteOf, prepareCourse, roadside } from './warp-scenery.js';
 import { DRAW_STRETCHES, LANE, lanePieces, quad, SLIP_ACROSS } from './warp-track.js';
 
 /**
@@ -35,6 +35,8 @@ const BEND = 0.02;
 /** How far the camera leans for a bend of 1, and at most, in radians. */
 const LEAN_PER_BEND = 0.022;
 const MAX_LEAN = 0.045;
+/** How much of a race is flown before the pictures of the next course are taken: its own are all there by then. */
+const PREPARE_FROM = 0.4;
 /** A rival's slipstream is drawn while it is this near ahead; where the player sits in it, as the game has it. */
 const TRAIL_METERS = 90;
 const SLIP_FROM = 1.5;
@@ -275,6 +277,12 @@ export function drawWarp(ctx, state, config, now, glows, reducedMotion = false) 
     drawRush(scene);
   }
   drawCinematicGrade(scene);
+
+  const next = rules.courses[race.race + 1];
+
+  if (next && race.z > race.course.length * PREPARE_FROM) {
+    prepareCourse(scene, next.theme);
+  }
 
   return () => {
     ctx.save();

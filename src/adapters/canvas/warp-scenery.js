@@ -1,7 +1,7 @@
 import { inTrench } from '../../domain/warp.js';
 import { mixRgb, THEME } from './theme.js';
 import { drawSkyLighting, LIGHT_FLOOR, LIGHT_SWAY, lightShift, paintSkyLight } from './warp-lighting.js';
-import { drawBackdropPicture, drawProp } from './warp-props.js';
+import { backdropPictures, drawBackdropPicture, drawProp, propPicture } from './warp-props.js';
 import { drawBackdrop, drawDistantInfrastructure, drawPlanetaryLandmark } from './warp-backdrop.js';
 import { drawWorldArchitecture } from './warp-materials.js';
 
@@ -94,6 +94,8 @@ import { drawWorldArchitecture } from './warp-materials.js';
 export const HORIZON = 272;
 /** How far past the board's edges the sky and the ground are painted, for when the camera leans. */
 export const PAD = 110;
+/** How the picture of a course's sky lies on the board. */
+const BACKDROP = Object.freeze({ horizon: HORIZON, pad: PAD, sway: LIGHT_SWAY, floor: LIGHT_FLOOR });
 /** Shades between a color near the eye and the same color lost in the distance. */
 const FOG_STEPS = 8;
 const NIGHT = '5, 6, 15';
@@ -306,7 +308,7 @@ export function drawSky(scene) {
   const { ctx, look, view, config, now, still, glows } = scene;
   const { width, height } = config;
 
-  if (drawBackdropPicture(scene, { horizon: HORIZON, pad: PAD, sway: LIGHT_SWAY, floor: LIGHT_FLOOR, shift: lightShift(look, view.heading) })) {
+  if (drawBackdropPicture(scene, BACKDROP, lightShift(look, view.heading))) {
     if (look.ground) {
       paintSkyColors(ctx, look, height, -PAD, width + PAD, LIGHT_FLOOR, height + PAD);
       drawHorizonGlow(ctx, look, width, 0.5);
@@ -847,6 +849,28 @@ const ROADSIDE = Object.freeze({
   lava: { every: 13, near: [['basalt', 1.9, 1, 0.9], ['basalt', 1.98, 1.35, 0.9], ['mast', 1.42, 0.9, 1]], far: [['basalt', 3.3, 2.5, 0.9], ['basalt', 4.8, 3.2, 0.9]], span: 13, float: [] },
   scrap: { every: 17, near: [['wreck', 2.1, 1.1, 0.9], ['mast', 1.42, 0.9, 1], ['wreck', 2.3, 1.4, 0.9]], far: [['block', 3.2, 2.2, 0.8], ['wreck', 4, 2.6, 0.9], ['tower-step', 5.2, 2.1, 0.8]], span: 10, float: [] },
 });
+
+/**
+ * Has the pictures of a course taken while another is on the board, so that it is all there
+ * when its race begins: its sky and horizon, and what stands beside its lane.
+ *
+ * @param {Scene} scene the course on the board now
+ * @param {CourseTheme} theme the one to come
+ */
+export function prepareCourse({ glows: { studio }, config }, theme) {
+  if (!studio) {
+    return;
+  }
+
+  const look = LOOKS[theme];
+  const { near, far, float } = ROADSIDE[theme];
+  backdropPictures(studio, theme, look, config, BACKDROP);
+  propPicture(studio, theme, look, 'arch');
+
+  for (const [kind, , , sharp] of [...near, ...far, ...float]) {
+    propPicture(studio, theme, look, kind, undefined, sharp);
+  }
+}
 
 /**
  * What stands beside the lane where there is a studio to picture it: solid things, a different

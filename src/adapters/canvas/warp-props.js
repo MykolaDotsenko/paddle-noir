@@ -10,7 +10,12 @@ import { modelLight } from './warp-lighting.js';
  * @import { CourseTheme } from '../../domain/types.js'
  * @import { World } from '../model/backdrop.js'
  * @import { Rgb } from '../model/render.js'
+ * @import { CraftStudio } from '../model/studio.js'
  * @import { Look, Scene } from './warp-scenery.js'
+ *
+ * @typedef {{ horizon: number, pad: number, sway: number, floor: number }} BackdropFrame where the
+ *   horizon is, how far past the board to paint and how much farther the light slides, and how far
+ *   down the sky is painted over solid ground
  */
 
 /** What the rocks and the plain metal of each course are made of. */
@@ -41,6 +46,26 @@ const worldOf = (theme, look) => ({
 });
 
 /**
+ * The picture of something solid under a course's sky, asked for if it has not been yet.
+ *
+ * @param {CraftStudio} studio
+ * @param {CourseTheme} theme
+ * @param {Look} look
+ * @param {string} kind
+ * @param {string} [paint]
+ * @param {number} [sharp] how finely it is pictured, 1 for something seen up close
+ */
+export function propPicture(studio, theme, look, kind, paint, sharp = 1) {
+  const world = modelLight(look);
+  const tint = paint ?? /** @type {Record<string, string>} */ (EARTH)[theme] ?? METAL;
+  const scale = Math.round(DETAIL * sharp * studio.scale * 10) / 10;
+
+  return studio.still(`${kind} ${world.key} ${tint} ${scale}`, () => ({
+    what: 'prop', kind, light: world.light, scale, livery: { paint: rgbOf(tint), glow: rgbOf(look.edge), decal: 'none', span: 30 },
+  }));
+}
+
+/**
  * Something solid, standing where it is put.
  *
  * @param {Scene} scene
@@ -59,12 +84,7 @@ export function drawProp({ ctx, glows, look, theme }, kind, x, y, size, { mirror
     return false;
   }
 
-  const world = modelLight(look);
-  const tint = paint ?? /** @type {Record<string, string>} */ (EARTH)[theme] ?? METAL;
-  const scale = Math.round(DETAIL * sharp * studio.scale * 10) / 10;
-  const shot = studio.still(`${kind} ${world.key} ${tint} ${scale}`, () => ({
-    what: 'prop', kind, light: world.light, scale, livery: { paint: rgbOf(tint), glow: rgbOf(look.edge), decal: 'none', span: 30 },
-  }));
+  const shot = propPicture(studio, theme, look, kind, paint, sharp);
 
   if (!shot) {
     return false;
@@ -89,75 +109,88 @@ export function drawProp({ ctx, glows, look, theme }, kind, x, y, size, { mirror
   return true;
 }
 
+/** Half of how wide the plasma down the tunnel is: enough to reach every corner whichever way it is turned. */
+const PLASMA_REACH = 860;
+
+/**
+ * The pictures of a course's sky and of its horizon, asked for if they have not been yet, and
+ * how the sky lies on the board.
+ *
+ * @param {CraftStudio} studio
+ * @param {CourseTheme} theme
+ * @param {Look} look
+ * @param {{ width: number, height: number }} board
+ * @param {BackdropFrame} frame
+ */
+export function backdropPictures(studio, theme, look, { width, height }, { horizon, pad, sway, floor }) {
+  const key = `${theme} ${width} ${height} ${studio.scale}`;
+  const world = () => worldOf(theme, look);
+
+  if (theme === 'tunnel') {
+    const reach = PLASMA_REACH;
+    const scale = Math.min(1, studio.scale * 0.5);
+    const view = { left: -reach, top: -reach, width: reach * 2, height: reach * 2, horizon: 0, middle: 0, scale };
+    return { sky: studio.still(`sky ${key}`, () => ({ what: 'sky', world: world(), scale, view })), line: null, view };
+  }
+
+  const left = -pad - sway;
+  // A course that hangs in the air shows what is far under it, down to the bottom of the board.
+  const high = look.ground ? floor + pad : height + pad * 2;
+  const scale = Math.min(look.ground ? 1.25 : 0.9, studio.scale);
+  const view = { left, top: -pad, width: width - left * 2, height: high, horizon, middle: width / 2, scale };
+  const sky = studio.still(`sky ${key}`, () => ({ what: 'sky', world: world(), scale, view }));
+  // In orbit there is no horizon for anything to stand on.
+  const line = theme === 'orbit' ? null : studio.still(`skyline ${key}`, () => ({ what: 'skyline', world: world(), scale: finenessOf(studio) }));
+
+  return { sky, line, view };
+}
+
+/** @param {CraftStudio} studio @returns {number} pixels of the horizon's picture to a board unit */
+const finenessOf = (studio) => Math.min(2, Math.round(SKYLINE_DETAIL * studio.scale * 10) / 10);
+
 /**
  * The sky of a course and what stands on its horizon, slid as the lane turns; down the core of
  * the tunnel, the plasma it runs into, turning slowly round where the lane runs out of sight.
  *
  * @param {Scene} scene
- * @param {{ horizon: number, pad: number, sway: number, floor: number, shift: number }} frame where the
- *   horizon is, how far past the board to paint, and how far the light slides
+ * @param {BackdropFrame} frame
+ * @param {number} shift how far the light slides
  * @returns {boolean} whether there was a picture
  */
-export function drawBackdropPicture({ ctx, look, theme, view, config, glows, now, still }, { horizon, pad, sway, floor, shift }) {
+export function drawBackdropPicture({ ctx, look, theme, view, config, glows, now, still }, frame, shift) {
   const { studio } = glows;
 
   if (!studio) {
     return false;
   }
 
-  const { width, height } = config;
-  const key = `${theme} ${width} ${height} ${studio.scale}`;
-
-  if (theme === 'tunnel') {
-    // Round, and wide enough to reach every corner whichever way it is turned.
-    const reach = 860;
-    const scale = Math.min(1, studio.scale * 0.5);
-    const shot = studio.still(`sky ${key}`, () => ({
-      what: 'sky', world: worldOf(theme, look), scale, view: { left: -reach, top: -reach, width: reach * 2, height: reach * 2, horizon: 0, middle: 0, scale },
-    }));
-
-    if (!shot) {
-      return false;
-    }
-
-    ctx.save();
-    ctx.translate(Math.min(width * 0.84, Math.max(width * 0.16, view.vanish.x)), view.vanish.y);
-    ctx.rotate(still ? 0 : now / 9000);
-    ctx.drawImage(shot.canvas, -reach, -reach, reach * 2, reach * 2);
-    ctx.restore();
-    return true;
-  }
-
-  const left = -pad - sway;
-  const wide = width - left * 2;
-  // A course that hangs in the air shows what is far under it, down to the bottom of the board.
-  const high = look.ground ? floor + pad : height + pad * 2;
-  const scale = Math.min(look.ground ? 1.25 : 0.9, studio.scale);
-  const sky = studio.still(`sky ${key}`, () => ({
-    what: 'sky', world: worldOf(theme, look), scale, view: { left, top: -pad, width: wide, height: high, horizon, middle: width / 2, scale },
-  }));
+  const { width } = config;
+  const { sky, line, view: lie } = backdropPictures(studio, theme, look, config, frame);
 
   if (!sky) {
     return false;
   }
 
-  ctx.drawImage(sky.canvas, left + shift, -pad, wide, high);
-
-  if (theme === 'orbit') {
+  if (theme === 'tunnel') {
+    ctx.save();
+    ctx.translate(Math.min(width * 0.84, Math.max(width * 0.16, view.vanish.x)), view.vanish.y);
+    ctx.rotate(still ? 0 : now / 9000);
+    ctx.drawImage(sky.canvas, lie.left, lie.top, lie.width, lie.height);
+    ctx.restore();
     return true;
   }
 
-  const fine = Math.min(2, Math.round(SKYLINE_DETAIL * studio.scale * 10) / 10);
-  const line = studio.still(`skyline ${key}`, () => ({ what: 'skyline', world: worldOf(theme, look), scale: fine }));
+  ctx.drawImage(sky.canvas, lie.left + shift, lie.top, lie.width, lie.height);
 
   if (line) {
     // It repeats: copies of it side by side, as many as reach across.
     const slide = -view.heading * 50 - 190;
+    const fine = finenessOf(studio);
     const start = (((slide % LOOP) + LOOP) % LOOP) - LOOP;
 
-    for (let x = start; x < width + pad; x += LOOP) {
-      if (x + LOOP > -pad) {
-        ctx.drawImage(line.canvas, x, horizon - line.y / fine, LOOP, line.canvas.height / fine);
+    for (let x = start; x < width + frame.pad; x += LOOP) {
+      if (x + LOOP > -frame.pad) {
+        ctx.drawImage(line.canvas, x, frame.horizon - line.y / fine, LOOP, line.canvas.height / fine);
       }
     }
   }

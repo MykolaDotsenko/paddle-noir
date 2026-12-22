@@ -268,3 +268,31 @@ test('every blow of the fight leaves its mark on the board', () => {
   for (const type of ['hunted', 'turret-fire']) assert.equal(play({ type, pilot: 0 }).labels.length, 0);
   assert.ok(viewOf(state.warp, config).craftY === CRAFT_Y);
 });
+
+test('the next course has its pictures taken while a race is flown, so it is there when its own begins', () => {
+  const length = WARP_COURSES[0].length;
+  /** The keys of what a frame asks the studio for. */
+  const asked = (race, z) => {
+    const studio = developed();
+    const keys = [];
+    const { still } = studio;
+    studio.still = (key, order) => {
+      keys.push(key);
+      return still.call(studio, key, order);
+    };
+    frame(game({ race, z }), { studio });
+    return keys;
+  };
+  const skies = (keys) => keys.filter((key) => key.startsWith('sky ')).map((key) => key.split(' ')[1]);
+
+  assert.deepEqual(skies(asked(0, 0)), [WARP_COURSES[0].theme], 'its own first');
+  const later = asked(0, length * 0.6);
+  assert.deepEqual(skies(later), [WARP_COURSES[0].theme, WARP_COURSES[1].theme]);
+  // What was asked for is what the race then shows: nothing is taken twice.
+  const start = asked(1, 0);
+  assert.ok(skies(start).length === 1 && later.includes(start.find((key) => key.startsWith('sky '))));
+  const beside = start.filter((key) => /^(arch|cliff|cliff-low|mast) /.test(key));
+  assert.ok(beside.length > 3 && beside.every((key) => later.includes(key)));
+  const last = WARP_COURSES.length - 1;
+  assert.deepEqual(skies(asked(last, WARP_COURSES[last].length * 0.9)), [WARP_COURSES[last].theme], 'and after the last there is none');
+});
