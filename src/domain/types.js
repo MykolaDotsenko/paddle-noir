@@ -105,12 +105,16 @@
  *
  * @typedef {'ball' | 'bolt' | 'blast' | 'super'} BreakCause
  *
- * @typedef {'rock' | 'pebble' | 'drone' | 'gunship' | 'boss'} EnemyKind
+ * @typedef {'rock' | 'pebble' | 'crystal' | 'pod' | 'meteor' | 'drone' | 'dart' | 'gunship'
+ *   | 'lancer' | 'turret' | 'boss'} EnemyKind
  *
  * @typedef {object} Enemy Something the ship of the Nova game shoots at.
  * @property {number} id
- * @property {EnemyKind} kind a rock splits in two pebbles; a drone weaves down and fires at the
- *   ship; a gunship comes to a stop near the top and strafes; the boss is the last sector's
+ * @property {EnemyKind} kind a rock splits in two pebbles; a crystal is a rock full of stardust; a
+ *   pod of fuel blows up and takes what is near with it; a meteor falls fast; a drone weaves down
+ *   and fires at the ship; a dart takes aim at the ship, then dives; a gunship comes to a stop near
+ *   the top and strafes; a lancer lines up and burns a column of the court; a turret sits on a
+ *   boss; and a boss ends every sector
  * @property {number} x center
  * @property {number} y
  * @property {number} vx
@@ -120,15 +124,21 @@
  * @property {number} hp
  * @property {number} maxHp
  * @property {number} age seconds since it appeared
- * @property {number} home a drone's line it weaves about, a gunship's stop
- * @property {number} sway how far a drone weaves to each side
+ * @property {number} home a drone's line it weaves about; where a gunship, a dart or a lancer stops;
+ *   the seconds a boss has fought
+ * @property {number} sway how far a drone weaves to each side; how far through its swing a boss is
  * @property {number} phase where in its weave a drone started
- * @property {number} angle a rock's turn, in radians
+ * @property {number} angle which way it is turned, in radians
  * @property {number} spin a rock's turning, in radians a second
- * @property {number} fireIn seconds until it fires
- * @property {number} altIn seconds until the boss fires its second pattern
+ * @property {number} fireIn seconds until it fires, or until a dart dives
+ * @property {number} stage what a dart or a lancer is doing: 0 coming in, 1 taking aim, 2 diving
+ * @property {number} [host] the boss a turret sits on, by its id
+ * @property {number} [dx] where on that boss it sits, from its middle
+ * @property {number} [dy]
+ * @property {readonly number[]} [timers] seconds until each of a boss's attacks comes again
  *
- * @typedef {'bolt' | 'spread' | 'fireball'} ShotKind
+ * @typedef {'bolt' | 'seeker' | 'parried' | 'spread' | 'fireball'} ShotKind the ship's bolt, a missile
+ *   that homes, an enemy's shot thrown back, a zigzag's bolt, or a fireball
  *
  * @typedef {object} Shot A shot the ship fired, flying up.
  * @property {number} id
@@ -139,7 +149,8 @@
  * @property {number} vy
  * @property {number} power damage it does
  * @property {number} radius
- * @property {readonly number[]} hits enemies a fireball has gone through; it hits each once
+ * @property {readonly number[]} hits enemies it has gone through; it hits each once
+ * @property {number} [pierce] enemies a bolt still goes through before it is spent
  *
  * @typedef {object} EnemyShot A shot an enemy fired at the ship.
  * @property {number} id
@@ -147,6 +158,17 @@
  * @property {number} y
  * @property {number} vx
  * @property {number} vy
+ *
+ * @typedef {object} Beam A column of light a lancer or a boss burns down the court. It shows where
+ *   it will be before it is lit.
+ * @property {number} id
+ * @property {number} host who fires it, by its id: it goes out with them
+ * @property {number} dx how far to the side of them it is
+ * @property {number} x
+ * @property {number} y where it starts
+ * @property {number} half half its width
+ * @property {number} aim seconds until it is lit
+ * @property {number} hold seconds it burns once it is
  *
  * @typedef {'rapid' | 'triple' | 'shield' | 'life'} LootKind
  *
@@ -156,6 +178,23 @@
  * @property {number} x
  * @property {number} y
  *
+ * @typedef {object} Dust A grain of stardust from a downed enemy, drawn to the ship when it is near.
+ * @property {number} id
+ * @property {number} x
+ * @property {number} y
+ * @property {number} vx
+ * @property {number} vy
+ *
+ * @typedef {'cannons' | 'seekers' | 'wingmen' | 'rails' | 'aegis' | 'tractor' | 'capacitor'} ModuleKind
+ *   what the ship can be built up with for the rest of a game: one more cannon, homing missiles,
+ *   a wingman, bolts that go through, a shield that comes back, a stronger pull on stardust, and
+ *   a super that charges faster
+ *
+ * @typedef {object} Offer Modules on their way down the court, one to a third of it: the ship takes
+ *   the one in whose third it is as they arrive.
+ * @property {number} y
+ * @property {readonly ModuleKind[]} kinds from left to right
+ *
  * @typedef {object} NovaState Space and everything in it in the Nova game.
  * @property {number} sector the sector being played, from 0
  * @property {number} time seconds played in this sector
@@ -164,22 +203,36 @@
  * @property {number} spawnIn seconds until the next one is
  * @property {number} sinceSpawn seconds since the last one was
  * @property {boolean} bossSent whether the sector's boss has come
+ * @property {number} glory seconds left of the moment after a boss goes down
  * @property {readonly Enemy[]} enemies
  * @property {readonly Shot[]} shots the ship's
  * @property {readonly EnemyShot[]} fire the enemies'
+ * @property {readonly Beam[]} beams the enemies'
  * @property {readonly Loot[]} loot
+ * @property {readonly Dust[]} dust
+ * @property {number} dustRun grains caught in one go
+ * @property {number} dustIn seconds before the next grain starts a new run
+ * @property {Offer | null} offer
+ * @property {Readonly<Record<ModuleKind, number>>} modules how far each module is built up
  * @property {number} fireIn seconds until the ship fires again
+ * @property {number} seekIn seconds until its missiles do
+ * @property {number} wingIn seconds until its wingmen do
+ * @property {number} aegisIn seconds until its shield comes back
  * @property {number} rapid seconds of rapid fire left
  * @property {number} triple seconds of the triple shot left
  * @property {number} shield hits the ship's shield still takes
  * @property {number} cloak seconds the ship is a phantom: nothing can hit it
+ * @property {number} roll seconds left of a barrel roll: nothing can hit it, and shots are thrown back
+ * @property {number} rollIn seconds before the ship can roll again
+ * @property {number} rollWay which way it last rolled: -1 to the left, 1 to the right
  * @property {number} invulnerable seconds the ship is safe after it was hit
  * @property {number} calm seconds before the sector's first wave comes in
- * @property {number} chain enemies downed since the ship was last hit
+ * @property {number} chain enemies downed since the ship was last hit, less half of them each time
+ * @property {boolean} flawless whether the ship has not been hit in this sector
  * @property {number} points
  * @property {number} nextId
  *
- * @typedef {'bolt' | 'super' | 'ram'} DownCause
+ * @typedef {'bolt' | 'super' | 'blast' | 'ram'} DownCause
  *
  * @typedef {'ring' | 'pad' | 'ramp' | 'gate' | 'crate' | 'cell' | 'mine' | 'debris' | 'cargo'
  *   | 'chip' | 'repair' | 'turret' | 'vent' | 'hyper'} TrackItemKind
@@ -338,8 +391,11 @@
  *   | { type: 'shield-save', x: number, y: number }
  *   | { type: 'level-clear', level: number, bonus: number, last: boolean }
  *   | { type: 'ship-fire', x: number, y: number }
- *   | { type: 'enemy-arrive', kind: EnemyKind, x: number, y: number }
- *   | { type: 'enemy-hit', kind: EnemyKind, x: number, y: number, hp: number }
+ *   | { type: 'enemy-arrive', kind: EnemyKind, name: string, x: number, y: number }
+ *   | { type: 'enemy-aim', kind: EnemyKind, x: number, y: number }
+ *   | { type: 'beam', kind: EnemyKind, x: number, y: number }
+ *   | { type: 'pod-blast', x: number, y: number, radius: number, caught: number }
+ *   | { type: 'enemy-hit', id: number, kind: EnemyKind, x: number, y: number, hp: number }
  *   | { type: 'enemy-down', kind: EnemyKind, x: number, y: number, rx: number, by: DownCause, points: number, multiplier: number }
  *   | { type: 'enemy-fire', kind: EnemyKind, x: number, y: number, count: number }
  *   | { type: 'ship-hit', x: number, y: number }
@@ -347,8 +403,17 @@
  *   | { type: 'loot', kind: LootKind, x: number, y: number }
  *   | { type: 'super-fire', kind: SuperKind, x: number, y: number }
  *   | { type: 'chain', x: number, y: number, targets: readonly { x: number, y: number }[] }
- *   | { type: 'boss-rage', phase: number, x: number, y: number }
- *   | { type: 'sector-clear', sector: number, bonus: number, last: boolean }
+ *   | { type: 'boss-rage', phase: number, last: boolean, x: number, y: number }
+ *   | { type: 'graze', x: number, y: number, points: number }
+ *   | { type: 'barrel', way: number, x: number, y: number }
+ *   | { type: 'parry', x: number, y: number, points: number }
+ *   | { type: 'seeker-fire', x: number, y: number }
+ *   | { type: 'dust', run: number, x: number, y: number, points: number }
+ *   | { type: 'offer', kinds: readonly ModuleKind[] }
+ *   | { type: 'module', kind: ModuleKind, level: number, x: number, y: number }
+ *   | { type: 'shield-back', x: number, y: number }
+ *   | { type: 'sector-start', sector: number }
+ *   | { type: 'sector-clear', sector: number, bonus: number, flawless: boolean, last: boolean }
  *   | { type: 'ring', grade: 'perfect' | 'good' | 'miss', chain: number, air: boolean, z: number, x: number, points: number }
  *   | { type: 'boost', z: number, x: number, by: 'pad' | 'slingshot' | 'super' | 'drift' | 'start' }
  *   | { type: 'crash', z: number, x: number, kind: TrackItemKind, pilot?: number }
@@ -403,8 +468,11 @@
  *   one that went, with what broke it, the velocity of what struck it, and the combo and points
  *   it made; a strike is thunder taking a column or a zigzag a row; a level-clear's bonus is in
  *   points, and its `last` says the game is won. In the Nova game a shield that takes a hit is a
- *   shield-save, an enemy-arrive is the boss coming in, a chain is thunder jumping from the ship
- *   to the enemies it strikes, and a boss-rage the boss moving on to its next pattern of fire.
+ *   shield-save, an enemy-arrive is a boss coming in, an enemy-aim a dart or a beam taking aim, a
+ *   chain is thunder jumping from the ship to the enemies it strikes, a boss-rage a boss moving on
+ *   to its next pattern of fire, a graze an enemy's shot that just missed, a barrel the ship
+ *   rolling, a parry a shot it threw back as it did, an offer modules on their way down, and a
+ *   module the one the ship took.
  *   In Warp the course's things are where they are along it, `z`, and across the lane, `x`,
  *   which the board projects; a crash or a jump with a `pilot` is a rival's, one without the
  *   player's; a flow is the trick multiplier going up; a mine-drop is a rival dropping a mine;
@@ -447,25 +515,54 @@
  * @property {number} opponentAxis The same for a second human on the top paddle.
  * @property {number | null} opponentPointerX
  * @property {boolean} [action] Whether the player has just asked for their craft's extra: in
- *   Warp, a bar of nitro. A press, not a hold: true for one step.
- * @property {number} [roll] Which way the player has just asked their craft to roll, in Warp: -1
- *   to the left, 1 to the right. A press too: for one step.
+ *   Warp, a bar of nitro; in Nova, its super. A press, not a hold: true for one step.
+ * @property {number} [roll] Which way the player has just asked their craft to roll, in Warp and
+ *   in Nova: -1 to the left, 1 to the right. A press too: for one step.
  *
  * @typedef {{ kind: 'match', winningScore: number } | { kind: 'rush', lives: number } | { kind: 'bricks', lives: number } | { kind: 'nova', lives: number } | { kind: 'warp', lives: number }} Rules
  *
- * @typedef {'line' | 'snake' | 'left' | 'right' | 'scatter'} Formation
+ * @typedef {'line' | 'snake' | 'left' | 'right' | 'vee' | 'pincer' | 'scatter'} Formation
  *
  * @typedef {object} Wave A wave of a Nova sector: enemies of one kind, sent in one after another.
- * @property {'rock' | 'pebble' | 'drone' | 'gunship'} kind
+ * @property {Exclude<EnemyKind, 'turret' | 'boss'>} kind
  * @property {number} count
  * @property {number} every seconds between one and the next
  * @property {Formation} formation how drones come in: abreast, in a snake down the middle, down
- *   one side, or anywhere; rocks and gunships come in anywhere
+ *   one side, in a vee, crossing from both sides, or anywhere; everything else comes in anywhere
+ * @property {boolean} [rush] whether it comes hard on the heels of the wave before, instead of
+ *   waiting for the court to clear
+ *
+ * @typedef {'aimed' | 'ring' | 'spiral' | 'wall' | 'beam' | 'drones' | 'darts' | 'rocks'} AttackKind
+ *
+ * @typedef {object} BossAttack One of the ways a boss attacks: a fan aimed at the ship, a ring of
+ *   shots all round, arms of shots that turn, a wall of shots with a gap in it, beams, or drones,
+ *   darts or rocks sent down.
+ * @property {AttackKind} kind
+ * @property {number} every seconds between one and the next
+ * @property {number} count shots, arms, beams or enemies
+ * @property {number} [spread] radians between a fan's shots, or how far apart the beams are
+ *
+ * @typedef {'goliath' | 'queen' | 'longbow' | 'warden' | 'dreadnought'} BossLook
+ *
+ * @typedef {object} BossLayout The boss a sector ends with.
+ * @property {string} name
+ * @property {BossLook} look
+ * @property {number} rx
+ * @property {number} ry
+ * @property {number} hp
+ * @property {number} top how far down it comes to fight
+ * @property {number} swing how far it swings to either side of the middle
+ * @property {number} pace how fast it swings, in radians a second
+ * @property {number} worth points, before the multiplier
+ * @property {readonly (readonly [number, number])[]} turrets where on it its turrets sit; while any
+ *   of them stands it is armored
+ * @property {readonly (readonly BossAttack[])[]} phases its patterns, each for an even share of its
+ *   health
  *
  * @typedef {object} SectorLayout A sector of the Nova game.
  * @property {string} name
  * @property {readonly Wave[]} waves
- * @property {boolean} boss whether the boss comes once its waves are down
+ * @property {BossLayout | null} boss what comes once its waves are down
  *
  * @typedef {'sunset' | 'canyon' | 'clouds' | 'orbit' | 'tunnel' | 'ice' | 'lava' | 'scrap'} CourseTheme
  *
@@ -609,24 +706,53 @@
  * @property {number} fireEvery seconds between the ship's shots
  * @property {number} rapidEvery the same, with rapid fire
  * @property {number} shotSpeed
- * @property {number} tripleSpread radians between the triple shot's bolts
+ * @property {number} tripleSpread radians the triple shot's outer bolts lean
  * @property {number} enemyShotSpeed
  * @property {number} enemyShotRadius
  * @property {number} speedPerSector share by which each sector's enemies are faster than the last's
+ * @property {number} armorPerSector share by which each sector's fleet is tougher than the last's
+ * @property {number} heatPerStep share by which each step of the multiplier makes the enemies' fire faster and thicker
  * @property {number} waveGap seconds after a wave is all in before the next comes, even if some of it is still about
  * @property {number} calmSeconds the pause before a sector's first wave
+ * @property {number} glorySeconds the pause after a boss goes down
  * @property {number} invulnerableSeconds how long the ship is safe after it was hit
  * @property {number} lootChance chance that a downed enemy lets a bonus fall
  * @property {number} lootSpeed
  * @property {number} lootRadius
  * @property {number} powerSeconds how long rapid fire and the triple shot last
  * @property {number} maxLives
- * @property {Readonly<Record<EnemyKind, number>>} worth points a downed enemy scores, before the multiplier
- * @property {number} chainStep enemies downed without a hit that raise the multiplier by one
+ * @property {Readonly<Record<EnemyKind, number>>} worth points a downed enemy scores, before the
+ *   multiplier; a boss's own layout says what it is worth
+ * @property {Readonly<Record<EnemyKind, number>>} stardust grains of it a downed enemy lets go
+ * @property {number} dustWorth points a grain scores, before the multiplier
+ * @property {number} dustCharge charge a grain adds to the super meter
+ * @property {number} dustReach how near the ship draws stardust to it
+ * @property {number} grazeReach how near an enemy's shot must miss for it to count
+ * @property {number} grazeWorth points that scores, before the multiplier
+ * @property {number} grazeCharge
+ * @property {number} rollSeconds how long a barrel roll lasts
+ * @property {number} rollEvery seconds from one roll to the next
+ * @property {number} parryReach how near a shot must come to a rolling ship to be thrown back
+ * @property {number} parryWorth points that scores, before the multiplier
+ * @property {number} blastRadius how far a pod's blast reaches
+ * @property {number} blastPower
+ * @property {number} beamAim seconds a beam shows where it will be before it is lit
+ * @property {number} beamHold seconds it burns
+ * @property {number} beamHalf half its width
+ * @property {Readonly<Record<ModuleKind, number>>} modules how far each module can be built up
+ * @property {number} offerSpeed how fast an offer comes down
+ * @property {readonly number[]} seekEvery seconds between missiles, by the module's level
+ * @property {number} seekPower
+ * @property {number} wingEvery seconds between a wingman's bolts
+ * @property {readonly number[]} aegisEvery seconds until the shield is back, by the module's level
+ * @property {number} tractorReach how much farther each level of the tractor draws stardust from
+ * @property {number} capacitorShare how much more each level of the capacitor charges, as a share
+ * @property {number} turretArmor share of a hit that gets through to a boss whose turrets stand
+ * @property {number} chainStep enemies downed that raise the multiplier by one
  * @property {number} maxMultiplier
  * @property {number} sectorBonus points for clearing a sector, times the sector's number
+ * @property {number} flawlessBonus points for clearing one without being hit, times its number
  * @property {number} chargePerKill charge a downed enemy adds to the super meter
- * @property {number} bossHp
  * @property {number} fireballPower
  * @property {number} spreadCount bolts in a zigzag's fan
  * @property {number} chainTargets enemies thunder strikes

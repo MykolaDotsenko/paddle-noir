@@ -66,6 +66,11 @@ See [ARCHITECTURE.md](./ARCHITECTURE.md) for the design rationale and trade-offs
 │   │   │   ├── event-effects.js
 │   │   │   ├── hud.js
 │   │   │   ├── nova-effects.js
+│   │   │   ├── nova-fire.js
+│   │   │   ├── nova-fleet.js
+│   │   │   ├── nova-hud.js
+│   │   │   ├── nova-sky.js
+│   │   │   ├── nova-view.js
 │   │   │   ├── nova.js
 │   │   │   ├── scene.js
 │   │   │   ├── theme.js
@@ -110,6 +115,9 @@ See [ARCHITECTURE.md](./ARCHITECTURE.md) for the design rationale and trade-offs
 │   │   ├── bricks.js
 │   │   ├── game.js
 │   │   ├── hazards.js
+│   │   ├── nova-arsenal.js     what the ship fights with, and the modules it chooses from
+│   │   ├── nova-enemies.js     waves, enemies and bosses
+│   │   ├── nova-flight.js      what the Nova modules share
 │   │   ├── nova.js
 │   │   ├── opponent.js
 │   │   ├── physics.js
@@ -124,7 +132,7 @@ See [ARCHITECTURE.md](./ARCHITECTURE.md) for the design rationale and trade-offs
 │   ├── courses.js              the courses of the Warp cup and the pilots who race them
 │   ├── hangar.js               the crafts of the Warp game's hangar, what tuning costs, and the paints
 │   ├── levels.js               the walls of the Bricks game, drawn a character a brick
-│   └── sectors.js              the sectors of the Nova game, wave by wave
+│   └── sectors.js              the sectors of the Nova game, wave by wave, and their bosses
 ├── tests                       unit tests per module, reference matches, collision and module-load checks, support/ fakes
 ├── ARCHITECTURE.md
 ├── LICENSE

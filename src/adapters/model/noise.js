@@ -1,6 +1,6 @@
 /**
  * Numbers that look random and are always the same for the same place: what grains metal,
- * breaks up rock and shapes clouds in the pictures of the Warp game.
+ * breaks up rock and shapes clouds in the pictures of the Warp and Nova games.
  */
 
 /** @param {number} a @param {number} b @returns {number} 0 to 1, always the same for the same two */

@@ -438,9 +438,9 @@ function novaSetup() {
 
 test('a Nova frame draws the ship where the paddle would be, and neither paddle nor ball', () => {
   const { canvas, renderer, config, state } = novaSetup();
-  const drone = { id: 1, kind: 'drone', x: 120, y: 200, vx: 0, vy: 80, rx: 16, ry: 13, hp: 2, maxHp: 2, age: 0, home: 120, sway: 0, phase: 0, angle: 0, spin: 0, fireIn: 2, altIn: 2 };
+  const drone = { id: 1, kind: 'drone', x: 120, y: 200, vx: 0, vy: 80, rx: 16, ry: 13, hp: 2, maxHp: 2, age: 0, home: 120, sway: 0, phase: 0, angle: 0, spin: 0, fireIn: 2, stage: 0 };
 
-  renderer.render({ ...state, nova: { ...state.nova, enemies: [drone], chain: 20 } }, config);
+  renderer.render({ ...state, nova: { ...state.nova, enemies: [drone], chain: NOVA_CONFIG.nova.chainStep * 2 } }, config);
 
   const ctx = canvas.contexts[0];
   const fills = callsNamed(ctx, 'fill').map((call) => call.brush.fillStyle);
@@ -455,11 +455,11 @@ test('a Nova frame draws the ship where the paddle would be, and neither paddle 
 
 test('the boss\'s health shows while it is in space', () => {
   const { canvas, renderer, config, state } = novaSetup();
-  const boss = { id: 9, kind: 'boss', x: 250, y: 130, vx: 0, vy: 60, rx: 86, ry: 30, hp: 80, maxHp: 160, age: 0, home: 0, sway: 0, phase: 0, angle: 0, spin: 0, fireIn: 2, altIn: 2 };
+  const boss = { id: 9, kind: 'boss', x: 250, y: 130, vx: 0, vy: 60, rx: 86, ry: 30, hp: 80, maxHp: 160, age: 0, home: 0, sway: 0, phase: 0, angle: 0, spin: 0, fireIn: 2, stage: 0 };
 
   renderer.render({ ...state, nova: { ...state.nova, enemies: [boss] } }, config);
 
-  assert.ok(callsNamed(canvas.contexts[0], 'fillText').some((call) => call.args[0] === 'DREADNOUGHT'));
+  assert.ok(callsNamed(canvas.contexts[0], 'fillText').some((call) => call.args[0] === NOVA_CONFIG.nova.sectors[0].boss.name.toUpperCase()));
 });
 
 test('a finisher-hidden ship is not drawn, and a flash covers the board', () => {
@@ -482,7 +482,25 @@ test('Nova\'s events reach the board: an enemy goes down in pieces', () => {
   renderer.render(state, config);
   renderer.handle([{ type: 'enemy-down', kind: 'rock', x: 200, y: 150, rx: 24, by: 'bolt', points: 20, multiplier: 1 }], state, config);
 
-  assert.equal(renderer.effects.shards.length, 5);
+  assert.equal(renderer.effects.shards.length, 9);
+});
+
+test('the picture of space moves on with the game, stands still while it is paused, and starts afresh with each game', () => {
+  const { renderer, config, state } = novaSetup();
+  const flying = { ...state, player: { x: 480, vx: 460 } };
+
+  for (let frame = 0; frame < 20; frame += 1) {
+    renderer.window.advance(16);
+    renderer.render(flying, config);
+  }
+
+  const { travel, lean } = renderer.novaView;
+  assert.ok(lean > 0);
+  renderer.window.advance(500);
+  renderer.render({ ...flying, phase: 'paused' }, config);
+  assert.equal(renderer.novaView.travel, travel);
+  renderer.handle([{ type: 'match-start' }], state, config);
+  assert.equal(renderer.novaView.lean, 0);
 });
 
 // Warp: the course on the board.

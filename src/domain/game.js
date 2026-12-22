@@ -801,20 +801,21 @@ function advanceBricks(state, before, deltaSeconds, config, events) {
  * @param {number} deltaSeconds
  * @param {GameConfig} config
  * @param {GameEvent[]} events
+ * @param {InputSnapshot} input what the player has just asked for: the super, a roll
  * @returns {GameState}
  */
-function advanceNovaGame(state, deltaSeconds, config, events) {
+function advanceNovaGame(state, deltaSeconds, config, events, { action = false, roll = 0 }) {
   const next = tickEffects(state, deltaSeconds);
 
   if (next.serveCountdown > 0) {
     return waitForServe(next, deltaSeconds, config, events);
   }
 
-  const flown = advanceNova(next, deltaSeconds, config, events);
+  const flown = advanceNova(next, deltaSeconds, config, events, { action, roll });
   const space = /** @type {NovaState} */ (flown.nova);
 
   if (flown.lives === 0) {
-    return endMatch({ ...flown, nova: { ...space, shots: [], fire: [], loot: [] } }, 'opponent', events, null);
+    return endMatch({ ...flown, nova: { ...space, shots: [], fire: [], beams: [], loot: [], dust: [] } }, 'opponent', events, null);
   }
 
   if (events.some((event) => event.type === 'sector-clear' && event.last)) {
@@ -876,7 +877,7 @@ export function advanceGame(state, deltaSeconds, input, config) {
   let nextState = steerPaddle(state, 'player', input.pointerX, input.horizontalAxis, deltaSeconds, config);
 
   if (nextState.nova) {
-    return advanceNovaGame(nextState, deltaSeconds, config, events);
+    return advanceNovaGame(nextState, deltaSeconds, config, events, input);
   }
 
   if (nextState.warp) {

@@ -54,6 +54,9 @@ export function comboNote(combo) {
  * @property {number} [delay] seconds from now
  */
 
+/** What each grain of stardust caught in one go chimes: a scale with no wrong notes, going up. */
+const DUST_SCALE = Object.freeze([523, 587, 659, 784, 880, 1047, 1175, 1319, 1568, 1760, 2093].map((note) => note * 1.5));
+
 /**
  * Synthesized arcade sound effects: every sound is built from oscillators at play time, so
  * there are no audio files to load. They play through the audio context shared with the
@@ -98,6 +101,7 @@ export class SoundBoard {
     let downs = 0;
     let knocks = 0;
     let wrecks = 0;
+    let grains = 0;
 
     for (const event of events) {
       if (
@@ -105,6 +109,7 @@ export class SoundBoard {
         || (event.type === 'bolt-fire' && (volleys += 1) > 1)
         || (event.type === 'enemy-down' && (downs += 1) > BREAKS_PER_STEP)
         || ((event.type === 'enemy-hit' || event.type === 'enemy-fire') && (knocks += 1) > 1)
+        || (event.type === 'dust' && (grains += 1) > 1)
         || (event.type === 'crash' && event.pilot !== undefined && (wrecks += 1) > 1)
       ) {
         continue;
@@ -204,8 +209,8 @@ export class SoundBoard {
   }
 
   /**
-   * An enemy going down: a rock cracks, a drone pops, a gunship booms and the boss goes in a
-   * long roar.
+   * An enemy going down: a rock cracks, crystal rings, a drone pops, the heavy ships boom and
+   * the boss goes in a long roar.
    *
    * @param {EnemyKind} kind
    */
@@ -220,7 +225,22 @@ export class SoundBoard {
       case 'drone':
         this.tone({ frequency: 760, endFrequency: 120, duration: 0.16, type: 'square', volume: 0.18 });
         break;
+      case 'meteor':
+        this.tone({ frequency: 300, endFrequency: 60, duration: 0.2, type: 'sawtooth', volume: 0.2 });
+        break;
+      case 'crystal':
+        this.arpeggio([NOTE.G6, NOTE.E6, NOTE.C6, NOTE.G5], 0.035, 'triangle', 0.24, 0.12);
+        this.tone({ frequency: 240, endFrequency: 60, duration: 0.2, type: 'sawtooth', volume: 0.16 });
+        break;
+      case 'dart':
+        this.tone({ frequency: 980, endFrequency: 100, duration: 0.2, type: 'sawtooth', volume: 0.18 });
+        break;
+      case 'pod':
+        // Its blast is heard, not the pod.
+        break;
       case 'gunship':
+      case 'lancer':
+      case 'turret':
         this.tone({ frequency: 160, endFrequency: 35, duration: 0.42, type: 'sawtooth', volume: 0.32 });
         this.tone({ frequency: 900, endFrequency: 150, duration: 0.2, type: 'square', volume: 0.14, delay: 0.02 });
         break;
@@ -229,6 +249,64 @@ export class SoundBoard {
         this.tone({ frequency: 140, endFrequency: 25, duration: 1.6, type: 'sawtooth', volume: 0.42 });
         this.tone({ frequency: 70, endFrequency: 30, duration: 1.4, type: 'square', volume: 0.24, delay: 0.3 });
         this.arpeggio([NOTE.C5, NOTE.E5, NOTE.G5, NOTE.C6, NOTE.E6, NOTE.G6], 0.1, 'triangle', 0.4, 0.3, 1.2);
+    }
+  }
+
+  /**
+   * The Nova game's own sounds, beside those of the fight: dust chimes up a scale the more of it
+   * is caught in one go, a shot that just misses whistles by, one thrown back rings, a beam hums
+   * as it takes aim and roars once it is lit.
+   *
+   * @param {GameEvent} event
+   * @returns {boolean} whether the event was one of them
+   */
+  space(event) {
+    switch (event.type) {
+      case 'dust':
+        this.tone({ frequency: DUST_SCALE[Math.min(event.run, DUST_SCALE.length) - 1], duration: 0.07, type: 'sine', volume: 0.1 });
+        return true;
+      case 'graze':
+        this.tone({ frequency: 1700, endFrequency: 620, duration: 0.14, type: 'sine', volume: 0.14 });
+        return true;
+      case 'barrel':
+        this.tone({ frequency: 240, endFrequency: 860, duration: 0.18, type: 'triangle', volume: 0.2 });
+        this.tone({ frequency: 860, endFrequency: 300, duration: 0.2, type: 'triangle', volume: 0.14, delay: 0.18 });
+        return true;
+      case 'parry':
+        this.tone({ frequency: NOTE.G6, duration: 0.16, type: 'triangle', volume: 0.3 });
+        this.tone({ frequency: NOTE.G6 * 1.5, duration: 0.2, type: 'sine', volume: 0.16, delay: 0.03 });
+        return true;
+      case 'pod-blast':
+        this.tone({ frequency: 130, endFrequency: 28, duration: 0.6, type: 'sawtooth', volume: 0.36 });
+        this.tone({ frequency: 620, endFrequency: 70, duration: 0.24, type: 'square', volume: 0.14 });
+        return true;
+      case 'enemy-aim':
+        this.tone(event.kind === 'dart'
+          ? { frequency: 640, endFrequency: 1100, duration: 0.3, type: 'square', volume: 0.06 }
+          : { frequency: 180, endFrequency: 760, duration: 0.95, type: 'sawtooth', volume: 0.09 });
+        return true;
+      case 'beam':
+        this.tone({ frequency: 1300, endFrequency: 180, duration: 0.5, type: 'sawtooth', volume: 0.24 });
+        this.tone({ frequency: 90, endFrequency: 60, duration: 0.55, type: 'square', volume: 0.2 });
+        return true;
+      case 'seeker-fire':
+        this.tone({ frequency: 340, endFrequency: 960, duration: 0.16, type: 'sawtooth', volume: 0.06 });
+        return true;
+      case 'offer':
+        this.arpeggio([NOTE.C5, NOTE.E5, NOTE.G5], 0.09, 'sine', 0.2, 0.15);
+        return true;
+      case 'module':
+        this.arpeggio([NOTE.C5, NOTE.G5, NOTE.C6, NOTE.G6], 0.055, 'triangle', 0.36, 0.1);
+        this.tone({ frequency: 110, endFrequency: 440, duration: 0.4, type: 'sawtooth', volume: 0.12 });
+        return true;
+      case 'shield-back':
+        this.tone({ frequency: 330, endFrequency: 660, duration: 0.24, type: 'sine', volume: 0.24 });
+        return true;
+      case 'sector-start':
+        this.tone({ frequency: 70, endFrequency: 210, duration: 0.7, type: 'sawtooth', volume: 0.14 });
+        return true;
+      default:
+        return false;
     }
   }
 
@@ -744,7 +822,9 @@ export class SoundBoard {
         this.tone({ frequency: 360, endFrequency: 620, duration: 0.09, type: 'sine', volume: 0.22 });
         break;
       default:
-        this.race(event);
+        if (!this.space(event)) {
+          this.race(event);
+        }
         break;
     }
   }

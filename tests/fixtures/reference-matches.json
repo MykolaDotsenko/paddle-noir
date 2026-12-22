@@ -237,9 +237,9 @@
     }
   },
   "nova": {
-    "digest": "22de6e5a3fa5ca20f8986bce43ae8431cdc7376b336cab1067df8e8bfca08cfb",
+    "digest": "284ff3a199c3712a45ddfbeedf5c8bd07242880a1912b3270b5255f07662ab98",
     "summary": {
-      "steps": 24000,
+      "steps": 22604,
       "score": {
         "player": 0,
         "opponent": 0
@@ -249,27 +249,38 @@
         "opponent": 0
       },
       "longestRally": 0,
-      "phase": "running",
+      "phase": "game-over",
       "events": {
-        "chain": 2,
+        "boss-rage": 2,
+        "chain": 4,
         "countdown": 3,
-        "enemy-down": 104,
-        "enemy-fire": 80,
-        "enemy-hit": 100,
-        "life-lost": 28,
-        "loot": 6,
-        "loot-spawn": 10,
-        "sector-clear": 3,
+        "dust": 267,
+        "enemy-aim": 14,
+        "enemy-arrive": 2,
+        "enemy-down": 172,
+        "enemy-fire": 161,
+        "enemy-hit": 490,
+        "game-over": 1,
+        "graze": 1,
+        "life-lost": 27,
+        "loot": 9,
+        "loot-spawn": 12,
+        "module": 3,
+        "offer": 3,
+        "pod-blast": 7,
+        "sector-clear": 2,
+        "sector-start": 3,
+        "seeker-fire": 30,
         "serve": 1,
-        "shield-save": 1,
-        "ship-fire": 1057,
-        "ship-hit": 28,
-        "super-fire": 6,
-        "super-ready": 6
+        "shield-save": 2,
+        "ship-fire": 1058,
+        "ship-hit": 27,
+        "super-fire": 12,
+        "super-ready": 12
       },
-      "sector": 3,
-      "points": 4870,
-      "lives": 12
+      "sector": 2,
+      "points": 10078,
+      "lives": 0
     }
   },
   "warp": {

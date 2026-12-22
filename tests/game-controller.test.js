@@ -1247,16 +1247,24 @@ test('Nova short of the record changes nothing, and the badge does not carry ove
 test('downing the boss saves the galaxy', () => {
   const { controller, scheduler, view } = setup({ mode: 'nova' });
   const last = NOVA.sectors.length - 1;
-  const boss = { id: 9, kind: 'boss', x: 250, y: 130, vx: 0, vy: 60, rx: 86, ry: 30, hp: 1, maxHp: 160, age: 0, home: 0, sway: 0, phase: 0, angle: 0, spin: 0, fireIn: 9, altIn: 9 };
+  const boss = { id: 9, kind: 'boss', x: 250, y: 130, vx: 0, vy: 60, rx: 86, ry: 30, hp: 1, maxHp: 160, age: 0, home: 0, sway: 0, phase: 0, angle: 0, spin: 0, fireIn: 9, stage: 0, timers: [9] };
 
   view.handler(GAME_COMMAND.START);
   inPlay(controller, {
     player: { x: 250, vx: 0 },
-    nova: { ...controller.state.nova, sector: last, wave: 99, bossSent: true, points: 9000, enemies: [boss], shots: [{ id: 1, kind: 'bolt', x: 250, y: 170, vx: 0, vy: -900, power: 1, radius: 3, hits: [] }] },
+    nova: { ...controller.state.nova, sector: last, wave: 99, bossSent: true, points: 9000, offer: null, calm: 0, time: 1, enemies: [boss], shots: [{ id: 1, kind: 'bolt', x: 250, y: 160, vx: 0, vy: -900, power: 1, radius: 3, hits: [] }] },
   });
   scheduler.flush(1000);
   scheduler.flush(1020);
+  assert.ok(controller.loop.holdSeconds > 0, 'the picture stops for a moment');
+  scheduler.flush(1100);
+  assert.ok(controller.loop.timeScale < 1, 'and goes on slowly as it goes up');
 
+  for (let now = 1120; now < 6000 && controller.state.phase === GAME_PHASE.RUNNING; now += 20) {
+    scheduler.flush(now);
+  }
+
+  assert.equal(controller.loop.timeScale, 1);
   const presentation = lastOf(view.presentations);
   assert.equal(controller.state.phase, GAME_PHASE.GAME_OVER);
   assert.equal(presentation.winner, 'player');

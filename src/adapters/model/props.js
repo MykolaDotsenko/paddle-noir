@@ -22,7 +22,7 @@ const TAU = Math.PI * 2;
  * @param {number} radius
  * @param {{ tall?: number, y?: number, material?: number, rough?: number }} [shape]
  */
-function boulder(model, seed, radius, { tall = 1, y = radius, material = ROCK, rough = 0.5 } = {}) {
+export function boulder(model, seed, radius, { tall = 1, y = radius, material = ROCK, rough = 0.5 } = {}) {
   const part = model.part(material, 0.72);
   const [around, down] = [18, 11];
   /** @param {number} step @param {number} row @returns {Point} */
@@ -52,7 +52,7 @@ function boulder(model, seed, radius, { tall = 1, y = radius, material = ROCK, r
  * @param {number} seed
  * @param {{ sides?: number, material?: number, blunt?: number, lean?: number }} [shape]
  */
-function spire(model, [x, y, z], radius, tall, seed, { sides = 6, material = ROCK, blunt = 0.1, lean = 0.1 } = {}) {
+export function spire(model, [x, y, z], radius, tall, seed, { sides = 6, material = ROCK, blunt = 0.1, lean = 0.1 } = {}) {
   const part = model.part(material, 0.9);
   const rows = 7;
   /** @param {number} step @param {number} row @returns {Point} */

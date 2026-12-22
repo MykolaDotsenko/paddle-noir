@@ -20,7 +20,7 @@ import { activateWarpControl, warpControlStatus } from '../domain/warp.js';
 import { WARP_STORY, warpStoryEnding, warpStoryView } from '../domain/warp-story.js';
 
 /**
- * @import { GameConfig, GameState } from '../domain/types.js'
+ * @import { EnemyKind, GameConfig, GameState } from '../domain/types.js'
  * @import {
  *   BricksView,
  *   CareerView,
@@ -49,6 +49,11 @@ const CELEBRATED_RALLY = 3;
 // match point plays in slow motion until it is returned or missed.
 const HIT_STOP_SECONDS = 0.045;
 const DRAMA_TIME_SCALE = 0.45;
+/** A boss of the Nova game goes down in slow motion, for this much of the game's own time. */
+const GLORY_SECONDS = 0.4;
+/** What goes down hard enough in Nova for the picture to stop for a moment. */
+/** @type {ReadonlySet<EnemyKind>} */
+const HEAVY = new Set(/** @type {EnemyKind[]} */ (['boss', 'gunship', 'lancer', 'turret']));
 const DRAMA_MIN_SPEED_SHARE = 0.55;
 
 /**
@@ -366,8 +371,8 @@ export class GameController {
   /**
    * Hit-stop on hard hits, and slow motion while a match-point ball flies at a paddle. In
    * Bricks, where returns come thick and fast, the picture stops only for a super fired, a bomb
-   * going off and a super landing; in Nova, for the ship hit, a super fired, and a gunship or
-   * the boss going down; in Warp, for a crash, a super fired and a rival taken down.
+   * going off and a super landing; in Nova, for the ship hit, a super fired, and a heavy ship
+   * or the boss going down, which is then slowed too; in Warp, for a crash, a super fired and a rival taken down.
    *
    * @param {GameState} state
    */
@@ -376,7 +381,7 @@ export class GameController {
       const hard = state.warp
         ? (event.type === 'crash' && event.pilot === undefined) || event.type === 'super-fire' || event.type === 'takedown'
         : state.nova
-        ? event.type === 'ship-hit' || event.type === 'super-fire' || (event.type === 'enemy-down' && (event.kind === 'boss' || event.kind === 'gunship'))
+        ? event.type === 'ship-hit' || event.type === 'super-fire' || (event.type === 'enemy-down' && HEAVY.has(event.kind))
         : state.bricks
           ? (event.type === 'paddle-hit' && event.super !== undefined) || event.type === 'blast' || event.type === 'strike'
           : event.type === 'paddle-hit' && this.speedShare(event.speed) > DRAMA_MIN_SPEED_SHARE;
@@ -386,7 +391,15 @@ export class GameController {
       }
     }
 
-    this.loop.timeScale = this.isDramatic(state) ? DRAMA_TIME_SCALE : 1;
+    this.loop.timeScale = this.isDramatic(state) || this.isGlorious(state) ? DRAMA_TIME_SCALE : 1;
+  }
+
+  /**
+   * @param {GameState} state
+   * @returns {boolean} a boss of the Nova game has just gone down
+   */
+  isGlorious({ nova }) {
+    return nova !== null && nova.glory > (this.config.nova?.glorySeconds ?? 0) - GLORY_SECONDS;
   }
 
   /**

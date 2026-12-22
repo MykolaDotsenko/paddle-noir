@@ -459,7 +459,7 @@ test('every other event of the Bricks game has its sound', () => {
   ];
 
   assert.ok(heard.every((sound) => sound.length > 0));
-  assert.equal(new Set(heard).size, heard.length, 'each its own');
+  assert.deepEqual(heard.filter((sound, index) => heard.indexOf(sound) !== index), [], 'each its own');
   assert.equal(sounds({ type: 'drop-spawn', kind: 'wide', x: 0, y: 0 }), '', 'a bonus leaving its brick is silent');
 });
 
@@ -482,23 +482,49 @@ test('Nova\'s events each have their sound, and the ship\'s own fire is the soft
     { type: 'ship-fire', x: 0, y: 0 },
     { type: 'enemy-hit', kind: 'drone', x: 0, y: 0, hp: 1 },
     { type: 'enemy-fire', kind: 'drone', x: 0, y: 0, count: 1 },
-    ...['pebble', 'rock', 'drone', 'gunship', 'boss'].map((kind) => ({ type: 'enemy-down', kind, x: 0, y: 0, rx: 10, by: 'bolt', points: 10, multiplier: 1 })),
+    ...['pebble', 'rock', 'crystal', 'meteor', 'drone', 'dart', 'gunship', 'boss'].map((kind) => ({ type: 'enemy-down', kind, x: 0, y: 0, rx: 10, by: 'bolt', points: 10, multiplier: 1 })),
     { type: 'enemy-arrive', kind: 'boss', x: 0, y: 0 },
     { type: 'boss-rage', phase: 1, x: 0, y: 0 },
     { type: 'ship-hit', x: 0, y: 0 },
     { type: 'loot', kind: 'rapid', x: 0, y: 0 },
     { type: 'chain', x: 0, y: 0, targets: [] },
+    { type: 'dust', run: 1, x: 0, y: 0, points: 2 },
+    { type: 'graze', x: 0, y: 0, points: 10 },
+    { type: 'barrel', way: 1, x: 0, y: 0 },
+    { type: 'parry', x: 0, y: 0, points: 15 },
+    { type: 'pod-blast', x: 0, y: 0, radius: 95, caught: 1 },
+    { type: 'enemy-aim', kind: 'dart', x: 0, y: 0 },
+    { type: 'enemy-aim', kind: 'lancer', x: 0, y: 0 },
+    { type: 'beam', kind: 'lancer', x: 0, y: 0 },
+    { type: 'seeker-fire', x: 0, y: 0 },
+    { type: 'offer', kinds: [] },
+    { type: 'module', kind: 'rails', level: 1, x: 0, y: 0 },
+    { type: 'shield-back', x: 0, y: 0 },
+    { type: 'sector-start', sector: 0 },
     { type: 'sector-clear', sector: 0, bonus: 300, last: false },
   ];
   const heard = events.map((event) => describe(sounds(event)));
 
   assert.ok(heard.every((sound) => sound.length > 0));
-  assert.equal(new Set(heard).size, heard.length, 'each its own');
+  assert.deepEqual(heard.filter((sound, index) => heard.indexOf(sound) !== index), [], 'each its own');
   assert.equal(describe(sounds({ type: 'loot-spawn', kind: 'rapid', x: 0, y: 0 })), '', 'a bonus leaving its enemy is silent');
 
   const peak = (oscillators) => Math.max(...contexts[0].gains.slice(-oscillators.length).map((gain) => Math.max(...gain.gain.events.filter((entry) => entry[0] === 'ramp').map((entry) => entry[1]))));
   const fire = sounds({ type: 'ship-fire', x: 0, y: 0 });
   assert.ok(peak(fire) <= 0.05, 'five times a second for minutes: felt more than heard');
+});
+
+test('stardust chimes up a scale the more of it is caught in one go, a grain at a time', () => {
+  const { board, contexts } = setup();
+  const pitch = (run) => {
+    board.handle([{ type: 'dust', run, x: 0, y: 0, points: 2 }, { type: 'dust', run: run + 1, x: 0, y: 0, points: 2 }]);
+    return contexts[0].oscillators.at(-1).frequency.events[0][1];
+  };
+  const pitches = [1, 2, 3, 4, 5].map(pitch);
+
+  assert.equal(contexts[0].oscillators.length, 5, 'one to a step');
+  assert.deepEqual([...pitches].sort((a, b) => a - b), pitches);
+  assert.equal(pitch(80), pitch(200), 'no higher than the ear likes');
 });
 
 test('a super fired in Nova sounds as the same super does in a match', () => {
@@ -607,7 +633,7 @@ test('Warp\'s events each have their sound, and a rival\'s crash is only a dista
 
   assert.ok(heard.every((sound) => sound.length > 0), heard.join(' | '));
   assert.ok(heard.every((sound) => !sound.includes('NaN')), 'every note is a real pitch');
-  assert.equal(new Set(heard).size, heard.length, 'each its own');
+  assert.deepEqual(heard.filter((sound, index) => heard.indexOf(sound) !== index), [], 'each its own');
   assert.equal(describe(sounds({ type: 'ring', grade: 'miss', chain: 0, z: 0, x: 0, points: 0 })), '', 'a ring missed is silent');
   assert.equal(describe(sounds({ type: 'boost', z: 0, x: 0, by: 'super' })), '', 'a super\'s boost is the super\'s sound');
   assert.equal(describe(sounds({ type: 'jump', z: 0, x: 0, pilot: 1 })), '', 'a rival\'s jump is seen, not heard');

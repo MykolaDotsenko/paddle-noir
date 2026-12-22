@@ -3,7 +3,8 @@ import { BallTrail } from './canvas/ball-trail.js';
 import { GlowSprites, paintCourt, paintGrid } from './canvas/court.js';
 import { playEvents } from './canvas/event-effects.js';
 import { drawBricks, drawCombo, drawDrops, drawLaser, drawNet } from './canvas/bricks.js';
-import { drawBossBar, drawEnemies, drawLoot, drawMultiplier, drawShip, drawShots, drawSpace } from './canvas/nova.js';
+import { drawNova } from './canvas/nova.js';
+import { NovaView } from './canvas/nova-view.js';
 import { drawWarp } from './canvas/warp.js';
 import { drawCraftPortrait } from './canvas/warp-craft.js';
 import { drawWarpHud } from './canvas/warp-hud.js';
@@ -18,7 +19,7 @@ import { CraftStudio } from './model/studio.js';
 
 /**
  * @import { Assistant } from './model/studio.js'
- * @import { GameConfig, GameEvent, GameState, Loadout, NovaState } from '../domain/types.js'
+ * @import { GameConfig, GameEvent, GameState, Loadout } from '../domain/types.js'
  * @import { FeedbackPort, FrameScheduler, HighScore, RendererPort } from '../application/ports.js'
  */
 
@@ -75,12 +76,14 @@ export class CanvasRenderer {
     // Lowered for good, for this visit, once the device has shown it cannot keep up.
     this.pixelCap = MAX_PIXEL_RATIO;
     this.glows = new GlowSprites(() => this.createLayer());
-    // The craft of the Warp game are pictured on a thread of their own.
+    // The craft of the Warp game and the fleets of the Nova game are pictured on a thread of their own.
     this.studio = new CraftStudio({
       createCanvas: () => this.createLayer(),
       createWorker: () => /** @type {Assistant} */ (/** @type {unknown} */ (new window.Worker(new window.URL('./model/worker.js', import.meta.url), { type: 'module' }))),
     });
     this.glows.studio = this.studio;
+    /** How the Nova game's ship leans and how far it has flown, for the picture alone. */
+    this.novaView = new NovaView();
     this.scale = 1;
     /** @type {GameState | null} */
     this.lastState = null;
@@ -242,6 +245,7 @@ export class CanvasRenderer {
   handle(events, state) {
     if (events.some((event) => event.type === 'match-start')) {
       this.trail.clear();
+      this.novaView = new NovaView();
     }
 
     const { jokes, bestRush = 0 } = this.preferences.get();
@@ -325,6 +329,10 @@ export class CanvasRenderer {
     if (state.phase !== GAME_PHASE.PAUSED) {
       this.effects.update(deltaSeconds);
       this.trail.update(state);
+
+      if (state.nova) {
+        this.novaView.update(state, deltaSeconds, this.config, this.effects.reducedMotion);
+      }
     }
 
     const { context: ctx, config, effects, glows } = this;
@@ -343,6 +351,13 @@ export class CanvasRenderer {
       return;
     }
 
+    if (state.nova) {
+      // So does space.
+      ctx.translate(shake.x, shake.y);
+      this.drawNovaFrame(state, now);
+      return;
+    }
+
     ctx.fillStyle = THEME.background;
     ctx.fillRect(0, 0, width, height);
     ctx.translate(shake.x, shake.y);
@@ -354,11 +369,6 @@ export class CanvasRenderer {
       ctx.drawImage(this.gridLayer, 0, 0, width, height);
       ctx.globalAlpha = 1;
       ctx.globalCompositeOperation = 'source-over';
-    }
-
-    if (state.nova) {
-      this.drawNova(state, now);
-      return;
     }
 
     drawGhostFog(ctx, state, config);
@@ -407,28 +417,15 @@ export class CanvasRenderer {
   }
 
   /**
-   * A frame of the Nova game: deep space over the court, then what is in it, the ship where the
-   * paddle would be, and on top the effects, the meter and the callouts.
+   * A frame of the Nova game, and on top of it the countdown, the meter and the callouts.
    *
    * @param {GameState} state
    * @param {number} now
    */
-  drawNova(state, now) {
-    const { context: ctx, config, effects, glows } = this;
-    const space = /** @type {NovaState} */ (state.nova);
+  drawNovaFrame(state, now) {
+    const { context: ctx, config, effects, glows, novaView: view } = this;
 
-    drawSpace(ctx, state, config);
-    drawMultiplier(ctx, space, config, effects.popAmount);
-    drawLoot(ctx, state, now, glows);
-    drawEnemies(ctx, state, now, glows);
-    drawShots(ctx, state, glows);
-    effects.draw(ctx);
-
-    if (effects.hiddenPaddle !== 'player') {
-      drawShip(ctx, state, config, now, glows, effects.reducedMotion);
-    }
-
-    drawBossBar(ctx, space, config);
+    drawNova(ctx, state, config, now, { glows, effects, view });
     drawServeCountdown(ctx, state, config);
     drawMeters(ctx, state, config, now);
     drawCameo(ctx, effects.cameo, config, effects.reducedMotion);
