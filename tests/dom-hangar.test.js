@@ -99,6 +99,7 @@ const PARTS = {
   blurb: { 'data-hangar-blurb': '' },
   tag: { 'data-hangar-tag': '' },
   place: { 'data-hangar-place': '' },
+  warpMode: { 'data-mode': 'warp' },
 };
 
 function createRoot({ modal = true, without = [] } = {}) {
@@ -115,8 +116,8 @@ function createRoot({ modal = true, without = [] } = {}) {
   };
 }
 
-function setup({ tickets = 0, hangar = { craft: '', owned: {} }, signal = 0, ...rootOptions } = {}) {
-  let values = { tickets, hangar, signal };
+function setup({ tickets = 0, hangar = { craft: '', owned: {} }, signal = 0, mode = 'solo', ...rootOptions } = {}) {
+  let values = { tickets, hangar, signal, mode };
   const preferences = { writes: [], get: () => values, set(changes) { this.writes.push(changes); values = { ...values, ...changes }; } };
   const dom = createRoot(rootOptions);
   const portraits = [];
@@ -157,6 +158,16 @@ test('connecting builds the benches from what the hangar offers, and leaves the 
   const red = HANGAR.paints.find((paint) => paint.id === 'red');
   assert.deepEqual([chip('paints', 'red').className, chip('paints', 'red').getAttribute('aria-label'), chip('paints', 'red').properties['--swatch']], ['swatch', red.name, red.rgb]);
   assert.equal(chip('decals', 'flames').className, '');
+});
+
+test('the craft is pictured ahead while the Warp menu is up, so the hangar opens with it there', () => {
+  const { dom, portraits } = setup({ hangar: owning(MANTA, KESTREL) });
+  assert.equal(portraits.length, 0, 'not in another game\'s menu');
+  click(dom.warpMode);
+  assert.deepEqual(portraits.map(({ canvas, loadout }) => [canvas === dom.canvas, loadout.kind]), [[true, MANTA.kind]]);
+  assert.equal(dom.dialog.hasAttribute('open'), false);
+
+  assert.equal(setup({ mode: 'warp' }).portraits.length, 1, 'and at once on a visit that starts in Warp');
 });
 
 test('a page without the hangar\'s dialog cannot start', () => {
@@ -267,7 +278,7 @@ test('a craft the player does not own shows its price, and can be bought when th
   click(dom.card);
   click(dom.next);
 
-  assert.deepEqual([dom.buy.hidden, dom.buy.hasAttribute('disabled'), dom.buy.textContent], [false, true, '100 tickets short']);
+  assert.deepEqual([dom.buy.hidden, dom.buy.hasAttribute('disabled'), dom.buy.textContent], [false, true, '100 short']);
   assert.ok(Object.keys(HANGAR.systems).every((system) => row(system).button.hidden), 'nothing to tune on a craft not owned');
   click(dom.buy);
   assert.equal(preferences.writes.length, 0);

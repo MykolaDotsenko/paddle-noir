@@ -385,11 +385,11 @@ test('over the race: the place out of the field, how well to place, the speed an
   const said = texts(ctx);
 
   assert.ok(said.includes('P3') && said.includes('/6'));
-  assert.ok(said.includes(`TOP ${WARP_COURSES[0].qualify} GO THROUGH`));
+  assert.ok(said.includes(`TOP ${WARP_COURSES[0].qualify} GO ON`));
   assert.ok(said.includes(String(Math.round(42 * 16))) && said.includes('KM/H'));
   assert.ok(said.includes(`RACE 1/${WARP_COURSES.length} · ${WARP_COURSES[0].name.toUpperCase()}`));
   assert.equal(callsNamed(ctx, 'arc').length, 5, 'a dot for each rival');
-  assert.ok(texts(hud(game({ race: 4, place: 1 }))).includes('TOP 2 GO THROUGH'));
+  assert.ok(texts(hud(game({ race: 4, place: 1 }))).includes('TOP 2 GO ON'));
 });
 
 test('the place is amber in front, the player\'s color in a place that goes through, and rose out of one', () => {

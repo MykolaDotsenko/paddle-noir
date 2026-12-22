@@ -310,12 +310,30 @@ test('callouts are outlined for contrast and fade out at the end of their life',
   drawLabels(ctx, [
     { text: 'CURVE!', x: 100, y: 100, color: '#fff', life: 0.9, maxLife: 0.9, size: 30 },
     { text: 'EDGE!', x: 100, y: 100, color: '#fff', life: 0.15, maxLife: 0.9, size: 30 },
-  ]);
+  ], 500);
 
   assert.deepEqual(callsNamed(ctx, 'strokeText').map((call) => call.args[0]), ['CURVE!', 'EDGE!']);
   const [fresh, fading] = callsNamed(ctx, 'fillText');
   assert.equal(fresh.brush.globalAlpha, 1);
   assert.equal(fading.brush.globalAlpha, 0.5);
+});
+
+test('a callout near a side of the court keeps clear of it, and one too long for it is shrunk to fit', () => {
+  const place = (x, text) => {
+    const ctx = createRecordingContext();
+    drawLabels(ctx, [{ text, x, y: 100, color: '#fff', life: 0.01, maxLife: 0.9, size: 30 }], 500);
+    const half = ctx.measureText.call(ctx, text).width / 2;
+    const [scale] = callsNamed(ctx, 'scale')[0].args;
+    const [middle] = callsNamed(ctx, 'translate')[0].args;
+    return { middle, left: middle - half * scale, right: middle + half * scale };
+  };
+
+  assert.ok(place(490, 'SMASH!').right <= 495);
+  assert.ok(place(10, 'SMASH!').left >= 5);
+  assert.equal(place(250, 'SMASH!').middle, 250, 'with room on both sides it stays where it was called');
+
+  const long = place(120, 'A CALLOUT FAR TOO LONG FOR ONE LINE OF THE COURT');
+  assert.ok(long.left >= 5 && long.right <= 495);
 });
 
 test('the trail follows the ball in play and starts over with each serve', () => {

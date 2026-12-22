@@ -1,3 +1,4 @@
+import { GAME_PHASE } from '../../domain/game.js';
 import { shipY } from '../../domain/nova.js';
 import { BLAST_CELL, BLAST_COLUMNS, BLAST_FRAMES } from '../model/blast.js';
 import { drawBeams, drawDust, drawLoot, drawOffer, drawShots } from './nova-fire.js';
@@ -75,7 +76,12 @@ export function drawNova(ctx, state, config, now, { glows, effects, view }) {
   drawSky(ctx, space, config, glows, view);
   drawStars(ctx, space, config, view);
   drawMultiplier(ctx, space, config, effects.popAmount);
-  drawOffer(ctx, space, config, ship.x, glows);
+
+  // Behind the title screen there is nothing to choose yet, and its words would show through.
+  if (state.phase !== GAME_PHASE.READY) {
+    drawOffer(ctx, space, config, ship.x, glows);
+  }
+
   drawBeams(ctx, space, config, now, glows, reducedMotion);
   drawEnemies(ctx, space, config, now, glows, world, effects.glints);
   drawBlasts(ctx, effects.blasts, glows);

@@ -141,7 +141,7 @@ test('WARP drives every craft forward and briefly phases it while retaining its 
     assert.ok(warped.warp.abilityTime > 0);
     assert.ok(warped.warp.abilityCooldown > warped.warp.abilityTime);
     assert.deepEqual(warped.events.map((event) => event.type), ['craft-ability']);
-    assert.equal(warpControlStatus(warped, config).warp.status, 'ENGAGED');
+    assert.equal(warpControlStatus(warped, config).warp.status, 'ACTIVE');
   }
 });
 

@@ -277,51 +277,56 @@
                       <small class="mode__note visually-hidden">Racing cup</small>
                     </button>
                   </div>
-                  <div class="segmented" role="group" aria-label="Difficulty" data-solo-only>
-                    <button type="button" data-difficulty="easy" aria-pressed="false">Easy</button>
-                    <button type="button" data-difficulty="normal" aria-pressed="true">Normal</button>
-                    <button type="button" data-difficulty="hard" aria-pressed="false">Hard</button>
-                  </div>
-                  <div class="rival" role="group" aria-label="Rival" data-career-only hidden>
-                    <button type="button" class="rival__step" data-rival-step="-1" aria-label="Previous rival">‹</button>
-                    <p class="rival__card">
-                      <svg class="emblem rival__emblem" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use data-rival-emblem href="#emblem-wrap"/></svg>
-                      <span class="rival__text">
-                        <span class="rival__place" data-rival-place>1/10</span>
-                        <strong class="rival__name" data-rival-name>Rookie Roma</strong>
-                        <span class="rival__boss" data-rival-boss hidden>Boss</span>
-                        <span class="rival__tired" data-rival-tired hidden>Tired</span>
-                        <span class="stars" data-rival-stars></span>
-                      </span>
-                    </p>
-                    <button type="button" class="rival__step" data-rival-step="1" aria-label="Next rival">›</button>
-                  </div>
-                  <button type="button" class="scores-card" data-rush-only data-show-scores hidden>
-                    <svg class="scores-card__icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4.5 20.5v-6h5v6M9.5 20.5v-11h5v11M14.5 20.5v-8h5v8M3 20.5h18M12 3.2l.9 1.9 2 .3-1.5 1.4.4 2-1.8-1-1.8 1 .4-2-1.5-1.4 2-.3z"/></svg>
-                    <span class="scores-card__text">
-                      <span class="scores-card__title">High scores</span>
-                      <strong class="scores-card__place" data-scores-place>No run yet</strong>
-                      <span class="scores-card__next" data-scores-next>Next: ROM · 8 hits</span>
-                    </span>
-                    <span class="scores-card__more" aria-hidden="true">›</span>
-                  </button>
-                  <div class="card-pair" data-warp-only hidden>
-                    <button type="button" class="scores-card" data-show-hangar>
-                      <svg class="scores-card__icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 2.8l2.3 8.2 7.2 5.2v2l-7.6-2.1-.6 3.4h-2.6l-.6-3.4-7.6 2.1v-2l7.2-5.2z"/><path d="M12 7.2v4.3"/></svg>
+                  <div class="panel__choice">
+                    <div class="segmented" role="group" aria-label="Difficulty" data-for="solo">
+                      <button type="button" data-difficulty="easy" aria-pressed="false">Easy</button>
+                      <button type="button" data-difficulty="normal" aria-pressed="true">Normal</button>
+                      <button type="button" data-difficulty="hard" aria-pressed="false">Hard</button>
+                    </div>
+                    <div class="rival" role="group" aria-label="Rival" data-for="career" hidden>
+                      <button type="button" class="rival__step" data-rival-step="-1" aria-label="Previous rival">‹</button>
+                      <p class="rival__card">
+                        <svg class="emblem rival__emblem" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use data-rival-emblem href="#emblem-wrap"/></svg>
+                        <span class="rival__text">
+                          <span class="rival__place" data-rival-place>1/10</span>
+                          <strong class="rival__name" data-rival-name>Rookie Roma</strong>
+                          <span class="rival__boss" data-rival-boss hidden>Boss</span>
+                          <span class="rival__tired" data-rival-tired hidden>Tired</span>
+                          <span class="stars" data-rival-stars></span>
+                        </span>
+                      </p>
+                      <button type="button" class="rival__step" data-rival-step="1" aria-label="Next rival">›</button>
+                    </div>
+                    <button type="button" class="scores-card" data-for="rush" data-show-scores hidden>
+                      <svg class="scores-card__icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4.5 20.5v-6h5v6M9.5 20.5v-11h5v11M14.5 20.5v-8h5v8M3 20.5h18M12 3.2l.9 1.9 2 .3-1.5 1.4.4 2-1.8-1-1.8 1 .4-2-1.5-1.4 2-.3z"/></svg>
                       <span class="scores-card__text">
-                        <span class="scores-card__title">Hangar</span>
-                        <strong class="scores-card__place" data-hangar-craft>Kestrel</strong>
-                        <span class="scores-card__next" data-hangar-tickets>0 tickets</span>
+                        <span class="scores-card__title">High scores</span>
+                        <strong class="scores-card__place" data-scores-place>No run yet</strong>
+                        <span class="scores-card__next" data-scores-next>Next: ROM · 8 hits</span>
                       </span>
+                      <span class="scores-card__more" aria-hidden="true">›</span>
                     </button>
-                    <button type="button" class="scores-card" data-show-signal>
-                      <svg class="scores-card__icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="15" r="1.8"/><path d="M8.4 11.4a5 5 0 0 1 7.2 0M5.6 8.6a9 9 0 0 1 12.8 0M12 16.8v4.4"/></svg>
-                      <span class="scores-card__text">
-                        <span class="scores-card__title">Signal</span>
-                        <strong class="scores-card__place" data-signal-count>0/8</strong>
-                        <span class="scores-card__next" data-signal-dots>◇◇◇◇◇</span>
-                      </span>
-                    </button>
+                    <div class="card-pair" data-for="warp" hidden>
+                      <button type="button" class="scores-card" data-show-hangar>
+                        <svg class="scores-card__icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 2.8l2.3 8.2 7.2 5.2v2l-7.6-2.1-.6 3.4h-2.6l-.6-3.4-7.6 2.1v-2l7.2-5.2z"/><path d="M12 7.2v4.3"/></svg>
+                        <span class="scores-card__text">
+                          <span class="scores-card__title">Hangar</span>
+                          <strong class="scores-card__place" data-hangar-craft>Kestrel</strong>
+                          <span class="scores-card__next" data-hangar-tickets>0 tickets</span>
+                        </span>
+                      </button>
+                      <button type="button" class="scores-card" data-show-signal>
+                        <svg class="scores-card__icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="15" r="1.8"/><path d="M8.4 11.4a5 5 0 0 1 7.2 0M5.6 8.6a9 9 0 0 1 12.8 0M12 16.8v4.4"/></svg>
+                        <span class="scores-card__text">
+                          <span class="scores-card__title">Signal</span>
+                          <strong class="scores-card__place" data-signal-count>0/8</strong>
+                          <span class="scores-card__next" data-signal-dots>◇◇◇◇◇</span>
+                        </span>
+                      </button>
+                    </div>
+                    <p class="mode-story" data-for="duo" hidden>Player 1 plays the bottom half of the screen, Player 2 the top.</p>
+                    <p class="mode-story" data-for="bricks" hidden>Bring down eight walls, and catch what falls out of them.</p>
+                    <p class="mode-story" data-for="nova" hidden>Fly a starship, build it up between sectors, and sink the Dreadnought.</p>
                   </div>
                   <button type="button" class="cta" data-command="start">Play</button>
                   <div class="panel__row panel__row--menu">
@@ -342,19 +347,22 @@
               <div class="panel panel--tutorial">
                 <h2 class="panel__title" id="tutorial-title">How to play</h2>
                 <ol class="tutorial">
-                  <li><span class="tutorial__icon" aria-hidden="true">👆</span><span><strong>Drag</strong> anywhere below the middle, or on the rail under the court, to move your paddle.</span></li>
-                  <li data-ball-only><span class="tutorial__icon" aria-hidden="true">↝</span><span><strong>Flick</strong> sideways as the ball lands to curve it. The computer cannot read a curve.</span></li>
-                  <li><span class="tutorial__icon" aria-hidden="true">✹</span><span><strong>Supers</strong>: returns fill your meter. When it glows, flick as you hit to fire it.</span></li>
-                  <li data-ball-only><span class="tutorial__icon" aria-hidden="true">◐</span><span><strong>Hit off-center</strong> to angle your return. Every hit speeds the ball up.</span></li>
-                  <li data-match-only><span class="tutorial__icon" aria-hidden="true">✦</span><span><strong>Grab power-ups</strong> with the ball: Wide, Shrink, Turbo, Ghost and Multiball. Whoever hit last gets it.</span></li>
-                  <li data-nova-only hidden><span class="tutorial__icon" aria-hidden="true">✈</span><span><strong>Your paddle is a starship.</strong> It fires by itself: steer clear of rocks and red fire, and under what you want shot down.</span></li>
-                  <li data-nova-only hidden><span class="tutorial__icon" aria-hidden="true">⬡</span><span><strong>Build it your way.</strong> Before each sector, fly under one of three upgrades to take it. Catch stardust and skim past shots to charge your super.</span></li>
-                  <li data-nova-only hidden><span class="tutorial__icon" aria-hidden="true">⟳</span><span><strong>Roll</strong> to slip through fire and throw it back: steer the same way twice, flick down, or press <kbd>S</kbd>.</span></li>
-                  <li data-warp-only hidden><span class="tutorial__icon" aria-hidden="true">➤</span><span><strong>Your paddle is a racing craft.</strong> It flies by itself: thread rings and gates, jump ramps, drift round bends, slipstream rivals.</span></li>
-                  <li data-warp-only hidden><span class="tutorial__icon" aria-hidden="true">◎</span><span><strong>Fight for your place.</strong> Guns fire at rivals ahead by themselves. The side panels add nitro, gun overdrive, rockets, a shield and your craft's warp.</span></li>
-                  <li data-warp-only hidden><span class="tutorial__icon" aria-hidden="true">⟳</span><span><strong>Roll</strong> as a rocket or a turret's shot reaches you and it flies back: steer the same way twice, flick down, or press <kbd>S</kbd>. A rocket with nobody ahead drops as a mine.</span></li>
-                  <li data-warp-only hidden><span class="tutorial__icon" aria-hidden="true">✦</span><span><strong>Steer</strong> with the buttons under the track, a floating stick or classic drag: tap <strong>STEER</strong> to switch. Keys: <kbd>N</kbd> <kbd>G</kbd> <kbd>R</kbd> <kbd>F</kbd> <kbd>E</kbd> for the panels.</span></li>
-                  <li data-bricks-only hidden><span class="tutorial__icon" aria-hidden="true">▦</span><span><strong>Break every wall.</strong> Catch what falls with your paddle. A super goes through bricks, or takes a whole row.</span></li>
+                  <li data-for="solo rush career bricks nova"><span class="tutorial__icon" aria-hidden="true">👆</span><span><span class="on-touch"><strong>Drag</strong> anywhere below the middle, or on the rail under the court, to move your paddle.</span><span class="on-desk"><strong>Move the mouse</strong> over the court to move your paddle, or hold <kbd>←</kbd> <kbd>→</kbd> or <kbd>A</kbd> <kbd>D</kbd>.</span></span></li>
+                  <li data-for="duo" hidden><span class="tutorial__icon" aria-hidden="true">⇅</span><span><strong>Two players, one screen.</strong> Player 1 keeps the bottom, Player 2 the top.<span class="on-touch"> Each drags in their own half.</span><span class="on-desk"> Keys: <kbd>A</kbd> <kbd>D</kbd> below, <kbd>J</kbd> <kbd>L</kbd> on top.</span></span></li>
+                  <li data-for="rush" hidden><span class="tutorial__icon" aria-hidden="true">♥</span><span><strong>Three lives, no rest.</strong> Every return counts for the high-score table and makes the ball faster still.</span></li>
+                  <li data-for="solo rush career duo bricks"><span class="tutorial__icon" aria-hidden="true">↝</span><span><strong>Flick</strong> sideways as the ball lands to curve it.<span data-for="solo rush career"> The computer cannot read a curve.</span></span></li>
+                  <li data-for="solo career duo bricks"><span class="tutorial__icon" aria-hidden="true">✹</span><span><strong>Supers</strong>: returns fill your meter. When it glows, flick as you hit to fire it.</span></li>
+                  <li data-for="nova warp" hidden><span class="tutorial__icon" aria-hidden="true">✹</span><span><strong>Supers</strong>: good flying fills your meter. When it glows, flick sideways to fire it.</span></li>
+                  <li data-for="solo rush career duo bricks"><span class="tutorial__icon" aria-hidden="true">◐</span><span><strong>Hit off-center</strong> to angle your return. Every hit speeds the ball up.</span></li>
+                  <li data-for="solo career duo"><span class="tutorial__icon" aria-hidden="true">✦</span><span><strong>Grab power-ups</strong> with the ball: Wide, Shrink, Turbo, Ghost and Multiball. Whoever hit last gets it.</span></li>
+                  <li data-for="nova" hidden><span class="tutorial__icon" aria-hidden="true">✈</span><span><strong>Your paddle is a starship.</strong> It fires by itself: steer clear of rocks and red fire, and under what you want shot down.</span></li>
+                  <li data-for="nova" hidden><span class="tutorial__icon" aria-hidden="true">⬡</span><span><strong>Build it your way.</strong> Before each sector, fly under one of three upgrades to take it. Catch stardust and skim past shots to charge your super.</span></li>
+                  <li data-for="nova" hidden><span class="tutorial__icon" aria-hidden="true">⟳</span><span><strong>Roll</strong> to slip through fire and throw it back: steer the same way twice<span class="on-touch">, or flick down</span><span class="on-desk">, or press <kbd>S</kbd></span>.</span></li>
+                  <li data-for="warp" hidden><span class="tutorial__icon" aria-hidden="true">➤</span><span><strong>Your paddle is a racing craft.</strong> It flies by itself: thread rings and gates, jump ramps, drift round bends, slipstream rivals.</span></li>
+                  <li data-for="warp" hidden><span class="tutorial__icon" aria-hidden="true">◎</span><span><strong>Fight for your place.</strong> Guns fire at rivals ahead by themselves. The side panels add nitro, gun overdrive, rockets, a shield and your craft's warp.</span></li>
+                  <li data-for="warp" hidden><span class="tutorial__icon" aria-hidden="true">⟳</span><span><strong>Roll</strong> as a rocket or a turret's shot reaches you and it flies back: steer the same way twice<span class="on-touch">, or flick down</span><span class="on-desk">, or press <kbd>S</kbd></span>. A rocket with nobody ahead drops as a mine.</span></li>
+                  <li data-for="warp" hidden><span class="tutorial__icon" aria-hidden="true">✦</span><span><strong>Steer</strong> with the two big buttons, a floating stick or classic drag: tap <strong>STEER</strong> to switch.<span class="on-desk"> Keys: <kbd>←</kbd> <kbd>→</kbd> to steer, <kbd>N</kbd> <kbd>G</kbd> <kbd>R</kbd> <kbd>F</kbd> <kbd>E</kbd> for the panels.</span></span></li>
+                  <li data-for="bricks" hidden><span class="tutorial__icon" aria-hidden="true">▦</span><span><strong>Break every wall.</strong> Catch what falls with your paddle. A super goes through bricks, or takes a whole row.</span></li>
                 </ol>
                 <button type="button" class="cta" data-dismiss-tutorial autofocus>Got it</button>
               </div>
@@ -365,7 +373,7 @@
                 <h2 class="panel__title" id="signal-title">The Last Signal</h2>
                 <p class="signal__summary" data-signal-summary>0 of 8 fragments recovered</p>
                 <ol class="signal" data-signal-entries></ol>
-                <p class="signal__reward" data-signal-reward>Recover all five for the Signal decal in the hangar.</p>
+                <p class="signal__reward" data-signal-reward>Recover any 5 for the Signal decal in the hangar.</p>
                 <button type="button" class="cta" data-dismiss-signal autofocus>Close</button>
               </div>
             </dialog>
@@ -407,7 +415,7 @@
                   <p class="hangar__locked" data-hangar-locked hidden>Buy it to paint it.</p>
                 </div>
                 <div class="panel__row hangar__actions">
-                  <button type="button" class="ghost" data-hangar-buy hidden>Buy</button>
+                  <button type="button" class="ghost price" data-hangar-buy hidden>Buy</button>
                   <button type="button" class="cta" data-dismiss-hangar autofocus>Done</button>
                 </div>
               </div>
@@ -579,7 +587,7 @@
 
         <p id="controls-help" class="help">
           <span class="help__keys">Move <kbd>←</kbd> <kbd>→</kbd> or <kbd>A</kbd> <kbd>D</kbd> · <kbd>Space</kbd> start / pause · <kbd>Esc</kbd> pause</span>
-          <span class="help__duo">Player 2: <kbd>J</kbd> <kbd>L</kbd> or the top half of the screen</span>
+          <span class="help__duo"><span class="on-desk"> · </span>Player 2: <span class="on-desk"><kbd>J</kbd> <kbd>L</kbd> or </span>the top half of the screen</span>
         </p>
         <p class="visually-hidden" data-game-status aria-live="polite">First to 7. Start when ready.</p>
       </section>

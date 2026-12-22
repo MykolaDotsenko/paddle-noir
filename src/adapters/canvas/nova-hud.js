@@ -50,16 +50,19 @@ export function drawBossBar(ctx, space, config) {
     ctx.fillRect(left + (width * phase) / phases - 1, BAR_TOP, 2, BAR_HIGH);
   }
 
+  // Its name on a plate of its own: the skies behind it run from near black to a star's corona.
+  const name = armored ? `${layout.name.toUpperCase()} · SHOOT ITS TURRETS` : layout.name.toUpperCase();
+  const middle = BAR_TOP + BAR_HIGH + 17;
+
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.lineWidth = 3;
-  ctx.lineJoin = 'round';
-  ctx.strokeStyle = 'rgba(5, 6, 15, 0.85)';
-  ctx.fillStyle = `rgb(${rgb})`;
-  ctx.font = `800 12px ${FONT}`;
-  const name = armored ? `${layout.name.toUpperCase()} · SHOOT ITS TURRETS` : layout.name.toUpperCase();
-  ctx.strokeText(name, config.width / 2, BAR_TOP + BAR_HIGH + 13);
-  ctx.fillText(name, config.width / 2, BAR_TOP + BAR_HIGH + 13);
+  ctx.font = `800 14px ${FONT}`;
+  const plate = ctx.measureText(name).width + 22;
+  ctx.fillStyle = 'rgba(5, 6, 15, 0.72)';
+  roundedRect(ctx, (config.width - plate) / 2, middle - 11, plate, 22, 7);
+  ctx.fill();
+  ctx.fillStyle = `rgb(${armored ? STEEL_RGB : THEME.text})`;
+  ctx.fillText(name, config.width / 2, middle + 1);
   ctx.restore();
 }
 

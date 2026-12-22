@@ -103,8 +103,16 @@ export class DomHangar {
       });
     }
 
+    for (const button of this.findAll('[data-mode="warp"]')) {
+      this.listen(button, () => this.prepare());
+    }
+
     this.listen(this.find('[data-hangar-buy]'), () => this.buy());
     this.show(false);
+
+    if (this.preferences.get().mode === 'warp') {
+      this.prepare();
+    }
   }
 
   disconnect() {
@@ -209,6 +217,15 @@ export class DomHangar {
     this.render();
   }
 
+  /** Has the player's craft pictured while the Warp menu is up, so the hangar opens with it there. */
+  prepare() {
+    const craft = this.crafts().find((candidate) => candidate.chosen);
+
+    if (craft) {
+      this.portrait(this.canvas, craft.loadout);
+    }
+  }
+
   /**
    * Opens the hangar on the craft the player flies, or closes it.
    *
@@ -288,7 +305,7 @@ export class DomHangar {
 
     buy.hidden = owned;
     buy.toggleAttribute('disabled', !craft.affordable);
-    buy.textContent = craft.affordable ? `Buy · ${spec.price}` : `${short} tickets short`;
+    buy.textContent = craft.affordable ? `Buy · ${spec.price}` : `${short} short`;
 
     for (const button of this.findAll('[data-hangar-tab]')) {
       button.setAttribute('aria-pressed', String(button.dataset.hangarTab === this.bench));

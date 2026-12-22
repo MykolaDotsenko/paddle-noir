@@ -57,6 +57,10 @@ const IN_HAND = 2;
 const MOST_SESSIONS = 30;
 /** Skies, horizons and what stands beside the lanes: those of two courses. */
 const MOST_STILLS = 44;
+/** The hangar's five craft, and the last few paints tried on them. */
+const MOST_PORTRAITS = 12;
+/** How much smaller than a portrait the sketch before it is: a seventh of the work. */
+const SKETCH = 0.38;
 /** Pictures of a craft are scaled in steps this large, so a board resized a little keeps them. */
 const SCALE_STEP = 0.1;
 
@@ -117,6 +121,10 @@ export class CraftStudio {
     this.waiting = new Map();
     /** @type {{ order: Subject, done: (shot: Shot) => void } | null} */
     this.portrait = null;
+    /** The sitting asked for last: a picture from one before it is not wanted any more. */
+    this.sitting = '';
+    /** @type {Map<string, Shot>} the portraits taken, the earliest first */
+    this.album = new Map();
     /** @type {Map<string, { order: Subject, shot: Shot | null, sent: boolean }>} the least recently shown first */
     this.stills = new Map();
     this.orders = 0;
@@ -300,8 +308,9 @@ export class CraftStudio {
   }
 
   /**
-   * One picture for the hangar, from any side, ahead of everything else. Only the last one
-   * asked for is taken.
+   * One picture for the hangar, from any side, ahead of everything else: a small sketch first,
+   * which is there in a moment, and then the picture itself. Only the last one asked for is
+   * taken, and one taken before is there at once.
    *
    * @param {Sitter} sitter
    * @param {Light} light
@@ -315,12 +324,55 @@ export class CraftStudio {
       return false;
     }
 
+    /** @type {Subject} */
+    const order = { what: 'craft', kind, rockets: Math.min(rockets, RACKS), livery: { paint: parsed(paint), glow: parsed(glow), decal, span: MOUNTS[kind].tip[0] }, light, pose, scale };
+    const key = JSON.stringify(order);
+    const taken = this.album.get(key);
+    this.sitting = key;
+
+    if (taken) {
+      this.portrait = null;
+      done(taken);
+      return true;
+    }
+
     this.portrait = {
-      order: { what: 'craft', kind, rockets: Math.min(rockets, RACKS), livery: { paint: parsed(paint), glow: parsed(glow), decal, span: MOUNTS[kind].tip[0] }, light, pose, scale },
-      done,
+      order: { ...order, scale: scale * SKETCH },
+      done: (sketch) => {
+        if (this.sitting !== key) {
+          return;
+        }
+
+        done(sketch);
+        this.portrait = {
+          order,
+          done: (shot) => {
+            this.keep(key, shot);
+
+            if (this.sitting === key) {
+              done(shot);
+            }
+          },
+        };
+      },
     };
     this.pump();
     return true;
+  }
+
+  /**
+   * @param {string} key
+   * @param {Shot} portrait
+   */
+  keep(key, portrait) {
+    this.album.set(key, portrait);
+
+    for (const [earliest] of this.album) {
+      if (this.album.size <= MOST_PORTRAITS) {
+        break;
+      }
+      this.album.delete(earliest);
+    }
   }
 
   /**

@@ -38,6 +38,9 @@ export function createRecordingContext() {
             record(name, []);
             Object.assign(state, saved.pop());
           };
+        case 'measureText':
+          // About as wide as the game's bold capitals are.
+          return (text) => ({ width: String(text).length * Number(/(\d+)px/.exec(state.font ?? '')?.[1] ?? 10) * 0.6 });
         default:
           return (...args) => record(name, args);
       }

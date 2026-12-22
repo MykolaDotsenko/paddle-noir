@@ -380,39 +380,10 @@ export class DomGameView {
       button.setAttribute('aria-pressed', String(button.dataset.difficulty === difficulty));
     }
 
-    for (const element of this.findAll('[data-solo-only]')) {
-      element.hidden = mode !== 'solo';
-    }
-
-    for (const element of this.findAll('[data-career-only]')) {
-      element.hidden = mode !== 'career';
-    }
-
-    for (const element of this.findAll('[data-rush-only]')) {
-      element.hidden = mode !== 'rush';
-    }
-
-    // How to play tells of the game chosen: power-ups in a match, the wall in Bricks, the ship in
-    // Nova, the race and its weapons in Warp.
-    for (const element of this.findAll('[data-bricks-only]')) {
-      element.hidden = mode !== 'bricks';
-    }
-
-    for (const element of this.findAll('[data-nova-only]')) {
-      element.hidden = mode !== 'nova';
-    }
-
-    for (const element of this.findAll('[data-warp-only]')) {
-      element.hidden = mode !== 'warp';
-    }
-
-    for (const element of this.findAll('[data-match-only]')) {
-      element.hidden = mode === 'bricks' || mode === 'nova' || mode === 'warp';
-    }
-
-    // Nova and Warp have no ball to curve or to angle.
-    for (const element of this.findAll('[data-ball-only]')) {
-      element.hidden = mode === 'nova' || mode === 'warp';
+    // What only some of the games have names them: the difficulties, the rivals and the hangar in
+    // the menu, and each line of How to play.
+    for (const element of this.findAll('[data-for]')) {
+      element.hidden = !(element.dataset.for ?? '').split(' ').includes(mode);
     }
 
     this.root.dataset.mode = mode;
@@ -1026,7 +997,7 @@ export class DomGameView {
 
     const disabled = !system.ready || phase !== GAME_PHASE.RUNNING;
     const charge = String(Math.round(system.charge * 20) / 20);
-    const active = String(['BURNING', 'FIRING', 'ONLINE', 'ENGAGED'].includes(system.status));
+    const active = String(['BURNING', 'FIRING', 'ONLINE', 'ACTIVE'].includes(system.status));
     const shown = `${system.status}|${disabled}|${charge}|${active}`;
 
     if (button.dataset.shown === shown) {
@@ -1100,7 +1071,7 @@ export class DomGameView {
         const flame = element.ownerDocument.createElement('span');
         flame.setAttribute('aria-hidden', 'true');
         flame.textContent = '🔥';
-        element.replaceChildren(`${summary} · ${stats.streak} in a row `, flame);
+        element.replaceChildren(`${summary} · ${stats.streak} in a row\u00a0`, flame);
       } else {
         element.replaceChildren(summary);
       }
@@ -1120,6 +1091,8 @@ export class DomGameView {
 
     this.lastResult = presentation;
     title.textContent = rush ? 'Run over'
+      // Between two people, whoever reads it knows which of them it means.
+      : mode === 'duo' ? (winner === 'player' ? 'Player 1 wins' : 'Player 2 wins')
       : warp ? (winner === 'player' ? 'Cup won' : 'Out of credits')
       : nova ? (winner === 'player' ? 'Galaxy saved' : 'Ship lost')
       : bricks ? (winner === 'player' ? 'All clear' : 'Game over')
