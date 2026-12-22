@@ -14,7 +14,7 @@
  * How much faster than the paces written below the whole field flies. The paces say who is
  * faster than whom; this says how fast the field is against a player with a bridge to fight
  * with. It was set by flying the cup with human-like bots that use the bridge: a casual one
- * takes the cup a little more often than not, a decent or a skilled one nearly always.
+ * takes the cup about seven times in ten, a decent or a skilled one nearly always.
  */
 const FIELD = 1.1;
 
