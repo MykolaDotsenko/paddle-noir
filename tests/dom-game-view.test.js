@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { setImmediate as nextTick } from 'node:timers/promises';
+import { URL } from 'node:url';
 
 import { DomGameView } from '../src/adapters/dom-game-view.js';
 import { highScores } from '../src/application/high-scores.js';
@@ -140,22 +142,22 @@ function createRoot({ modalDialogs = true } = {}) {
     ['career', { 'data-mode': 'career' }],
     ['bricks', { 'data-mode': 'bricks' }],
     ['nova', { 'data-mode': 'nova' }],
-    ['tutorialNova', { 'data-nova-only': '' }],
+    ['tutorialNova', { 'data-for': 'nova' }],
     ['warp', { 'data-mode': 'warp' }],
-    ['tutorialWarp', { 'data-warp-only': '' }],
+    ['tutorialWarp', { 'data-for': 'warp' }],
     ['bridgeShield', { 'data-warp-control': 'shield', 'data-command': 'warp-shield' }],
     ['storyRadio', { 'data-warp-radio': '' }],
     ['signalCard', { 'data-show-signal': '' }],
     ['signalCount', { 'data-signal-count': '' }],
     ['signalDots', { 'data-signal-dots': '' }],
-    ['hangarCard', { 'data-warp-only': '', 'data-show-hangar': '' }],
+    ['hangarCard', { 'data-for': 'warp', 'data-show-hangar': '' }],
     ['hangarCraft', { 'data-hangar-craft': '' }],
     ['hangarTickets', { 'data-hangar-tickets': '' }],
     ['overTickets', { 'data-over-tickets': '' }],
-    ['tutorialBricks', { 'data-bricks-only': '' }],
-    ['tutorialMatch', { 'data-match-only': '' }],
-    ['tutorialBall', { 'data-ball-only': '' }],
-    ['rivalGroup', { 'data-career-only': '' }],
+    ['tutorialBricks', { 'data-for': 'bricks' }],
+    ['tutorialMatch', { 'data-for': 'solo career duo' }],
+    ['tutorialBall', { 'data-for': 'solo rush career duo bricks' }],
+    ['rivalGroup', { 'data-for': 'career' }],
     ['rivalPrevious', { 'data-rival-step': '-1' }],
     ['rivalNext', { 'data-rival-step': '1' }],
     ['rivalPlace', { 'data-rival-place': '' }],
@@ -169,7 +171,7 @@ function createRoot({ modalDialogs = true } = {}) {
     ['versusTag', { 'data-versus-tag': '' }],
     ['versusName', { 'data-versus-name': '' }],
     ['versusYou', { 'data-versus-you': '' }],
-    ['scoresCard', { 'data-rush-only': '', 'data-show-scores': '' }],
+    ['scoresCard', { 'data-for': 'rush', 'data-show-scores': '' }],
     ['scoresPlace', { 'data-scores-place': '' }],
     ['scoresNext', { 'data-scores-next': '' }],
     ['scores', { 'data-overlay': 'scores' }],
@@ -188,7 +190,7 @@ function createRoot({ modalDialogs = true } = {}) {
     ['signActions', { 'data-sign-actions': '' }],
     ['signCancel', { 'data-sign-cancel': '' }],
     ['signOk', { 'data-sign-ok': '' }],
-    ['difficultyGroup', { 'data-solo-only': '' }],
+    ['difficultyGroup', { 'data-for': 'solo' }],
     ['easy', { 'data-difficulty': 'easy' }],
     ['normal', { 'data-difficulty': 'normal' }],
     ['hard', { 'data-difficulty': 'hard' }],
@@ -772,7 +774,7 @@ test('the menu shows Solo win statistics, with the streak flame hidden from scre
 
   view.render(presentation({ stats: { matches: 5, wins: 3, streak: 2, bestStreak: 2 } }));
   assert.equal(dom.stats.hidden, false);
-  assert.equal(dom.stats.textContent, '3/5 won (60%) · 2 in a row 🔥');
+  assert.equal(dom.stats.textContent, '3/5 won (60%) · 2 in a row\u00a0🔥');
   const flame = dom.stats.children.find((child) => typeof child !== 'string');
   assert.equal(flame.getAttribute('aria-hidden'), 'true');
 
@@ -1001,6 +1003,16 @@ test('after a loss to the computer, "Continue?" counts down a second a step, the
   assert.equal(dom.continueLine.dataset.state, 'over');
   assert.equal(timers.pending.size, 0, 'and stops there');
   assert.ok(dom.continueLine.classes.has('is-ticking'), 'each step pops');
+});
+
+test('between two people the result names the one who won, in the color of their end', () => {
+  const duo = { mode: 'duo', opponent: { label: 'P2', name: 'Player 2', proper: false }, phase: GAME_PHASE.GAME_OVER };
+
+  for (const [winner, title] of [['player', 'Player 1 wins'], ['opponent', 'Player 2 wins']]) {
+    const { view, dom } = setup({ preferences: createPreferences({ mode: 'duo' }) });
+    view.render(presentation({ ...duo, winner }));
+    assert.deepEqual([dom.overTitle.textContent, dom.overTitle.dataset.winner], [title, winner]);
+  }
 });
 
 test('a Rush run counts down too; a win, a two-player match or the fun extras off do not', () => {
@@ -2110,4 +2122,21 @@ test('How to play tells of curving and angling the ball only where there is one'
   };
 
   assert.deepEqual(['solo', 'rush', 'duo', 'career', 'bricks', 'nova', 'warp'].map(told), [true, true, true, true, true, false, false]);
+});
+
+test('every line of the page that belongs to some of the games names games there are', async () => {
+  const page = await readFile(new URL('../index.html', import.meta.url), 'utf8');
+  const modes = [...page.matchAll(/data-mode="(\w+)" aria-pressed/g)].map(([, mode]) => mode);
+  const named = [...page.matchAll(/data-for="([^"]*)"/g)].map(([, names]) => names.split(' '));
+
+  assert.equal(modes.length, 7);
+  assert.ok(named.flat().every((name) => modes.includes(name)));
+
+  // Each game has something of its own in the menu, and at least three lines of How to play.
+  const [menu, tutorial] = [page.slice(page.indexOf('panel__choice'), page.indexOf('data-command="start"')), page.slice(page.indexOf('class="tutorial"'), page.indexOf('data-dismiss-tutorial'))];
+  for (const mode of modes) {
+    const own = (part) => [...part.matchAll(/data-for="([^"]*)"/g)].filter(([, names]) => names.split(' ').includes(mode)).length;
+    assert.equal(own(menu), 1, `${mode} in the menu`);
+    assert.ok(own(tutorial) >= 3, `${mode} in How to play`);
+  }
 });

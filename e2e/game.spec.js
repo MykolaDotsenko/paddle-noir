@@ -329,6 +329,24 @@ test.describe('on a phone held sideways', () => {
     expect(layout.board.height / layout.height).toBeGreaterThan(0.8);
     expect(await touchProblems(page)).toEqual(noTouchProblems);
   });
+
+  // Browsers from before late 2024 keep a fixed box inside the nearest size container. The court
+  // is one while a match is on; as one under the menu, it would squeeze the sheet to its width.
+  test('the sheets take the screen, not the narrow court, in older browsers too', async ({ page, hasTouch }) => {
+    test.skip(!hasTouch, 'phone layout');
+
+    const container = () => page.locator('.board').evaluate((element) => window.getComputedStyle(element).containerType);
+
+    await page.goto('/');
+    await expect.poll(container).toBe('normal');
+    await playButton(page).tap();
+    await expect.poll(container).toBe('inline-size');
+    await page.locator('[data-hud-pause]').tap();
+    await expect(page.locator('[data-overlay="pause"]')).toBeVisible();
+    await expect.poll(container).toBe('normal');
+    const sheet = await page.locator('[data-overlay="pause"]').boundingBox();
+    expect(sheet.width).toBeGreaterThan(915 * 0.8);
+  });
 });
 
 test('starting a match on a phone keeps the whole court in view and locks scrolling', async ({ page, hasTouch }) => {
@@ -661,8 +679,29 @@ test('the title screen keeps the score, the pause button and the thumb rail for 
   expect(await board(page).boundingBox(), 'the court stays where it was').toEqual(courtBefore);
 
   await page.keyboard.press('Escape');
+  await expect(page.locator('[data-overlay="pause"]')).toBeVisible();
+  await expect(page.locator('.rail'), 'nothing to drag while the match is paused').toBeHidden();
   await page.locator('[data-overlay="pause"]').getByRole('button', { name: 'Menu' }).click();
   await expect(page.locator('[data-scoreboard]')).toBeHidden();
+});
+
+test('the menu stands still while the player looks through the modes, and no ball shines through it', async ({ page, hasTouch }) => {
+  await page.goto('/');
+  const cards = page.locator('[data-mode][aria-pressed]');
+  const places = async () => ({
+    court: await board(page).boundingBox(),
+    play: await playButton(page).boundingBox(),
+    cards: await cards.evaluateAll((all) => all.map((card) => { const { x, y } = card.getBoundingClientRect(); return [x, y]; })),
+  });
+  const before = await places();
+
+  await expect(cards).toHaveCount(7);
+  for (let index = 0; index < 7; index += 1) {
+    await (hasTouch ? cards.nth(index).tap() : cards.nth(index).click());
+    await expect(cards.nth(index)).toHaveAttribute('aria-pressed', 'true');
+    expect(await places(), await cards.nth(index).textContent()).toEqual(before);
+    expect(await readBall(page)).toBeNull();
+  }
 });
 
 /**
@@ -766,6 +805,8 @@ test('a won match ends with a Pongality before the result screen, and the next m
 
   await page.clock.runFor(1200);
   await expect(result).toBeVisible();
+  await expect(result.locator('[data-over-title]')).toHaveText('Player 2 wins');
+  await expect(page.locator('.rail')).toBeHidden();
   await expect(playAgain).toBeFocused();
 
   // Once the pieces and the fireworks are gone, the loser's paddle is gone with them.
@@ -1455,15 +1496,17 @@ test.describe('in Warp', () => {
     const stick = page.locator('[data-flight-stick]');
 
     await expect(switcher).toBeVisible();
-    // Regression: the mode switch must live BELOW the track, not cover the
-    // visible craft near the bottom center of the canvas.
+    // Regression: the mode switch must live BELOW the track, or beside it where a wide window
+    // has the room, not cover the visible craft near the bottom center of the canvas.
     await expect(page.locator('.board [data-warp-steering-switch]')).toHaveCount(0);
     await expect(page.locator('.rail [data-warp-steering-switch]')).toBeVisible();
     const trackBox = await page.locator('.board').boundingBox();
     const selectorBox = await switcher.boundingBox();
     expect(trackBox).not.toBeNull();
     expect(selectorBox).not.toBeNull();
-    expect(selectorBox.y).toBeGreaterThanOrEqual(trackBox.y + trackBox.height - 1);
+    const below = selectorBox.y - (trackBox.y + trackBox.height);
+    const beside = selectorBox.x - (trackBox.x + trackBox.width);
+    expect(Math.max(below, beside)).toBeGreaterThanOrEqual(-1);
     await expect(switcher).toContainText('LEFT / RIGHT');
     await expect(left).toBeVisible();
     await expect(right).toBeVisible();
@@ -1814,6 +1857,6 @@ test.describe('in Warp', () => {
     await expect(help.getByText('Grab power-ups')).toBeHidden();
     await expect(help.getByText('Your paddle is a starship.')).toBeHidden();
     // There is no ball to curve.
-    await expect(help.getByText('The computer cannot read a curve.')).toBeHidden();
+    await expect(help.getByText('sideways as the ball lands')).toBeHidden();
   });
 });

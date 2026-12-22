@@ -81,6 +81,8 @@ test('signature HUD names its craft and shows a cooldown after activating', () =
   const ready = { ...started, serveCountdown: 0 };
   const active = activateWarpAbility(ready, config);
   const texts = (state) => callsNamed(record((ctx) => drawWarpHud(ctx, state, config, 0)), 'fillText').map((c) => c.args[0]);
-  assert.ok(texts(ready).some((label) => String(label).includes('TARGET LINK') && String(label).includes('READY')));
-  assert.ok(texts(active).some((label) => String(label).includes('TARGET LINK') && String(label).includes('ACTIVE')));
+  const cooling = { ...ready, warp: { ...ready.warp, abilityCooldown: 11.2 } };
+  assert.ok(texts(ready).includes('TARGET LINK'), 'ready: its name over a full bar');
+  assert.ok(texts(active).includes('TARGET LINK ON'));
+  assert.ok(texts(cooling).includes('TARGET LINK 12s'));
 });

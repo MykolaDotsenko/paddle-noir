@@ -199,25 +199,38 @@ function drawMeter(ctx, meter, side, config, now, { turned, person }) {
   ctx.restore();
 }
 
+/** How much larger a callout has grown by the time it is gone. */
+const LABEL_GROWTH = 0.15;
+/** What a callout keeps between itself and the court's sides, its outline included. */
+const LABEL_MARGIN = 8;
+
 /**
- * Callouts rise and fade; each swells in over its first tenth.
+ * Callouts rise and fade; each swells in over its first tenth. One called out near a side of
+ * the court keeps clear of it, for all it still grows, so its words are never cut.
  *
  * @param {CanvasRenderingContext2D} ctx
  * @param {readonly Label[]} labels
+ * @param {number} width the court's
  */
-export function drawLabels(ctx, labels) {
+export function drawLabels(ctx, labels, width) {
   for (const label of labels) {
     const age = 1 - label.life / label.maxLife;
     const swell = Math.min(1, age / 0.1);
-    const scale = 0.6 + 0.4 * swell + age * 0.15;
 
     ctx.save();
-    ctx.translate(label.x, label.y - age * 36);
-    ctx.scale(scale, scale);
     ctx.globalAlpha = Math.min(1, label.life / 0.3);
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.font = `900 ${label.size}px ${FONT}`;
+
+    const half = (ctx.measureText(label.text).width / 2) * (1 + LABEL_GROWTH);
+    const room = width / 2 - LABEL_MARGIN;
+    const fit = Math.min(1, room / half);
+    const reach = LABEL_MARGIN + half * fit;
+    const scale = (0.6 + 0.4 * swell + age * LABEL_GROWTH) * fit;
+
+    ctx.translate(Math.max(reach, Math.min(width - reach, label.x)), label.y - age * 36);
+    ctx.scale(scale, scale);
     ctx.lineWidth = 5;
     ctx.lineJoin = 'round';
     ctx.strokeStyle = 'rgba(5, 6, 15, 0.85)';

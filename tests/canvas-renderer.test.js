@@ -536,3 +536,17 @@ test('a Warp frame draws the course and the craft where the paddle would be, the
   assert.ok(veil < ctx.calls.findIndex((call) => call.name === 'fillText' && call.args[0] === 'KM/H'), 'and under the display');
   assert.ok(255 * (1 - 0.024) + 17 * 0.024 < 250);
 });
+
+test('behind the title screen nothing shows that would shine through it: no ball, no race display, no upgrades', () => {
+  const words = (config) => {
+    const canvas = new FakeCanvas({ clientWidth: 400 });
+    const renderer = new CanvasRenderer({ canvas, window: createRendererWindow(), scheduler: createFrameScheduler(), config, preferences: { get: () => ({ jokes: false }) }, random: () => 0.5 });
+    renderer.render(createInitialState(config), config);
+    const [ctx] = canvas.contexts;
+    return { texts: callsNamed(ctx, 'fillText').map((call) => call.args[0]), balls: callsNamed(ctx, 'fill').filter((call) => call.brush.fillStyle === THEME.ballCore).length };
+  };
+
+  for (const config of [GAME_CONFIG, BRICKS_CONFIG, NOVA_CONFIG, WARP_CONFIG]) {
+    assert.deepEqual(words(config), { texts: [], balls: 0 }, config.rules.kind);
+  }
+});

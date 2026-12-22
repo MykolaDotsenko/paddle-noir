@@ -216,9 +216,28 @@ test('something with one side is ordered once and shown when it is there; a port
   const shots = [];
   made.shot(SITTER, SKY, 1);
   assert.equal(made.sit(SITTER, light, { raise: 0.4, roll: 0, yaw: 0.6 }, 5, (shot) => shots.push(shot)), true);
-  develops(3);
-  assert.equal(shots.length, 1);
-  assert.equal(shots[0].scale, 5);
+  develops(5);
+  assert.deepEqual(shots.map((shot) => shot.scale > 4), [false, true], 'a sketch first, then the picture');
+  assert.equal(shots[1].scale, 5);
+});
+
+test('a portrait taken before is there at once, and one no longer wanted is never handed over', () => {
+  const { made, worker, develops } = studio();
+  const pose = { raise: 0.4, roll: 0, yaw: 0.6 };
+  const shots = [];
+  const sit = (kind) => made.sit({ ...SITTER, kind }, light, pose, 5, (shot) => shots.push([kind, shot.scale]));
+
+  sit('jet');
+  sit('heavy');
+  develops(6);
+  assert.deepEqual(shots.filter(([, scale]) => scale === 5), [['heavy', 5]], 'only the last one asked for');
+  assert.ok(shots.every(([kind]) => kind === 'heavy'));
+
+  const orders = worker.orders.length;
+  shots.length = 0;
+  sit('heavy');
+  assert.deepEqual(shots, [['heavy', 5]], 'without waiting');
+  assert.equal(worker.orders.length, orders, 'nor ordering it again');
 });
 
 test('without a worker, or once it fails or the page is done with it, there are no pictures', () => {

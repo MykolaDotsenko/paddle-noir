@@ -84,7 +84,7 @@ test('the log opens from its card and lists every chapter: decoded once recovere
   assert.deepEqual(shown(entries)[0], ['true', `◆ ${WARP_STORY[0].title}`, `“${WARP_STORY[0].fragment}”`]);
   assert.deepEqual(shown(entries)[1], ['false', `◇ ${WARP_STORY[1].title}`, 'Encrypted. Fly its mission to decode it: hit 9 boost pads.']);
   assert.deepEqual(shown(entries).map(([recovered]) => recovered), ['true', 'false', 'true', 'false', 'false', 'false', 'false', 'false']);
-  assert.equal(reward.textContent, 'Recover all 5 for the Signal decal in the hangar.');
+  assert.equal(reward.textContent, 'Recover any 5 for the Signal decal in the hangar.');
   assert.equal(reward.dataset.earned, 'false');
 
   click(close);

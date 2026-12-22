@@ -1386,14 +1386,15 @@ export function drawCraftPortrait(canvas, loadout, studio = null) {
     return;
   }
 
-  // The studio keeps only the last sitting asked for, so an older one never comes in late.
+  drawStand(ctx, canvas, loadout);
+
+  // The studio keeps only the last sitting asked for, so an older one never comes in late. It
+  // hands over a small sketch first, so the pad is never bare for long.
   const scale = Math.min(canvas.width / 84, canvas.height / 42);
   const sits = studio?.sit(loadout, HANGAR_LIGHT, HANGAR_POSE, scale, (shot) => {
     drawStand(ctx, canvas, loadout);
-    drawSitting(ctx, canvas, loadout, shot);
+    drawSitting(ctx, canvas, loadout, shot, scale);
   });
-
-  drawStand(ctx, canvas, loadout);
 
   if (!sits) {
     drawStanding(ctx, canvas, loadout);
@@ -1419,15 +1420,16 @@ const HANGAR_POSE = Object.freeze({ raise: 0.44, roll: 0, yaw: 0.62 });
  * @param {HTMLCanvasElement} canvas
  * @param {Loadout} loadout
  * @param {Shot} shot
+ * @param {number} scale the size to show it at, which a sketch is smaller than
  */
-function drawSitting(ctx, { width, height }, loadout, shot) {
+function drawSitting(ctx, { width, height }, loadout, shot, scale) {
   const mounts = MOUNTS[loadout.kind];
-  const { scale } = shot;
 
   ctx.save();
   ctx.translate(width / 2, height * 0.5);
+  ctx.scale(scale / shot.scale, scale / shot.scale);
   ctx.drawImage(shot.canvas, -shot.x, -shot.y);
-  ctx.scale(scale, scale);
+  ctx.scale(shot.scale, shot.scale);
 
   for (const [ex, ey, ez, wide] of mounts.engines) {
     const at = placeOf(HANGAR_POSE, [ex, ey, ez]);

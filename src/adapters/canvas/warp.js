@@ -1,3 +1,4 @@
+import { GAME_PHASE } from '../../domain/game.js';
 import { curveAt, heightAt, ITEM_RADIUS, itemX, laneX, onRumble } from '../../domain/warp.js';
 import { FONT, mixRgb, roundedRect, SUPER_STYLE, THEME } from './theme.js';
 import { drawCell, drawCrate, drawHullBar, weapons } from './warp-combat.js';
@@ -231,7 +232,7 @@ export function drawWarp(ctx, state, config, now, glows, reducedMotion = false) 
   const look = LOOKS[theme];
   const view = viewOf(race, config, reducedMotion);
   /** @type {Scene} */
-  const scene = { ctx, look, theme, palette: paletteOf(look), view, race, config, now, glows, still: reducedMotion, trails: trailsOf(state, config), lit: litBy(state, config) };
+  const scene = { ctx, look, theme, palette: paletteOf(look), view, race, config, now, glows, still: reducedMotion, named: state.phase !== GAME_PHASE.READY, trails: trailsOf(state, config), lit: litBy(state, config) };
 
   const lean = () => {
     if (!reducedMotion && view.lean !== 0) {
@@ -914,7 +915,7 @@ function drawGantry({ ctx, look, view, now, still }, { x, y, scale }) {
  * @param {Spot} ground where the lane is under it
  */
 function drawRival(scene, rival, pilot, spot, ground) {
-  const { ctx, config, race, glows, now, still, look } = scene;
+  const { ctx, config, race, glows, now, still, look, named } = scene;
   const rules = /** @type {WarpConfig} */ (config.warp);
   const turn = rival.spin > 0 ? (rival.spin / 1.2) * Math.PI * 3 : clamp((rival.line - rival.x) * 1.4, -0.35, 0.35);
   const size = spot.scale * RIVAL_SIZE;
@@ -952,7 +953,7 @@ function drawRival(scene, rival, pilot, spot, ground) {
     drawHullBar(ctx, rival.hull / rules.rivalHull, spot);
   }
 
-  if (spot.depth < NAME_TAG_METERS && spot.depth > EYE_BEHIND + 1 && rival.finish === 0) {
+  if (named && spot.depth < NAME_TAG_METERS && spot.depth > EYE_BEHIND + 1 && rival.finish === 0) {
     ctx.font = `800 ${Math.round(clamp(11 * spot.scale, 9, 13))}px ${FONT}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'bottom';

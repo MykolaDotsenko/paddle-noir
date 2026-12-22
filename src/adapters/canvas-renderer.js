@@ -394,8 +394,13 @@ export class CanvasRenderer {
     }
 
     effects.draw(ctx);
-    drawExtraBalls(ctx, shown, config, glows);
-    drawBall(ctx, shown, config, now, glows);
+
+    // The title screen covers the court, and a ball at its center would shine through the menu
+    // like a smudge between two of its buttons.
+    if (state.phase !== GAME_PHASE.READY) {
+      drawExtraBalls(ctx, shown, config, glows);
+      drawBall(ctx, shown, config, now, glows);
+    }
 
     drawDrops(ctx, state, now, glows);
     drawLaser(ctx, state, config, now);
@@ -411,7 +416,7 @@ export class CanvasRenderer {
     drawServeCountdown(ctx, state, config);
     drawMeters(ctx, state, config, now);
     drawCameo(ctx, effects.cameo, config, effects.reducedMotion);
-    drawLabels(ctx, effects.labels);
+    drawLabels(ctx, effects.labels, config.width);
 
     this.drawFlash();
   }
@@ -429,7 +434,7 @@ export class CanvasRenderer {
     drawServeCountdown(ctx, state, config);
     drawMeters(ctx, state, config, now);
     drawCameo(ctx, effects.cameo, config, effects.reducedMotion);
-    drawLabels(ctx, effects.labels);
+    drawLabels(ctx, effects.labels, config.width);
     this.drawFlash();
   }
 
@@ -448,11 +453,17 @@ export class CanvasRenderer {
     effects.draw(ctx);
     drawVeil(ctx, config);
     relight();
+
+    if (state.phase === GAME_PHASE.READY) {
+      // The title screen is over the course, and the race's display would show through it.
+      return;
+    }
+
     // A race's time is saved once its results are off the board, so these are the records before it.
     drawWarpHud(ctx, state, config, effects.popAmount, this.preferences.get().warpTimes ?? []);
     drawMeters(ctx, state, config, now);
     drawCameo(ctx, effects.cameo, config, effects.reducedMotion);
-    drawLabels(ctx, effects.labels);
+    drawLabels(ctx, effects.labels, config.width);
     this.drawFlash();
   }
 

@@ -16,6 +16,8 @@ import { FONT, roundedRect, THEME } from './theme.js';
 const KMH = 16;
 /** How wide the place figure stands, P and a digit, at its size. */
 const PLACE_WIDTH = 54;
+/** The room for the word before the tank's bars. */
+const NITRO_LABEL = 42;
 const PAPER = 'rgba(248, 250, 252, 0.95)';
 const NITRO = '125, 211, 252';
 const ROCKET = '251, 146, 60';
@@ -77,19 +79,19 @@ export function drawWarpHud(ctx, state, config, pop, records = []) {
   ctx.restore();
 
   ctx.save();
-  ctx.font = `800 10px ${FONT}`;
+  ctx.font = `800 12px ${FONT}`;
   ctx.textAlign = 'left';
-  ctx.fillStyle = `rgba(${THEME.text}, 0.75)`;
-  ctx.fillText(layout.qualify === 1 ? 'WIN TO GO THROUGH' : `TOP ${layout.qualify} GO THROUGH`, 18, 76);
+  ctx.fillStyle = `rgba(${THEME.text}, 0.85)`;
+  ctx.fillText(layout.qualify === 1 ? 'WIN TO GO ON' : `TOP ${layout.qualify} GO ON`, 18, 77);
 
   // The speed.
   ctx.textAlign = 'right';
   ctx.font = `900 30px ${FONT}`;
   ctx.fillStyle = race.speed > rules.topSpeed + 1 ? `rgb(${THEME.amber})` : `rgba(${THEME.side.player.rgb}, 0.95)`;
   ctx.fillText(String(Math.round(race.speed * KMH)), config.width - 18, 52);
-  ctx.font = `800 10px ${FONT}`;
-  ctx.fillStyle = `rgba(${THEME.text}, 0.75)`;
-  ctx.fillText('KM/H', config.width - 18, 66);
+  ctx.font = `800 12px ${FONT}`;
+  ctx.fillStyle = `rgba(${THEME.text}, 0.85)`;
+  ctx.fillText('KM/H', config.width - 18, 67);
 
   drawFlow(ctx, race, rules, config);
   drawProgress(ctx, race, rules, config);
@@ -122,12 +124,12 @@ function drawArsenal(ctx, race, rules) {
   const ready = race.nitro >= 1;
 
   ctx.textAlign = 'left';
-  ctx.font = `800 9px ${FONT}`;
+  ctx.font = `800 11px ${FONT}`;
   ctx.fillStyle = `rgba(${NITRO}, ${ready ? 1 : 0.6})`;
-  ctx.fillText('NITRO', left, top + 7);
+  ctx.fillText('NITRO', left, top + 8);
 
   for (let bar = 0; bar < loadout.nitroBars; bar += 1) {
-    const x = left + 36 + bar * 17;
+    const x = left + NITRO_LABEL + bar * 16;
     const full = clamp(race.nitro - bar, 0, 1);
 
     ctx.fillStyle = `rgba(${NITRO}, 0.2)`;
@@ -138,7 +140,7 @@ function drawArsenal(ctx, race, rules) {
 
   if (race.nitroBurn > 0) {
     ctx.fillStyle = `rgb(${THEME.amber})`;
-    ctx.fillRect(left + 36, top + 9, (loadout.nitroBars * 17 - 3) * clamp(race.nitroBurn / loadout.nitroSeconds, 0, 1), 2);
+    ctx.fillRect(left + NITRO_LABEL, top + 9, (loadout.nitroBars * 16 - 2) * clamp(race.nitroBurn / loadout.nitroSeconds, 0, 1), 2);
   }
 
   // The rockets: a body and a nose each.
@@ -170,15 +172,16 @@ function drawArsenal(ctx, race, rules) {
     ctx.fill();
   }
 
-  // One cockpit indicator for the craft's signature system, independent of nitro.
+  // One cockpit indicator for the craft's signature system, independent of nitro: its name, lit
+  // over a full bar when it is ready, and how long it has to go when it is not.
   const signature = WARP_ABILITIES[loadout.kind];
   const seconds = Math.max(0, race.abilityCooldown);
   const charged = seconds === 0;
-  ctx.font = `800 9px ${FONT}`;
+  ctx.font = `800 11px ${FONT}`;
   ctx.textAlign = 'left';
   ctx.fillStyle = race.abilityTime > 0 ? `rgb(${THEME.lime})`
     : charged ? `rgb(${THEME.side.player.rgb})` : `rgba(${THEME.text}, 0.63)`;
-  ctx.fillText(`${signature.name} · ${race.abilityTime > 0 ? 'ACTIVE' : charged ? 'READY' : Math.ceil(seconds) + 's'}`, left, top + 47);
+  ctx.fillText(`${signature.name}${race.abilityTime > 0 ? ' ON' : charged ? '' : ` ${Math.ceil(seconds)}s`}`, left, top + 47);
   ctx.fillStyle = 'rgba(125, 211, 252, 0.16)';
   ctx.fillRect(left, top + 51, 112, 3);
   ctx.fillStyle = `rgba(125, 211, 252, ${charged ? 0.96 : 0.55})`;
@@ -201,7 +204,7 @@ function drawHullState(ctx, race, rules, config) {
   const rgb = left > 0.6 ? MEND : left > 0.34 ? THEME.amber : THEME.red;
 
   ctx.textAlign = 'right';
-  ctx.font = `800 9px ${FONT}`;
+  ctx.font = `800 11px ${FONT}`;
   ctx.fillStyle = `rgb(${rgb})`;
   ctx.fillText('HULL', right - HULL_CELLS * 8 - 4, top + 8);
 

@@ -77,6 +77,7 @@ import { drawWorldArchitecture } from './warp-materials.js';
  * @property {number} now milliseconds
  * @property {GlowSprites} glows
  * @property {boolean} still whether motion is reduced
+ * @property {boolean} [named] whether a rival near ahead shows its name, which would shine through the title screen
  * @property {Trail[]} [trails] the rivals' slipstreams on the lane
  * @property {{ x: number, z: number, rgb: string }[]} [lit] the craft low over the lane, whose light it catches
  *
