@@ -1,7 +1,7 @@
 import { curveAt, heightAt, ITEM_RADIUS, itemX, laneX, onRumble } from '../../domain/warp.js';
 import { FONT, mixRgb, roundedRect, SUPER_STYLE, THEME } from './theme.js';
 import { drawCell, drawCrate, drawHullBar, weapons } from './warp-combat.js';
-import { CRAFT_SCALE, drawHull, drawShield, drawUnderglow, spanOf } from './warp-craft.js';
+import { CRAFT_SCALE, drawHull, drawLamp, drawShield, drawUnderglow, spanOf } from './warp-craft.js';
 import { airframeLight, drawCinematicGrade, drawEngineWake, drawFlightAtmosphere, drawJumpLighting, modelLight } from './warp-lighting.js';
 import { drawChip, drawHyperGate, drawHyperspace, drawRepair, drawTurret, drawVent, duel } from './warp-duel.js';
 import { drawProp } from './warp-props.js';
@@ -20,6 +20,7 @@ import { DRAW_STRETCHES, LANE, lanePieces, quad, SLIP_ACROSS } from './warp-trac
  * coordinates, and does nothing in any other game. Nothing here is the pure white kept for the
  * ball.
  *
+ * @import { CraftStyle } from './warp-craft.js'
  * @import { Course, GameConfig, GameState, Pilot, Racer, TrackItem, WarpConfig, WarpState } from '../../domain/types.js'
  * @import { GlowSprites } from './court.js'
  * @import { Scene, Spot, Sprite, Trail, View } from './warp-scenery.js'
@@ -205,19 +206,23 @@ export function viewOf(race, config, still = false) {
  * beside it from the farthest to the nearest, the player's craft among them, and the dust in
  * the air. With motion reduced the camera does not lean and nothing streams past.
  *
+ * What it returns lights the lamp on the player's canopy once more: called when all that is
+ * laid over the course is down, it keeps the lamp the color the board is read by.
+ *
  * @param {CanvasRenderingContext2D} ctx
  * @param {GameState} state
  * @param {GameConfig} config
  * @param {number} now milliseconds
  * @param {GlowSprites} glows
  * @param {boolean} [reducedMotion]
+ * @returns {() => void}
  */
 export function drawWarp(ctx, state, config, now, glows, reducedMotion = false) {
   const race = state.warp;
   const rules = config.warp;
 
   if (!race || !rules) {
-    return;
+    return () => {};
   }
 
   const { theme } = rules.courses[race.race];
@@ -226,14 +231,17 @@ export function drawWarp(ctx, state, config, now, glows, reducedMotion = false) 
   /** @type {Scene} */
   const scene = { ctx, look, theme, palette: paletteOf(look), view, race, config, now, glows, still: reducedMotion, trails: trailsOf(state, config), lit: litBy(state, config) };
 
-  ctx.save();
+  const lean = () => {
+    if (!reducedMotion && view.lean !== 0) {
+      // About the craft, so it stays where the paddle is.
+      ctx.translate(state.player.x, view.craftY);
+      ctx.rotate(view.lean);
+      ctx.translate(-state.player.x, -view.craftY);
+    }
+  };
 
-  if (!reducedMotion && view.lean !== 0) {
-    // About the craft, so it stays where the paddle is.
-    ctx.translate(state.player.x, view.craftY);
-    ctx.rotate(view.lean);
-    ctx.translate(-state.player.x, -view.craftY);
-  }
+  ctx.save();
+  lean();
 
   // Well inside hyperspace there is nothing else to see.
   const inside = race.hyper > 0.3 && race.hyper < rules.hyperSeconds - 0.25;
@@ -249,7 +257,8 @@ export function drawWarp(ctx, state, config, now, glows, reducedMotion = false) 
     sprites.push({ depth: EYE_BEHIND + 0.02, draw: () => drawHyperspace(scene) });
   }
 
-  sprites.push({ depth: EYE_BEHIND, draw: () => drawCraft(scene, state) });
+  const craft = craftStyle(scene, state);
+  sprites.push({ depth: EYE_BEHIND, draw: () => drawCraft(scene, state, craft) });
   sprites.sort((a, b) => b.depth - a.depth);
 
   for (const sprite of sprites) {
@@ -266,6 +275,13 @@ export function drawWarp(ctx, state, config, now, glows, reducedMotion = false) 
     drawRush(scene);
   }
   drawCinematicGrade(scene);
+
+  return () => {
+    ctx.save();
+    lean();
+    drawLamp(ctx, craft);
+    ctx.restore();
+  };
 }
 
 /**
@@ -940,6 +956,71 @@ function drawRival(scene, rival, pilot, spot, ground) {
 }
 
 /**
+ * How the player's craft flies in a frame: where the paddle would be, in its paint, leaning as
+ * it steers, spinning when it is hit, all the way round in a roll, higher off a ramp.
+ *
+ * @param {Scene} scene
+ * @param {GameState} state
+ * @returns {CraftStyle}
+ */
+function craftStyle(scene, state) {
+  const { race, config, view, glows, now, still, look } = scene;
+  const rules = /** @type {WarpConfig} */ (config.warp);
+  const { loadout } = rules;
+  // On the rumble strips the craft judders.
+  const judder = onRumble(laneX(state, config)) && race.air === 0 && !still ? Math.sin(now / 16) * 1.6 : 0;
+  const lift = liftOf(race.air, rules);
+  const spinning = race.spin > 0 ? (race.spin / rules.spinSeconds) * Math.PI * 4 : 0;
+  // A roll goes all the way round, quickest in its middle.
+  const rolled = rolledOf(race, rules);
+  const rolling = rolled > 0 ? race.rollWay * Math.PI * 2 * (rolled * rolled * (3 - 2 * rolled)) : 0;
+  const nitro = race.nitroBurn > 0;
+  const blazing = race.burn > 0 || nitro || race.abilityTime > 0;
+
+  return {
+    kind: loadout.kind,
+    paint: loadout.paint,
+    decal: loadout.decal,
+    glow: loadout.glow,
+    cockpit: THEME.side.player.core,
+    x: state.player.x,
+    y: view.craftY - lift * view.reach + judder,
+    scale: CRAFT_SCALE,
+    bank: spinning || rolling || clamp(state.player.vx / 1500, -0.38, 0.38),
+    // Flight attitude follows the player's lateral velocity, the approaching slope and
+    // the climb after a ramp. The collision geometry remains untouched.
+    yaw: clamp(state.player.vx / 1800, -0.25, 0.25),
+    pitch: clamp((heightAt(race.course, race.z + 28) - heightAt(race.course, race.z)) * 0.04 + ((lift * view.reach - judder) / (JUMP_LIFT * view.reach)) * 0.14, -0.16, 0.22),
+    flame: blazing ? 1.4 : 0.5 + rushOf(race, rules) * 0.6 + (still ? 0 : 0.08 * Math.sin(now / 40)),
+    nitro,
+    rockets: race.rockets,
+    active: race.abilityTime > 0,
+    damage: race.spin > 0 ? Math.min(1, race.spin / rules.spinSeconds) : clamp(1 - race.hull / loadout.hull, 0, 1) * 0.7,
+    lighting: airframeLight(scene, loadout.glow, blazing, race.spin > 0 ? 1 : 0),
+    now: still ? 0 : now,
+    glows,
+    sky: look.haze,
+    world: modelLight(look),
+  };
+}
+
+/**
+ * How much of its roll is behind the craft, 0 while it is not rolling.
+ *
+ * @param {WarpState} race
+ * @param {WarpConfig} rules
+ */
+const rolledOf = (race, rules) => (race.roll > 0 ? 1 - race.roll / rules.rollSeconds : 0);
+
+/**
+ * How far past its cruising speed the craft is, 1 at a boost's.
+ *
+ * @param {WarpState} race
+ * @param {WarpConfig} rules
+ */
+const rushOf = (race, rules) => clamp((race.speed - rules.topSpeed) / (rules.boostSpeed - rules.topSpeed), 0, 1.2);
+
+/**
  * The player's craft where the paddle would be: the one chosen in the hangar, in its paint,
  * with the rockets it has aboard under its wings and a bubble round it while a shield is up.
  * It leans as it steers and spins when it is hit; it rises off a ramp, leaving its shadow and
@@ -950,23 +1031,16 @@ function drawRival(scene, rival, pilot, spot, ground) {
  *
  * @param {Scene} scene
  * @param {GameState} state
+ * @param {CraftStyle} style how it flies
  */
-function drawCraft(scene, state) {
-  const { ctx, race, config, view, glows, now, still, look } = scene;
+function drawCraft(scene, state, style) {
+  const { ctx, race, config, view, glows, now, still } = scene;
   const rules = /** @type {WarpConfig} */ (config.warp);
   const colors = THEME.side.player;
-  const x = state.player.x;
+  const { x, y, bank } = style;
   const ground = view.craftY;
-  const across = laneX(state, config);
-  // On the rumble strips the craft judders.
-  const judder = onRumble(across) && race.air === 0 && !still ? Math.sin(now / 16) * 1.6 : 0;
-  const y = ground - liftOf(race.air, rules) * view.reach + judder;
-  const spinning = race.spin > 0 ? (race.spin / rules.spinSeconds) * Math.PI * 4 : 0;
-  // A roll goes all the way round, quickest in its middle.
-  const rolled = race.roll > 0 ? 1 - race.roll / rules.rollSeconds : 0;
-  const rolling = rolled > 0 ? race.rollWay * Math.PI * 2 * (rolled * rolled * (3 - 2 * rolled)) : 0;
-  const bank = spinning || rolling || clamp(state.player.vx / 1500, -0.38, 0.38);
-  const rush = clamp((race.speed - rules.topSpeed) / (rules.boostSpeed - rules.topSpeed), 0, 1.2);
+  const rolled = rolledOf(race, rules);
+  const rush = rushOf(race, rules);
   const high = (ground - y) / (JUMP_LIFT * view.reach);
   const { loadout } = rules;
   const nitro = race.nitroBurn > 0;
@@ -997,7 +1071,7 @@ function drawCraft(scene, state) {
     ctx.strokeStyle = `rgba(165, 243, 252, ${0.75 * Math.sin(Math.PI * rolled)})`;
     ctx.lineWidth = 2.4;
 
-    for (const start of [rolling, rolling + Math.PI]) {
+    for (const start of [bank, bank + Math.PI]) {
       ctx.beginPath();
       ctx.ellipse(x, y - 4, tip * 1.12, tip * 0.78, 0, start, start + 1.5);
       ctx.stroke();
@@ -1054,31 +1128,7 @@ function drawCraft(scene, state) {
   }
 
   ctx.globalAlpha = race.ghost > 0 ? 0.5 : race.safe > 0 && race.spin === 0 ? 0.55 + (still ? 0 : 0.25 * Math.sin(now / 120)) : 1;
-  drawHull(ctx, {
-    kind: loadout.kind,
-    paint: loadout.paint,
-    decal: loadout.decal,
-    glow: loadout.glow,
-    cockpit: colors.core,
-    x,
-    y,
-    scale: CRAFT_SCALE,
-    bank,
-    // Flight attitude follows the player's lateral velocity, the approaching slope and
-    // the climb after a ramp. The collision geometry remains untouched.
-    yaw: clamp(state.player.vx / 1800, -0.25, 0.25),
-    pitch: clamp((heightAt(race.course, race.z + 28) - heightAt(race.course, race.z)) * 0.04 + high * 0.14, -0.16, 0.22),
-    flame: race.burn > 0 || nitro || race.abilityTime > 0 ? 1.4 : 0.5 + rush * 0.6 + (still ? 0 : 0.08 * Math.sin(now / 40)),
-    nitro,
-    rockets: race.rockets,
-    active: race.abilityTime > 0,
-    damage: race.spin > 0 ? Math.min(1, race.spin / rules.spinSeconds) : clamp(1 - race.hull / loadout.hull, 0, 1) * 0.7,
-    lighting: airframeLight(scene, loadout.glow, nitro || race.burn > 0 || race.abilityTime > 0, race.spin > 0 ? 1 : 0),
-    now: still ? 0 : now,
-    glows,
-    sky: look.haze,
-    world: modelLight(look),
-  });
+  drawHull(ctx, style);
 
   if (race.shield > 0 || race.shieldTime > 0) {
     drawShield(ctx, x, y, CRAFT_SCALE, race.shieldTime > 0 ? 2 : race.shield, still ? 0 : now);

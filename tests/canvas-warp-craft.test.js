@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { THEME } from '../src/adapters/canvas/theme.js';
 import { drawWarp, viewOf } from '../src/adapters/canvas/warp.js';
 import { drawHullBar } from '../src/adapters/canvas/warp-combat.js';
-import { CRAFT_SCALE, drawCraftPortrait, drawHull, drawShield, drawUnderglow, muzzlesOf } from '../src/adapters/canvas/warp-craft.js';
+import { CRAFT_SCALE, drawCraftPortrait, drawHull, drawLamp, drawShield, drawUnderglow, muzzlesOf } from '../src/adapters/canvas/warp-craft.js';
 import { drawWarpHud } from '../src/adapters/canvas/warp-hud.js';
 import { loadoutFor, setupOf } from '../src/application/hangar.js';
 import { WARP_CONFIG } from '../src/config.js';
@@ -284,10 +284,36 @@ test('a shield is a bubble round the craft that shimmers, with a second ring whi
   assert.equal(stroked(rings(1), `rgba(${SHIELD}`), 1);
   assert.equal(stroked(rings(2), `rgba(${SHIELD}`), 2);
   assert.equal(stroked(rings(5), `rgba(${SHIELD}`), 2, 'two rings say enough');
-  assert.equal(filled(rings(2), `rgba(${SHIELD}, 0.08)`), 1);
+  const [film] = callsNamed(rings(2), 'fill').map((call) => call.brush.fillStyle);
+  assert.deepEqual(film.stops, [[0, `rgba(${SHIELD}, 0)`], [1, `rgba(${SHIELD}, 0.22)`]], 'clear over the light on the canopy, thicker toward the rim');
+  assert.equal(callsNamed(rings(2), 'fill').length, 1);
   assert.equal(picture(rings(1)), picture(rings(1)));
   assert.notEqual(picture(rings(1, 100)), picture(rings(1, 400)));
   assert.ok(callsNamed(rings(1), 'ellipse')[0].args[2] > 46, 'as large as the craft is drawn');
+});
+
+test('the lamp on the canopy can be lit again alone, where the craft is and as it leans', () => {
+  for (const kind of KINDS) {
+    const lamp = draw((ctx) => drawLamp(ctx, style({ kind, x: 140, y: 610, bank: 0.3, yaw: 0.2, pitch: 0.1 })));
+    const whole = hull({ kind, x: 140, y: 610, bank: 0.3, yaw: 0.2, pitch: 0.1 });
+
+    assert.deepEqual(painted(lamp).map(({ name, brush }) => [name, brush.fillStyle]), [['fill', CORE]]);
+
+    for (const step of ['translate', 'scale', 'rotate', 'transform']) {
+      assert.deepEqual(callsNamed(lamp, step)[0].args, callsNamed(whole, step)[0].args, `${kind} ${step}`);
+    }
+  }
+
+  // Nothing but the lamp is lit twice in a frame, and with no race there is nothing to light.
+  const ctx = createRecordingContext();
+  const relight = drawWarp(ctx, game().state, game().config, 1000, glows);
+  const before = ctx.calls.length;
+  relight();
+  assert.equal(painted({ calls: ctx.calls.slice(before) }).length, 1);
+  const { state } = game();
+  const empty = createRecordingContext();
+  drawWarp(empty, { ...state, warp: null }, config, 1000, glows)();
+  assert.equal(empty.calls.length, 0);
 });
 
 test('in the hangar a craft stands on a lit pad, as it is tuned and painted', () => {

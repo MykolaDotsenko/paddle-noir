@@ -447,9 +447,10 @@ export class CanvasRenderer {
     const { context: ctx, config, effects, glows } = this;
 
     // The course is painted a way past the board's edges, so a shake never shows them.
-    drawWarp(ctx, state, config, now, glows, effects.reducedMotion);
+    const relight = drawWarp(ctx, state, config, now, glows, effects.reducedMotion);
     effects.draw(ctx);
     drawVeil(ctx, config);
+    relight();
     // A race's time is saved once its results are off the board, so these are the records before it.
     drawWarpHud(ctx, state, config, effects.popAmount, this.preferences.get().warpTimes ?? []);
     drawMeters(ctx, state, config, now);

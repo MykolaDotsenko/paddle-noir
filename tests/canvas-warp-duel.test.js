@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 
 import { THEME } from '../src/adapters/canvas/theme.js';
 import { drawWarp, viewOf } from '../src/adapters/canvas/warp.js';
-import { drawCraftPortrait, drawHull } from '../src/adapters/canvas/warp-craft.js';
+import { drawCraftPortrait, drawHull, drawLamp } from '../src/adapters/canvas/warp-craft.js';
 import { playWarpEvent } from '../src/adapters/canvas/warp-effects.js';
 import { drawWarpHud } from '../src/adapters/canvas/warp-hud.js';
 import { drawBackdropPicture, drawProp } from '../src/adapters/canvas/warp-props.js';
@@ -167,11 +167,18 @@ test('with a studio a craft is its picture, with its light where a paddle\'s cor
   for (const [bank, kind] of /** @type {const} */ ([[0, 'jet'], [2.9, 'heavy'], [0.2, 'saucer']])) {
     const studio = developed();
     const ctx = createRecordingContext();
-    drawHull(ctx, { kind, angles: 'near', paint: '34, 211, 238', decal: 'none', glow: '34, 211, 238', cockpit: CORE, x: 100, y: 200, scale: 1.45, bank, yaw: 0.2, pitch: 0.1, flame: 1.1, nitro: true, rockets: 1, now: 1300, glows: { ...fakeGlows, studio }, world: { key: 'sunset', light: /** @type {never} */ ({}) } });
+    const style = /** @type {const} */ ({ kind, angles: 'near', paint: '34, 211, 238', decal: 'none', glow: '34, 211, 238', cockpit: CORE, x: 100, y: 200, scale: 1.45, bank, yaw: 0.2, pitch: 0.1, flame: 1.1, nitro: true, rockets: 1, now: 1300, glows: { ...fakeGlows, studio }, world: { key: 'sunset', light: /** @type {never} */ ({}) } });
+    drawHull(ctx, style);
 
     assert.deepEqual(studio.asked, [`${kind} near`]);
     assert.equal(callsNamed(ctx, 'drawImage').filter((call) => call.args[0].width === 40).length, 1);
     assert.equal(lined(ctx, CORE), 1, kind);
+
+    const lamp = createRecordingContext();
+    drawLamp(lamp, style);
+    assert.equal(lined(lamp, CORE), 1, 'and it can be lit again alone');
+    assert.equal(callsNamed(lamp, 'drawImage').length, 0);
+    assert.deepEqual(callsNamed(lamp, 'lineTo')[0].args, callsNamed(ctx, 'lineTo').at(-1).args);
   }
 });
 

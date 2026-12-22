@@ -1040,11 +1040,8 @@ function disc(ctx, style, fine) {
  * @param {CraftStyle} style
  */
 export function drawHull(ctx, style) {
-  const { kind, cockpit, x, y, scale, bank, now } = style;
-  const shot = style.world
-    // A rival is pictured at two sizes, for near and for far.
-    ? style.glows?.studio?.shot(style, style.world, style.angles === 'far' ? (scale > SMALL ? 1 : SMALL) : scale, style.angles, bank)
-    : null;
+  const { kind, cockpit, scale, bank, now } = style;
+  const shot = pictureOf(style);
 
   if (shot) {
     drawModel(ctx, style, shot);
@@ -1057,16 +1054,7 @@ export function drawHull(ctx, style) {
   const fine = scale >= DETAIL_SCALE;
 
   ctx.save();
-  ctx.translate(x, y);
-  ctx.scale(scale, scale);
-  ctx.rotate(bank);
-  // Subtle perspective shear without a GPU or a second renderer. The bank remains
-  // independent, so the apparent side-slip and nose attitude do not change steering.
-  if (style.yaw || style.pitch) {
-    const yaw = Math.max(-0.4, Math.min(0.4, style.yaw ?? 0));
-    const pitch = Math.max(-0.3, Math.min(0.3, style.pitch ?? 0));
-    ctx.transform(1 - Math.abs(yaw) * 0.17, pitch * 0.11, yaw * 0.27, 1 + pitch * 0.15, 0, 0);
-  }
+  poseDrawing(ctx, style);
 
   for (const engine of engines) {
     exhaust(ctx, style, engine, fine && scale >= RICH_SCALE);
@@ -1126,6 +1114,102 @@ export function drawHull(ctx, style) {
 }
 
 /**
+ * The picture the studio has of a craft as it flies, or null for a craft that is drawn.
+ *
+ * @param {CraftStyle} style
+ * @returns {Shot | null}
+ */
+function pictureOf(style) {
+  const { scale } = style;
+
+  return (style.world
+    // A rival is pictured at two sizes, for near and for far.
+    ? style.glows?.studio?.shot(style, style.world, style.angles === 'far' ? (scale > SMALL ? 1 : SMALL) : scale, style.angles, style.bank)
+    : null) ?? null;
+}
+
+/** @param {CraftStyle} style */
+const attitudeOf = ({ yaw = 0, pitch = 0 }) => ({ yaw: Math.max(-0.4, Math.min(0.4, yaw)), pitch: Math.max(-0.3, Math.min(0.3, pitch)) });
+
+/**
+ * Stand where a drawn craft does, leaning with it.
+ *
+ * @param {CanvasRenderingContext2D} ctx
+ * @param {CraftStyle} style
+ */
+function poseDrawing(ctx, style) {
+  ctx.translate(style.x, style.y);
+  ctx.scale(style.scale, style.scale);
+  ctx.rotate(style.bank);
+  // Subtle perspective shear without a GPU or a second renderer. The bank remains
+  // independent, so the apparent side-slip and nose attitude do not change steering.
+  const { yaw, pitch } = attitudeOf(style);
+
+  if (yaw || pitch) {
+    ctx.transform(1 - Math.abs(yaw) * 0.17, pitch * 0.11, yaw * 0.27, 1 + pitch * 0.15, 0, 0);
+  }
+}
+
+/**
+ * Stand where a pictured craft does. Its lean is in the picture.
+ *
+ * @param {CanvasRenderingContext2D} ctx
+ * @param {CraftStyle} style
+ */
+function poseModel(ctx, style) {
+  ctx.translate(style.x, style.y);
+  ctx.scale(style.scale, style.scale);
+  const { yaw, pitch } = attitudeOf(style);
+
+  if (yaw || pitch) {
+    // A little to one side, or its nose up.
+    ctx.transform(1 - Math.abs(yaw) * 0.12, pitch * 0.08, yaw * 0.3, 1 + pitch * 0.35, 0, 0);
+  }
+}
+
+/**
+ * The light along a pictured craft's back, or its keel while it is upside down.
+ *
+ * @param {CanvasRenderingContext2D} ctx
+ * @param {CraftStyle} style
+ */
+function lampOf(ctx, { kind, bank, cockpit }) {
+  const mounts = MOUNTS[kind];
+  const [front, back] = (Math.cos(bank) >= 0 ? mounts.spine : mounts.keel).map((point) => placeOf({ raise: RAISE, roll: bank }, point));
+
+  ctx.strokeStyle = cockpit;
+  ctx.lineWidth = 2.6;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(front.x, front.y);
+  ctx.lineTo(back.x, back.y);
+  ctx.stroke();
+}
+
+/**
+ * Only the light on a craft's canopy, as a lamp shows through whatever is laid over the craft.
+ *
+ * @param {CanvasRenderingContext2D} ctx
+ * @param {CraftStyle} style
+ */
+export function drawLamp(ctx, style) {
+  ctx.save();
+
+  if (pictureOf(style)) {
+    poseModel(ctx, style);
+    lampOf(ctx, style);
+  } else {
+    // Under the glass, which reflects over the top of it.
+    poseDrawing(ctx, style);
+    ctx.fillStyle = style.cockpit;
+    roundedRect(ctx, -3.4, -4.6, 6.8, 6.6, 3.2);
+    ctx.fill();
+  }
+
+  ctx.restore();
+}
+
+/**
  * A craft from its picture: the picture, then its fire out of the nozzles in it, the light along
  * its back, which on the player's craft is the color of a paddle's core and is where a paddle's
  * core would be, and the lights on its wing tips. Flying inverted it shows the light on its keel.
@@ -1135,22 +1219,14 @@ export function drawHull(ctx, style) {
  * @param {Shot} shot
  */
 function drawModel(ctx, style, shot) {
-  const { kind, cockpit, x, y, scale, bank, now, flame } = style;
+  const { kind, scale, bank, now, flame } = style;
   const mounts = MOUNTS[kind];
   const pose = { raise: RAISE, roll: bank };
-  const yaw = Math.max(-0.4, Math.min(0.4, style.yaw ?? 0));
-  const pitch = Math.max(-0.3, Math.min(0.3, style.pitch ?? 0));
   const size = 1 / shot.scale;
   const fine = scale >= DETAIL_SCALE;
 
   ctx.save();
-  ctx.translate(x, y);
-  ctx.scale(scale, scale);
-
-  if (yaw || pitch) {
-    // A little to one side, or its nose up.
-    ctx.transform(1 - Math.abs(yaw) * 0.12, pitch * 0.08, yaw * 0.3, 1 + pitch * 0.35, 0, 0);
-  }
+  poseModel(ctx, style);
 
   ctx.save();
   // What the picture falls short of the roll by.
@@ -1172,15 +1248,7 @@ function drawModel(ctx, style, shot) {
     exhaust(ctx, style, [at.x, at.y, wide * at.near], fine && scale >= RICH_SCALE, false);
   }
 
-  const upright = Math.cos(bank) >= 0;
-  const [front, back] = (upright ? mounts.spine : mounts.keel).map((point) => placeOf(pose, point));
-  ctx.strokeStyle = cockpit;
-  ctx.lineWidth = 2.6;
-  ctx.lineCap = 'round';
-  ctx.beginPath();
-  ctx.moveTo(front.x, front.y);
-  ctx.lineTo(back.x, back.y);
-  ctx.stroke();
+  lampOf(ctx, style);
 
   if (fine) {
     const blink = now === 0 ? 1 : Math.floor(now / 380) % 2;
@@ -1190,7 +1258,7 @@ function drawModel(ctx, style, shot) {
       navigationLight(ctx, side < 0 ? PORT : STARBOARD, at.x, at.y, blink === (side < 0 ? 0 : 1));
     }
 
-    if (now !== 0 && upright && (now + mounts.tip[0] * 37) % STROBE_MS < STROBE_ON_MS) {
+    if (now !== 0 && Math.cos(bank) >= 0 && (now + mounts.tip[0] * 37) % STROBE_MS < STROBE_ON_MS) {
       const at = placeOf(pose, mounts.tail);
       navigationLight(ctx, STROBE, at.x, at.y, true);
     }
@@ -1278,7 +1346,11 @@ export function drawShield(ctx, x, y, scale, shields, now) {
     ctx.ellipse(0, 0, wide, tall, 0, 0, Math.PI * 2);
 
     if (ring === 0) {
-      ctx.fillStyle = `rgba(${rgb}, 0.08)`;
+      // Thicker toward its rim, as a bubble is, and clear over the light on the canopy.
+      const film = ctx.createRadialGradient(0, 0, wide * 0.35, 0, 0, wide);
+      film.addColorStop(0, `rgba(${rgb}, 0)`);
+      film.addColorStop(1, `rgba(${rgb}, 0.22)`);
+      ctx.fillStyle = film;
       ctx.fill();
     }
 

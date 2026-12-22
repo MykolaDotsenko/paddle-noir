@@ -156,6 +156,7 @@ Vercel deploys the `main` branch from the **private** GitHub repository. The `ve
 - **Keyboard:** arrows or A/D; Space starts/pauses; Esc pauses.
 - **Player 2:** J/L or numpad 4/6.
 - **Curve / super:** flick the paddle as it meets the ball.
+- **Warp:** a swipe up, a click or ↑ for nitro; the same way steered twice, a flick down, S or ↓ for a roll; N, G, R, F and E for the bridge.
 
 The active input method owns the paddle; the game pauses when the tab/window loses focus.
 
