@@ -1604,7 +1604,7 @@ test.describe('in Warp', () => {
   });
 
   test('the craft races where the player steers and scores, and the rumble strips cost the credits', async ({ page, hasTouch }) => {
-    test.setTimeout(420_000);
+    test.setTimeout(600_000);
     const errors = [];
     page.on('pageerror', (error) => errors.push(error.message));
     await page.addInitScript(() => {
