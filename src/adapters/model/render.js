@@ -20,6 +20,7 @@ import { ease, fbm, grain, linear, noise } from './noise.js';
  * @property {Rgb} rim what lights it from under and beside: the lane's edges, a city
  * @property {readonly [number, number, number]} sun which way the sun is: to starboard, up, ahead
  * @property {Rgb} sunlight
+ * @property {number} [lamps] how bright the lamps overhead are, where it is a hangar
  *
  * @typedef {object} Livery
  * @property {Rgb} paint
@@ -39,7 +40,7 @@ import { ease, fbm, grain, linear, noise } from './noise.js';
  * @property {Uint8ClampedArray} data red, green, blue and alpha of each pixel
  */
 
-export const MATERIAL = Object.freeze({ PAINT: 0, TRIM: 1, DARK: 2, METAL: 3, GLASS: 4, THROAT: 5, GLOW: 6, RED: 7, BARE: 8, HAZARD: 9, HULL: 10, ROCK: 11, WINDOWS: 12, WALL: 13, HOT: 14, MAGMA: 15, GEM: 16, HIDE: 17, PALE: 18, FIRE: 19 });
+export const MATERIAL = Object.freeze({ PAINT: 0, TRIM: 1, DARK: 2, METAL: 3, GLASS: 4, THROAT: 5, GLOW: 6, RED: 7, BARE: 8, HAZARD: 9, HULL: 10, ROCK: 11, WINDOWS: 12, WALL: 13, HOT: 14, MAGMA: 15, GEM: 16, HIDE: 17, PALE: 18, FIRE: 19, CANOPY: 20 });
 
 /** @typedef {{ color: Rgb | null, metal: number, rough: number, coat: number, panels: number }} Surface */
 
@@ -66,16 +67,17 @@ const SURFACES = Object.freeze([
   { color: null, metal: 0, rough: 0.5, coat: 0.55, panels: 0 },
   { color: [206, 190, 160], metal: 0, rough: 0.4, coat: 0.5, panels: 0 },
   { color: [255, 120, 40], metal: 0, rough: 1, coat: 0, panels: 0 },
+  { color: [9, 13, 22], metal: 0.1, rough: 0.04, coat: 1.5, panels: 0 },
 ]);
 
 /** What tints a lit window: most are warm, a few floors of each tower are cold. */
 const WINDOW = Object.freeze([[1, 1, 1], [0.35, 0.95, 2]]);
 /** The undercoat that shows on some of a craft's panels, as light rather than as a color. */
-const PRIMER = Object.freeze([0.075, 0.082, 0.1]);
+export const PRIMER = Object.freeze([0.075, 0.082, 0.1]);
 /** The eye is this far from the model, in its own units: near enough for its nose to look smaller. */
 const EYE = 250;
 /** Each pixel is the mean of this many samples a side. */
-const SAMPLES = 2;
+export const SAMPLES = 2;
 const SHADOW_SIZE = 176;
 /** Pixels left clear round a model in its picture. */
 const MARGIN = 2;
@@ -162,8 +164,9 @@ export function frameOf({ positions }, pose, scale) {
  * @param {number} count corners
  * @param {number} width
  * @param {number} height
+ * @param {(triangle: number) => boolean} [takes] which triangles there are
  */
-function cover(points, count, width, height) {
+export function cover(points, count, width, height, takes = () => true) {
   const depth = new Float32Array(width * height).fill(Infinity);
   const face = new Int32Array(width * height).fill(-1);
   const second = new Float32Array(width * height);
@@ -174,7 +177,7 @@ function cover(points, count, width, height) {
     const [ax, ay, az, bx, by, bz, cx, cy, cz] = [points[at], points[at + 1], points[at + 2], points[at + 3], points[at + 4], points[at + 5], points[at + 6], points[at + 7], points[at + 8]];
     const area = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
 
-    if (Math.abs(area) < 1e-9) {
+    if (Math.abs(area) < 1e-9 || !takes(corner / 3)) {
       continue;
     }
 
@@ -257,7 +260,7 @@ function skin(u, z, salt) {
  * @param {[number, number, number]} paint
  * @returns {[number, number, number]} the color there
  */
-function marked({ decal, span, paint: rgb }, x, z, paint) {
+export function marked({ decal, span, paint: rgb }, x, z, paint) {
   const out = Math.abs(x);
   const bright = rgb[0] * 0.3 + rgb[1] * 0.59 + rgb[2] * 0.11 > 150;
   /** @type {[number, number, number]} */
@@ -285,23 +288,16 @@ function marked({ decal, span, paint: rgb }, x, z, paint) {
 }
 
 /**
- * @param {object} request
- * @param {Mesh} request.mesh
- * @param {Livery} request.livery
- * @param {Light} request.light
- * @param {Pose} request.pose
- * @param {number} request.scale pixels to one of the model's units
- * @param {number} request.width pixels
- * @param {number} request.height
- * @param {number} request.x where the model's middle is in the picture
- * @param {number} request.y
- * @returns {Picture}
+ * Where each corner of a model is: turned as it is posed, and in its picture.
+ *
+ * @param {Mesh} mesh
+ * @param {Pose} pose
+ * @param {number} scale pixels to one of the model's units
+ * @param {number} middleX where its middle is in the picture
+ * @param {number} middleY
  */
-export function render({ mesh, livery, light: world, pose, scale, width, height, x: middleX, y: middleY }) {
-  const { positions, normals, materials } = mesh;
+export function projected({ positions }, pose, scale, middleX, middleY) {
   const count = positions.length / 3;
-  const wide = width * SAMPLES;
-  const high = height * SAMPLES;
   const unit = scale * SAMPLES;
   const turn = turning(pose);
   const sine = Math.sin(pose.raise);
@@ -325,17 +321,28 @@ export function render({ mesh, livery, light: world, pose, scale, width, height,
     points[at + 2] = deep;
   }
 
-  const { depth, face, second, third } = cover(points, count, wide, high);
+  return { turn, world3, points, count };
+}
 
+/**
+ * What of a model the sun reaches, and which way the sun is.
+ *
+ * @param {Float64Array} world3 each corner of it, as it is posed
+ * @param {number} count corners
+ * @param {readonly [number, number, number]} sun
+ * @param {number} size how finely its shadow is cast
+ * @param {(triangle: number) => boolean} [takes] which triangles cast one
+ */
+export function shadowed(world3, count, sun, size, takes) {
   // What the sun sees: anything farther from it than that is in shadow.
-  const sunLong = Math.hypot(...world.sun);
-  const [lx, ly, lz] = world.sun.map((value) => value / sunLong);
+  const sunLong = Math.hypot(...sun);
+  const [lx, ly, lz] = sun.map((value) => value / sunLong);
   // Two directions across the sun's rays.
   const flat = Math.hypot(lx, lz) || 1;
   const [ux, uy, uz] = [lz / flat, 0, -lx / flat];
   const [vx, vy, vz] = [uy * lz - uz * ly, uz * lx - ux * lz, ux * ly - uy * lx];
   const reach = 62;
-  const grid = SHADOW_SIZE / (reach * 2);
+  const grid = size / (reach * 2);
   const shaded = new Float64Array(count * 3);
 
   for (let corner = 0; corner < count; corner += 1) {
@@ -346,7 +353,7 @@ export function render({ mesh, livery, light: world, pose, scale, width, height,
     shaded[at + 2] = -(wx * lx + wy * ly + wz * lz);
   }
 
-  const shadow = cover(shaded, count, SHADOW_SIZE, SHADOW_SIZE).depth;
+  const shadow = cover(shaded, count, size, size, takes).depth;
   /** @param {number} x @param {number} y @param {number} z @returns {number} how much of the sun reaches it */
   const sunny = (x, y, z) => {
     const across = (x * ux + y * uy + z * uz + reach) * grid - 0.5;
@@ -357,16 +364,48 @@ export function render({ mesh, livery, light: world, pose, scale, width, height,
     let open = 0;
 
     for (const [dx, dy, share] of /** @type {const} */ ([[0, 0, 0], [1, 0, 1], [0, 1, 2], [1, 1, 3]])) {
-      const cell = (top + dy) * SHADOW_SIZE + left + dx;
+      const cell = (top + dy) * size + left + dx;
       const fx = across - left;
       const fy = down - top;
       const weight = (share & 1 ? fx : 1 - fx) * (share & 2 ? fy : 1 - fy);
-      open += (left + dx < 0 || top + dy < 0 || left + dx >= SHADOW_SIZE || top + dy >= SHADOW_SIZE || shadow[cell] > from ? 1 : 0) * weight;
+      open += (left + dx < 0 || top + dy < 0 || left + dx >= size || top + dy >= size || shadow[cell] > from ? 1 : 0) * weight;
     }
 
     return open;
   };
 
+  /** The same, softer at its edges. @param {number} x @param {number} y @param {number} z @returns {number} */
+  const softly = (x, y, z) => {
+    const across = (x * ux + y * uy + z * uz + reach) * grid - 0.5;
+    const down = (x * vx + y * vy + z * vz + reach) * grid - 0.5;
+    const from = -(x * lx + y * ly + z * lz) - 0.7;
+    const left = Math.floor(across);
+    const top = Math.floor(down);
+    let open = 0;
+
+    for (let dy = -1; dy <= 2; dy += 1) {
+      const tall = dy < 0 ? 1 - down + top : dy > 1 ? down - top : 1;
+
+      for (let dx = -1; dx <= 2; dx += 1) {
+        const [column, row] = [left + dx, top + dy];
+        const clear = column < 0 || row < 0 || column >= size || row >= size || shadow[row * size + column] > from;
+        open += clear ? (dx < 0 ? 1 - across + left : dx > 1 ? across - left : 1) * tall : 0;
+      }
+    }
+
+    return open / 9;
+  };
+
+  return { sunny, softly, lx, ly, lz };
+}
+
+/**
+ * The light of a world and the paint of a livery, as light rather than as colors.
+ *
+ * @param {Light} world
+ * @param {Livery} livery
+ */
+export function lightOf(world, livery) {
   const zenith = light(world.zenith);
   // The haze at the horizon is paler than its color: polish mirrors both.
   const pale = light(world.horizon);
@@ -378,6 +417,35 @@ export function render({ mesh, livery, light: world, pose, scale, width, height,
   // Pigment over metal is deeper than its swatch: the light on it brings it back.
   const paint = /** @type {[number, number, number]} */ (light(livery.paint).map((value, channel, all) => (value * 0.62 + (all[0] + all[1] + all[2]) * 0.035)));
   const glowing = light(livery.glow);
+
+  return { zenith, horizon, ground, rim, sunlight, paint, glowing };
+}
+
+/**
+ * @param {object} request
+ * @param {Mesh} request.mesh
+ * @param {Livery} request.livery
+ * @param {Light} request.light
+ * @param {Pose} request.pose
+ * @param {number} request.scale pixels to one of the model's units
+ * @param {number} request.width pixels
+ * @param {number} request.height
+ * @param {number} request.x where the model's middle is in the picture
+ * @param {number} request.y
+ * @returns {Picture}
+ */
+export function render({ mesh, livery, light: world, pose, scale, width, height, x: middleX, y: middleY }) {
+  const { positions, normals, materials } = mesh;
+  const wide = width * SAMPLES;
+  const high = height * SAMPLES;
+  const unit = scale * SAMPLES;
+  const { turn, world3, points, count } = projected(mesh, pose, scale, middleX, middleY);
+  const sine = Math.sin(pose.raise);
+  const cosine = Math.cos(pose.raise);
+  const { depth, face, second, third } = cover(points, count, wide, high);
+
+  const { sunny, lx, ly, lz } = shadowed(world3, count, world.sun, SHADOW_SIZE);
+  const { zenith, horizon, ground, rim, sunlight, paint, glowing } = lightOf(world, livery);
   const surfaces = SURFACES.map((surface) => ({ ...surface, color: surface.color ? light(surface.color) : paint }));
   surfaces[MATERIAL.HULL].color = /** @type {[number, number, number]} */ (paint.map((value, channel) => value * 0.16 + PRIMER[channel] * 0.95));
   // How far apart, in samples, the corners' darkness is felt.
@@ -576,7 +644,7 @@ export function render({ mesh, livery, light: world, pose, scale, width, height,
  *
  * @param {Float32Array} sum
  */
-function developed(sum) {
+export function developed(sum) {
   const data = new Uint8ClampedArray(sum.length);
 
   for (let index = 0; index < sum.length; index += 4) {

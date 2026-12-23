@@ -9,10 +9,10 @@ import { MATERIAL } from './render.js';
  * drawn over a picture of a model fall on the right places.
  *
  * @import { CraftKind } from '../../domain/types.js'
- * @import { Mesh, Point } from './mesh.js'
+ * @import { Mesh, Point, Section } from './mesh.js'
  */
 
-const { PAINT, TRIM, DARK, METAL, GLASS, THROAT, GLOW, RED, BARE, HAZARD, HULL } = MATERIAL;
+const { PAINT, TRIM, DARK, METAL, THROAT, GLOW, RED, BARE, HAZARD, HULL, CANOPY } = MATERIAL;
 
 /** How far above a craft the eye that sees it is, in radians. */
 export const RAISE = 0.5;
@@ -44,17 +44,88 @@ export const MOUNTS = Object.freeze({
 });
 
 /**
- * A jet nozzle: a shroud, its lip, and the throat glowing inside it.
+ * A jet nozzle: a shroud of titanium that heat has colored, the petals that open and close it,
+ * and deep inside, past its glowing liner, the flame holder in front of the fire.
  *
  * @param {ModelBuilder} model
  * @param {Point} at the middle of its mouth
  * @param {number} wide
  * @param {number} [squash]
+ * @param {number} [deep] how far in the fire is, in half widths
  */
-function nozzle(model, at, wide, squash = 1) {
-  model.tube(BARE, at, [[wide * 2.1, wide * 1.24], [wide * 1.2, wide * 1.22], [wide * 0.5, wide * 1.1]], { squash, around: 20 });
-  model.tube(METAL, at, [[wide * 0.5, wide * 1.12], [0, wide * 0.96], [0, wide * 0.8], [wide * 0.5, wide * 0.74]], { squash, around: 20, crease: 0.5 });
-  model.tube(THROAT, at, [[wide * 0.42, wide * 0.78], [wide * 0.5, wide * 0.42], [wide * 0.54, 0]], { squash, around: 20 });
+function nozzle(model, at, wide, squash = 1, deep = 0.92) {
+  const [x, y, z] = at;
+  model.tube(BARE, at, [[wide * 2.1, wide * 1.24], [wide * 1.45, wide * 1.24], [wide * 1.4, wide * 1.18], [wide * 0.95, wide * 1.17], [wide * 0.55, wide * 1.12]], { squash, around: 22, heats: [0, 0.08, 0.18, 0.38, 0.6] });
+  // The petals, each a little apart from the next.
+  const petals = 14;
+
+  for (let petal = 0; petal < petals; petal += 1) {
+    const from = ((petal + 0.07) / petals) * Math.PI * 2;
+    const to = ((petal + 0.93) / petals) * Math.PI * 2;
+    model.petal(METAL, at, [[wide * 0.62, wide * 1.15], [wide * 0.3, wide * 1.09], [0, wide * 0.97], [-0.02 * wide, wide * 0.88], [wide * 0.12, wide * 0.84]], [from, to], { squash, heats: [0.34, 0.62, 0.95, 0.85, 0.7] });
+  }
+
+  model.tube(THROAT, at, [[wide * 0.1, wide * 0.86], [wide * deep * 0.4, wide * 0.82], [wide * deep * 0.75, wide * 0.76], [wide * deep, wide * 0.7]], { squash, around: 22, heats: [0.12, 0.4, 0.62, 0.78] });
+  model.tube(THROAT, at, [[wide * deep, wide * 0.7], [wide * (deep + 0.05), wide * 0.36], [wide * (deep + 0.07), 0]], { squash, around: 22, heats: [0.78, 0.94, 1] });
+  // The flame holder: a ring and its spokes, dark against the fire.
+  model.tube(BARE, [x, y, z + wide * (deep - 0.16)], [[0, wide * 0.42], [0, wide * 0.5], [wide * 0.06, wide * 0.5], [wide * 0.06, wide * 0.42], [0, wide * 0.42]], { squash, around: 16, crease: 0.4, heats: [0.3, 0.3, 0.3, 0.3, 0.3] });
+}
+
+/**
+ * How a hull is at a place along it, between two of its sections.
+ *
+ * @param {readonly Section[]} sections
+ * @param {number} z
+ * @returns {{ half: number, up: number, middle: number }}
+ */
+function between(sections, z) {
+  const last = Math.max(1, sections.findIndex(([at]) => at >= z));
+  const [near, far] = [sections[last - 1], sections[last]];
+  const share = Math.min(1, Math.max(0, (z - near[0]) / (far[0] - near[0])));
+  /** @param {number} from @param {number} to */
+  const mix = (from, to) => from + (to - from) * share;
+  return { half: mix(near[1], far[1]), up: mix(near[2], far[2]), middle: mix(near[4] ?? 0, far[4] ?? 0) };
+}
+
+/**
+ * A canopy that is looked through: its glass, the arches that hold it, and under it a dark tub
+ * with a lit panel, a seat, and whoever flies the craft, in a helmet with a stripe of its light.
+ *
+ * @param {ModelBuilder} model
+ * @param {readonly Section[]} glass
+ * @param {{ around?: number, crease?: number, seat?: number, arches?: readonly number[] }} [shape]
+ *   how far along the glass the seat is, and the arches
+ */
+function cockpit(model, glass, { around = 22, crease, seat = 0.26, arches = [0.5] } = {}) {
+  const [back] = glass[0];
+  const long = glass[glass.length - 1][0] - back;
+  model.loft(CANOPY, glass, { around, crease });
+  // The tub: a floor just under where the glass begins to close in.
+  model.loft(DARK, glass.map(([z, half, up, , middle = 0]) => /** @type {Section} */ ([z, half * 0.9, up * 0.05, 0.6, middle + up * 0.34, 5])), { around: 12 });
+
+  for (const share of arches) {
+    const z = back + long * share;
+    const { half, up, middle } = between(glass, z);
+    model.loft(DARK, [[z - 0.32, half * 1.02, up * 1.02, 0.5, middle], [z + 0.32, half * 1.02, up * 1.02, 0.5, middle]], { around, crease });
+  }
+
+  const z = back + long * seat;
+  const { half, up, middle } = between(glass, z);
+  const head = Math.min(half, up) * 0.33;
+  const chin = middle + up * 0.36;
+  // Shoulders, the seat behind them, and the helmet.
+  model.loft(HAZARD, [[z - head * 0.7, head * 1.25, head * 0.8, 0.2, chin], [z + head * 0.8, head * 1.5, head * 0.7, 0.2, chin]], { around: 12 });
+  model.block(DARK, [0, chin + head * 0.75, z - head * 1.15], [head * 1.7, head * 2, head * 0.5], { taper: 0.8 });
+  model.loft(TRIM, [-1, -0.8, -0.4, 0, 0.45, 0.82, 1].map((at) => {
+    const round = Math.sqrt(Math.max(0.0004, 1 - at * at));
+    return /** @type {Section} */ ([z + at * head * 1.12, head * round, head * round, head * round * 0.9, chin + head * 1.5]);
+  }), { around: 16 });
+  model.block(GLOW, [0, chin + head * 2.47, z - head * 0.05], [head * 0.34, head * 0.12, head * 1.2]);
+  // The panel in front, lit.
+  const ahead = back + long * (seat + 0.26);
+  const front = between(glass, ahead);
+  model.block(DARK, [0, front.middle + front.up * 0.42, ahead], [front.half * 1.4, front.up * 0.26, long * 0.05]);
+  model.block(GLOW, [0, front.middle + front.up * 0.5, ahead - long * 0.034], [front.half * 1, front.up * 0.12, 0.2]);
 }
 
 /**
@@ -90,7 +161,7 @@ function hang(model, rockets, out, rack) {
     model.tube(TRIM, at, [[-11, 0.8], [-11, 1.25], [7, 1.25]], { around: 10 });
     model.tube(RED, at, [[7, 1.27], [8.6, 1.27]], { around: 10 });
     model.tube(DARK, at, [[8.6, 1.2], [11, 0.95], [13, 0.05]], { around: 10 });
-    model.tube(THROAT, at, [[-10.6, 0.8], [-10.4, 0.01]], { around: 10 });
+    model.tube(THROAT, at, [[-11, 0.78], [-10, 0.7], [-9.8, 0.01]], { around: 10, heats: [0.3, 0.6, 0.8] });
 
     for (const [fx, fy] of /** @type {const} */ ([[1, 0.7], [-1, 0.7], [1, -0.7], [-1, -0.7]])) {
       model.blade(DARK, { at: [at[0] + fx * 0.8, y + fy * 0.8, z - 6], chord: 5, thick: 0.18 }, { at: [at[0] + fx * 2.6, y + fy * 2.6, z - 9], chord: 2.4, thick: 0.1 }, { mirror: false });
@@ -110,7 +181,7 @@ const HULLS = Object.freeze({
     // A spine behind the glass, and the glass in its frame.
     model.loft(TRIM, [[-12, 0.7, 1.2, 0.4, 2.6, 3], [-5, 1.3, 2.4, 0.5, 3.2, 3], [1, 1.9, 3.1, 0.5, 3.6, 2.6], [4, 2.3, 3.1, 0.5, 3.6]], { around: 14 });
     model.loft(DARK, [[2.4, 2.7, 3.5, 0.6, 3.5], [3.8, 2.8, 3.6, 0.6, 3.5]], { around: 18 });
-    model.loft(GLASS, [[3, 2.5, 3.2, 0.5, 3.5], [8, 2.8, 3.5, 0.5, 3.4], [14, 2.4, 2.8, 0.5, 3], [19, 1.5, 1.5, 0.4, 2.4], [22.5, 0.4, 0.3, 0.2, 2]], { around: 20 });
+    cockpit(model, [[3, 2.5, 3.2, 0.5, 3.5], [8, 2.8, 3.5, 0.5, 3.4], [14, 2.4, 2.8, 0.5, 3], [19, 1.5, 1.5, 0.4, 2.4], [22.5, 0.4, 0.3, 0.2, 2]]);
     // Nacelles, with their intakes under the leading edge extensions.
     for (const side of [-1, 1]) {
       model.loft(HULL, [[-11.5, 4.2, 3.7, 3.2, 0, 2.3], [-8, 4.5, 3.9, 3.3, 0, 2.6], [4, 4, 3.3, 3.1, -0.4, 3.2], [15, 3.1, 2.2, 2.9, -0.8, 4]], { x: side * 5, around: 22 });
@@ -142,7 +213,7 @@ const HULLS = Object.freeze({
     model.loft(PAINT, [[-10, 5, 4.4, 3.8, 0.4, 2.2], [-4, 5.2, 4.7, 3.8, 0.4, 2.3], [8, 4.2, 4.1, 3.2, 0.2, 2.2], [20, 3.5, 3.1, 2.6, 0, 2.1], [34, 2.4, 2, 1.8, -0.4], [48, 1.1, 0.9, 0.9, -0.8], [58, 0.2, 0.2, 0.2, -1]], { around: 28 });
     model.loft(TRIM, [[36, 2.24, 1.86, 1.66, -0.45], [38.4, 2.06, 1.7, 1.55, -0.5]], { around: 20 });
     model.loft(DARK, [[1.6, 2.6, 3.4, 0.6, 3.6], [3, 2.7, 3.5, 0.6, 3.6]], { around: 18 });
-    model.loft(GLASS, [[2, 2.4, 3.1, 0.5, 3.6], [8, 2.6, 3.3, 0.5, 3.3], [15, 2.1, 2.5, 0.5, 2.8], [21, 1.1, 1.1, 0.4, 2.2], [24, 0.3, 0.3, 0.2, 1.8]], { around: 20 });
+    cockpit(model, [[2, 2.4, 3.1, 0.5, 3.6], [8, 2.6, 3.3, 0.5, 3.3], [15, 2.1, 2.5, 0.5, 2.8], [21, 1.1, 1.1, 0.4, 2.2], [24, 0.3, 0.3, 0.2, 1.8]]);
     nozzle(model, [0, 0, -17.5], 4.7);
     // A ring of heat shield round the engine, and the scoops that feed it.
     model.tube(DARK, [0, 0.3, -10], [[0, 5.35], [2.2, 5.45], [2.2, 5]], { around: 24, squash: 0.92 });
@@ -176,7 +247,7 @@ const HULLS = Object.freeze({
     model.blade(PAINT, { at: [37.4, -1.2, -3], chord: 12, thick: 0.5 }, { at: [40.4, 8, -11.6], chord: 5.4, thick: 0.24 }, { up: [0.95, -0.3, 0] });
     model.blade(TRIM, { at: [40, 6.7, -10.4], chord: 6.2, thick: 0.34 }, { at: [40.7, 8.5, -12], chord: 5, thick: 0.28 }, { up: [0.95, -0.3, 0] });
     model.loft(DARK, [[1.4, 2.8, 3.6, 0.6, 3.2], [2.8, 2.9, 3.7, 0.6, 3.2]], { around: 18 });
-    model.loft(GLASS, [[2, 2.6, 3.3, 0.5, 3.2], [8, 2.9, 3.4, 0.5, 3], [14, 2.4, 2.6, 0.5, 2.5], [19, 1.3, 1.2, 0.4, 1.9], [22, 0.4, 0.3, 0.2, 1.6]], { around: 20 });
+    cockpit(model, [[2, 2.6, 3.3, 0.5, 3.2], [8, 2.9, 3.4, 0.5, 3], [14, 2.4, 2.6, 0.5, 2.5], [19, 1.3, 1.2, 0.4, 1.9], [22, 0.4, 0.3, 0.2, 1.6]]);
     model.loft(TRIM, [[-13, 0.6, 1, 0.4, 1.4, 3], [-4, 1.4, 2.4, 0.5, 3, 3], [2, 2, 3.2, 0.5, 3.3]], { around: 14 });
     for (const side of [-1, 1]) {
       // Engines buried in the wing, their intakes slits on top of it.
@@ -195,13 +266,13 @@ const HULLS = Object.freeze({
     model.block(HULL, [0, 4.9, -8], [8.4, 2.4, 14], { taper: 0.72 });
     model.block(DARK, [0, 6.2, -9], [4.6, 0.7, 9], { taper: 0.8 });
     model.loft(DARK, [[1.8, 3.3, 3.9, 0.8, 4.4, 2.6], [3.4, 3.4, 4, 0.8, 4.4, 2.6]], { around: 18 });
-    model.loft(GLASS, [[2.4, 3, 3.5, 0.6, 4.4, 2.6], [9, 3.2, 3.5, 0.6, 4, 2.6], [15, 2.7, 2.6, 0.5, 3.3, 2.5], [21, 1.6, 1.1, 0.4, 2.5, 2.4]], { around: 20 });
+    cockpit(model, [[2.4, 3, 3.5, 0.6, 4.4, 2.6], [9, 3.2, 3.5, 0.6, 4, 2.6], [15, 2.7, 2.6, 0.5, 3.3, 2.5], [21, 1.6, 1.1, 0.4, 2.5, 2.4]]);
     // Armor on the cheeks and hazard stripes on the shoulders.
     model.block(TRIM, [8.4, 2.6, 13], [3, 4.4, 13], { taper: 0.6, mirror: true });
     model.block(HAZARD, [10.6, 4.2, -4], [1.6, 1.2, 8], { taper: 0.7, mirror: true });
     // Three engines side by side in one housing.
     for (const x of [-7, 0, 7]) {
-      nozzle(model, [x, 0.4, -21.6], 3.5);
+      nozzle(model, [x, 0.4, -21.6], 3.5, 1, 0.5);
     }
     model.loft(BARE, [[-18.6, 10.8, 4.4, 4, 0.4, 5], [-15, 11.2, 5.2, 4.4, 0.4, 5]], { around: 32, crease: 0.86 });
     // Short, thick wings with plates bolted on, and a pod at each end.
@@ -228,7 +299,7 @@ const HULLS = Object.freeze({
     model.loft(TRIM, [[27, 3.04, 2.4, 2.8, -1.2, 2.1], [30.6, 2.58, 2, 2.36, -1.5, 2.1]], { around: 24 });
     model.loft(TRIM, [[-15, 0.8, 1.4, 0.4, 3, 3], [-5, 1.6, 2.4, 0.5, 3.8, 3], [1, 2.1, 2.9, 0.5, 3.9, 2.6]], { around: 14 });
     model.loft(DARK, [[1.2, 2.8, 3.4, 0.6, 3.8], [2.6, 2.9, 3.5, 0.6, 3.8]], { around: 18 });
-    model.loft(GLASS, [[1.8, 2.6, 3.1, 0.5, 3.8], [7, 2.8, 3.3, 0.5, 3.5], [14, 2.3, 2.5, 0.5, 2.9], [20, 1.3, 1.1, 0.4, 2], [23, 0.4, 0.3, 0.2, 1.5]], { around: 20 });
+    cockpit(model, [[1.8, 2.6, 3.1, 0.5, 3.8], [7, 2.8, 3.3, 0.5, 3.5], [14, 2.3, 2.5, 0.5, 2.9], [20, 1.3, 1.1, 0.4, 2], [23, 0.4, 0.3, 0.2, 1.5]]);
     for (const side of [-1, 1]) {
       // One great engine to a side, slung between the wings, its intake a tall slot.
       model.loft(HULL, [[-13, 4.4, 4.6, 4.6, 0, 2.2], [-6, 4.7, 5, 5, 0, 2.5], [6, 4, 4.6, 4.6, 0, 3], [15, 2.8, 3.8, 3.8, 0, 4]], { x: side * 7.8, around: 24 });
@@ -294,7 +365,7 @@ const HULLS = Object.freeze({
     model.loft(PAINT, [[-26, 2, 1.4, 1.2, 0.4, 2.6], [-20, 4.4, 3.4, 2.8, 0.2, 2.6], [-10, 5.4, 4.2, 3.4, 0, 2.5], [0, 4.6, 3.6, 3, 0, 2.3], [8, 2.6, 1.9, 1.8, -0.2], [13, 0.5, 0.4, 0.4, -0.4]], { around: 28 });
     model.loft(TRIM, [[-22, 0.8, 1.2, 0.4, 2.8, 3], [-13, 2, 2.8, 0.5, 3.4, 3], [-7, 2.4, 3.2, 0.5, 3.4, 2.6]], { around: 14 });
     model.loft(DARK, [[-7.4, 2.9, 3.5, 0.6, 3.2], [-6, 3, 3.6, 0.6, 3.2]], { around: 18 });
-    model.loft(GLASS, [[-6.8, 2.7, 3.2, 0.5, 3.2], [-2, 2.8, 3.1, 0.5, 2.8], [2.6, 2, 2, 0.4, 2.2], [6, 0.6, 0.5, 0.2, 1.7]], { around: 20 });
+    cockpit(model, [[-6.8, 2.7, 3.2, 0.5, 3.2], [-2, 2.8, 3.1, 0.5, 2.8], [2.6, 2, 2, 0.4, 2.2], [6, 0.6, 0.5, 0.2, 1.7]]);
     model.blade(PAINT, { at: [0, 2.8, -14], chord: 10, thick: 0.6 }, { at: [0, 10, -21], chord: 5, thick: 0.25 }, { up: [1, 0, 0], mirror: false });
     hang(model, rockets, 28, (out) => [out - 1, -3.4, 3]);
   },
@@ -305,7 +376,7 @@ const HULLS = Object.freeze({
     model.loft(DARK, [[-13, 10, 3.4, 2, 0.2, 2], [-4, 14.4, 5, 3, 0, 2], [8, 11.6, 5.4, 3.2, 0, 2], [24, 5.8, 3.2, 2.2, -0.4, 2], [40, 2.2, 1.1, 0.9, -0.9, 2], [50, 0.2, 0.15, 0.15, -1.1, 2]], flat);
     model.loft(PAINT, [[-14, 2.2, 3.5, 0.4, 0.8, 2], [-6, 4, 5.8, 0.4, 0.8, 2], [6, 4, 5.8, 0.4, 0.6, 2], [24, 2.6, 3.2, 0.4, 0, 2], [40, 0.9, 1.05, 0.3, -0.7, 2]], flat);
     model.loft(DARK, [[0.6, 2.9, 3, 0.4, 4.2, 2], [2, 3, 3.1, 0.4, 4.2, 2]], flat);
-    model.loft(GLASS, [[1.4, 2.7, 2.7, 0.4, 4.2, 2], [7, 2.9, 2.9, 0.4, 3.9, 2], [15, 1.9, 1.8, 0.4, 2.9, 2], [21, 0.3, 0.3, 0.2, 1.9, 2]], flat);
+    cockpit(model, [[1.4, 2.7, 2.7, 0.4, 4.2, 2], [7, 2.9, 2.9, 0.4, 3.9, 2], [15, 1.9, 1.8, 0.4, 2.9, 2], [21, 0.3, 0.3, 0.2, 1.9, 2]], { ...flat, arches: [] });
     // Wings that sweep forward, dark along their edges and painted between.
     model.blade(DARK, { at: [6, 0, 9], chord: 24, thick: 1.5 }, { at: [34.6, -0.8, 19], chord: 6, thick: 0.4 });
     model.blade(PAINT, { at: [16, 0.45, 5.4], chord: 7.4, thick: 1.24 }, { at: [33, -0.6, 15.4], chord: 3, thick: 0.44 });
@@ -338,14 +409,33 @@ const HULLS = Object.freeze({
     // Plates bolted round the deck.
     for (let plate = 0; plate < 12; plate += 1) {
       const angle = ((plate + 0.5) / 12) * Math.PI * 2;
+
+      // Room for its number on either side.
+      if (Math.abs(Math.sin(angle)) < 0.3) {
+        continue;
+      }
+
       model.block(plate % 3 === 0 ? BARE : TRIM, [Math.cos(angle) * 17, 3.9, Math.sin(angle) * 17], [2.6, 0.5, 2.6], { taper: 0.8 });
     }
     // The dome in its collar.
     model.turned(METAL, [[9.4, 4.8], [9.4, 6], [8.4, 6.3]], { around: 48, z: 4 });
-    model.turned(GLASS, [[8.4, 6.2], [8, 8.6], [6.4, 11.2], [3.8, 12.9], [0.01, 13.5]], { around: 40, z: 4 });
+    model.turned(CANOPY, [[8.4, 6.2], [8.3, 7.4], [7.9, 8.9], [7.1, 10.3], [5.8, 11.7], [4.1, 12.8], [2.1, 13.4], [0.01, 13.6]], { around: 48, z: 4 });
+    // Under it, a round console, lit all the way round, and somebody small with large eyes.
+    model.turned(DARK, [[8.2, 6.3], [6.6, 6.5], [6.2, 5.9], [0.01, 5.8]], { around: 40, z: 4 });
+    model.turned(GLOW, [[7.1, 6.62], [6.8, 6.68]], { around: 40, z: 4 });
+    model.loft(HAZARD, [[2.6, 1.3, 2.2, 0.4, 6], [4.6, 1.5, 2.3, 0.4, 6]], { around: 14 });
+    model.loft(PAINT, [-1, -0.8, -0.4, 0, 0.45, 0.82, 1].map((at) => {
+      const round = Math.sqrt(Math.max(0.0004, 1 - at * at));
+      return /** @type {Section} */ ([3.6 + at * 1.7, 2.1 * round, 1.75 * round, 1.6 * round, 9.6]);
+    }), { around: 20 });
+    model.block(DARK, [0, 7.6, 1.1], [3.4, 3.2, 0.7], { taper: 0.8 });
+    for (const side of [-1, 1]) {
+      model.loft(GLOW, [[3.4, 0.05, 0.05, 0.05, 12.3], [3.8, 0.34, 0.34, 0.34, 12.3], [4.2, 0.05, 0.05, 0.05, 12.3]], { x: side * 1.1, around: 10 });
+      model.blade(DARK, { at: [side * 0.6, 11, 4], chord: 0.4, thick: 0.12 }, { at: [side * 1.1, 12.2, 3.9], chord: 0.3, thick: 0.1 }, { up: [1, 0, 0], mirror: false });
+    }
     // One wide, flat engine in the rim, between two fins.
     model.loft(HULL, [[-26.6, 10.2, 2.2, 2.7, 0, 4], [-22, 10.6, 3, 3, 0, 4], [-12, 8, 3.6, 3, 0.4, 3]], { around: 28 });
-    nozzle(model, [0, -0.6, -31], 7.4, 0.42);
+    nozzle(model, [0, -0.6, -31], 7.4, 0.42, 0.5);
     model.blade(PAINT, { at: [11.4, 2, -17], chord: 14, thick: 0.6 }, { at: [14.4, 9, -26], chord: 6.4, thick: 0.3 }, { up: [0.94, -0.34, 0] });
     for (const side of [-1, 1]) {
       model.tube(BARE, [side * 20, 0.6, 16], [[0, 0.8], [9, 0.7], [9, 1], [11, 1], [11, 0.3], [10, 0.01]], { around: 10 });
@@ -355,13 +445,26 @@ const HULLS = Object.freeze({
   },
 });
 
+/** Each craft's racing number: where it is on its wings, far out and far ahead, and half its height. */
+/** @type {Readonly<Record<CraftKind, { digits: string, at: readonly [number, number], high: number }>>} */
+const NUMBERS = Object.freeze({
+  jet: { digits: '07', at: [17.4, -1.6], high: 2 },
+  dart: { digits: '13', at: [10.6, -2], high: 2.2 },
+  wing: { digits: '88', at: [20.8, 0.2], high: 1.7 },
+  heavy: { digits: '42', at: [0, 29.4], high: 1.4 },
+  cross: { digits: '03', at: [15.8, -2.2], high: 2.2 },
+  pod: { digits: '21', at: [28, 4.6], high: 1.8 },
+  stealth: { digits: '00', at: [20, 4.8], high: 1.5 },
+  saucer: { digits: '51', at: [16.6, 0], high: 1.7 },
+});
+
 /**
  * @param {CraftKind} kind
  * @param {number} rockets how many hang under it
  * @returns {Mesh}
  */
 export function craftMesh(kind, rockets) {
-  const model = new ModelBuilder();
+  const model = new ModelBuilder({ fine: true });
   HULLS[kind](model, rockets);
-  return model.finish();
+  return { ...model.finish(), number: NUMBERS[kind], scheme: kind === 'saucer' ? 'disc' : kind === 'stealth' ? 'plain' : 'winged' };
 }

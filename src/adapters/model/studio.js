@@ -61,8 +61,8 @@ const MOST_SESSIONS = 30;
 const MOST_CROWDED = 72;
 /** @type {Readonly<Record<FleetKind | DepthKind, FleetModel>>} */
 const MODELS = Object.freeze({ ...FLEET, ...DEPTHS });
-/** Skies, horizons and what stands beside the lanes: those of two courses. */
-const MOST_STILLS = 44;
+/** Skies, horizons and what stands beside the lanes, those of two courses, and the fire of six craft. */
+const MOST_STILLS = 58;
 /** The hangar's eight craft, and the last few paints tried on them. */
 const MOST_PORTRAITS = 15;
 /** How much smaller than a portrait the sketch before it is: a seventh of the work. */
