@@ -9,7 +9,7 @@
 export const ABYSS_FLOORS = Object.freeze([
   {
     name: 'The Lost Tokens',
-    whisper: 'Lyra: "The Landlord built on top of this. Find out why."',
+    whisper: 'Lyra: "They have been on shift since 1987. Send them home!"',
     look: 'tokens',
     width: 1300,
     height: 1500,
@@ -33,7 +33,7 @@ export const ABYSS_FLOORS = Object.freeze([
   },
   {
     name: 'The Cable Roots',
-    whisper: 'The walls hum. Something down here still pays rent.',
+    whisper: 'The walls hum, a little off key. Somebody still pays rent here.',
     look: 'roots',
     width: 1400,
     height: 1500,
@@ -91,7 +91,7 @@ export const ABYSS_FLOORS = Object.freeze([
   },
   {
     name: "The Collector's Seat",
-    whisper: 'The Collector: "Rent is due."',
+    whisper: 'The Collector: "Rent is due. And wipe your feet."',
     look: 'seat',
     width: 1000,
     height: 1200,

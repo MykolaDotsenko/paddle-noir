@@ -14,6 +14,11 @@ import { ease, grain } from './noise.js';
 
 /** How long and wide a stretch is, in board units. */
 export const GROUND_SPAN = 480;
+/** A stretch is painted in this many strips, so that nothing else waits long for its turn. */
+export const GROUND_STRIPS = 6;
+
+/** @param {number} side how many pixels a stretch is wide @param {number} strip @returns {number} the row it begins at */
+export const stripTop = (side, strip) => Math.round((side * strip) / GROUND_STRIPS);
 
 /** @param {number} value @param {number} by */
 const wrap = (value, by) => ((value % by) + by) % by;
@@ -288,15 +293,17 @@ const EXPOSURE = Object.freeze({ tokens: 1.5, roots: 1.5, vault: 1.5, seat: 1.35
 /**
  * @param {FloorLook} look
  * @param {number} scale pixels to a board unit
+ * @param {number} [strip] one of its strips, from the top; the whole of it without
  * @returns {Picture}
  */
-export function paintGround(look, scale) {
+export function paintGround(look, scale, strip) {
   const side = Math.round(GROUND_SPAN * scale);
+  const [top, bottom] = strip === undefined ? [0, side] : [stripTop(side, strip), stripTop(side, strip + 1)];
   const spot = LOOKS[look];
   const exposure = EXPOSURE[look];
 
-  return paint(side, side, (px, py, color) => {
-    spot((px / side) * GROUND_SPAN, (py / side) * GROUND_SPAN, color);
+  return paint(side, bottom - top, (px, py, color) => {
+    spot((px / side) * GROUND_SPAN, ((py + top) / side) * GROUND_SPAN, color);
     color[0] *= exposure;
     color[1] *= exposure;
     color[2] *= exposure;

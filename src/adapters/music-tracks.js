@@ -1,7 +1,7 @@
 /** @import { TrackId } from '../application/ports.js' */
 
 /**
- * Backing tracks for the music player, written as step sequences. Eight are original; the seven
+ * Backing tracks for the music player, written as step sequences. Nine are original; the seven
  * in nineties dance styles arrange melodies long in the public domain, so nothing here is
  * taken from a record. A step is a sixteenth note and a bar has 16 of them. Pitches are
  * semitones above the track's root frequency; null is a rest. Every part loops, so a pattern
@@ -458,6 +458,24 @@ export const MUSIC_TRACKS = Object.freeze([
       21, 28, 33, 36, 33, 31, 28, 24,
     ] },
     drums: { kick: 'x...x.x.x.x...x.', snare: '....x.......x...', hat: 'x.x.x.x.x.x.x.x.' },
+  },
+  {
+    // An original four-bar disco in A minor at 120 bpm: four on the floor, a bass in octaves,
+    // chords and hats off the beat, and a lead that answers itself. What an Abyss cabinet plays.
+    id: 'night-shift',
+    label: 'Night Shift',
+    bpm: 120,
+    root: 110,
+    bars: [0, 5, -2, 3],
+    bass: { wave: 'sawtooth', volume: 0.13, length: 1.1, notes: [0, _, 12, _, 0, _, 12, 12, 0, _, 12, _, 0, 7, 12, 10] },
+    chord: { wave: 'triangle', volume: 0.06, length: 1.2, hits: '..x...x...x..xx.', chords: [[12, 15, 19, 22], [12, 15, 19, 22], [12, 16, 19, 22], [12, 16, 19, 23]] },
+    lead: { wave: 'square', volume: 0.055, length: 1.5, every: 2, notes: [
+      24, _, 27, 31, _, 29, 27, _,
+      29, _, 32, 36, _, 34, 32, _,
+      26, _, 29, 34, _, 32, 29, 26,
+      27, 31, 34, _, 39, 36, 34, 31,
+    ] },
+    drums: { kick: 'x...x...x...x...', snare: '....x.......x...', hat: '..x...x...x...x.' },
   },
 ]);
 

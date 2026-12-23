@@ -96,7 +96,7 @@ test('what has come along is there with its stars, and a tap chooses who sets ou
   assert.equal(gloop.getAttribute('aria-label'), 'Gloop, stage 2, came along 6 times');
   assert.equal(skitter.getAttribute('aria-label'), 'Skitter, stage 1, came along 1 time');
   assert.equal(skitter.dataset.gilded, 'true');
-  assert.match(note.textContent, /^Gloop sets out with you\..* Win over 9 more/);
+  assert.match(note.textContent, /^Gloop sets out with you\..* 9 more and it evolves\. Tap again to pet it\.$/);
 
   skitter.focus();
   click(skitter);
@@ -105,6 +105,19 @@ test('what has come along is there with its stars, and a tap chooses who sets ou
   assert.strictEqual(document.activeElement, creatures.children[1], 'the focus is where it was');
   click(fangle);
   assert.equal(changes.length, 1, 'nobody goes who has not come');
+});
+
+test('the one who sets out is petted with another tap, and changes nothing but its mood', () => {
+  const { card, creatures, note, preferences, changes } = setup({ den: DEN });
+  click(card);
+  const gloop = creatures.children[2];
+  for (let pat = 0; pat < 2; pat += 1) {
+    click(gloop);
+    assert.ok(gloop.hasAttribute('data-petted'));
+    assert.match(note.textContent, /^Gloop wobbles with joy/);
+  }
+  assert.strictEqual(preferences.get().den, DEN);
+  assert.equal(changes.length, 0);
 });
 
 test('relics are put on and taken off with a tap', () => {

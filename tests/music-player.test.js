@@ -462,6 +462,23 @@ test('Warp defaults to its original rock soundtrack and rotates by course withou
   assert.equal(player.track.id, 'neon');
 });
 
+test('a cabinet in the Abyss plays its own song over any track, through a pause as well, and then the floor has its own back', () => {
+  for (const [track, before] of [['neon', 'arena'], ['iron', 'iron']]) {
+    const { player } = setup({ track });
+    const down = (disco, phase = 'running') => ({ phase, abyss: { floor: 1, disco } });
+    player.handle(events('match-start', 'floor'), down(0));
+    assert.equal(player.track.id, before);
+    player.handle(events('disco'), down(8));
+    assert.equal(player.track.id, 'night-shift');
+    assert.equal(layerGain(player, 'lead'), 1);
+    player.handle(events('paused'), down(5, 'paused'));
+    player.handle(events('resumed'), down(5));
+    assert.equal(player.track.id, 'night-shift');
+    player.handle(events('disco-end'), down(0));
+    assert.equal(player.track.id, before);
+  }
+});
+
 test('explicit music picks override automatic Warp rock and new tracks can be previewed', () => {
   const { player, preferences } = setup({ track: 'iron' });
   const racing = { phase: 'running', warp: { race: 4 } };

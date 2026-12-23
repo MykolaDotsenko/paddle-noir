@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { ABYSS_CONFIG, GAME_CONFIG } from '../src/config.js';
-import { CABINET_REACH, chooseCard, HERO_RADIUS, needAt } from '../src/domain/abyss.js';
+import { CABINET_REACH, chooseCard, DISCO_SECONDS, HERO_RADIUS, needAt } from '../src/domain/abyss.js';
 import { createInitialState, GAME_PHASE, getWinner } from '../src/domain/game.js';
 import { abyss, descent, find, floor, foe, glint, named, only, RULES, run, STEP, walking } from './support/abyss-depths.js';
 
@@ -168,6 +168,46 @@ test('an old machine wakes when stood by for a while, once, and nods off when le
   assert.equal(lit.abyss.cabinets[0].lit, 1);
   assert.equal(only(events, 'find-spawn').kind, 'heart');
   assert.equal(named(events, 'cabinet').length, 1);
+});
+
+test('a machine that knows a song has every foe dance to it: nobody comes on, hurts or shoots, and all tip double', () => {
+  const machine = { x: 500 + CABINET_REACH - 10, y: 500, lit: 0.99, holds: 'disco' };
+  const near = foe('skitter', { x: 512, y: 500, speed: 90 });
+  const coil = foe('coilback', { x: 700, y: 500, actIn: 0.1 });
+  const { config, state } = descent({ abyss: { cabinets: [machine], foes: [foe('gloop', { x: 640, y: 380, speed: 90 })], fire: [{ id: 5, x: 900, y: 900, vx: 0, vy: 0, radius: 7, power: 5, life: 9 }] } });
+  const { state: on, events } = run(state, config, 0.1);
+  assert.ok(named(events, 'disco').length === 1 && named(events, 'cabinet').length === 1 && named(events, 'find-spawn').length === 0);
+  assert.equal(on.abyss.fire.length, 0, 'what was in the air is gone');
+  assert.ok(on.abyss.disco > DISCO_SECONDS - 0.2);
+
+  const party = run(abyss(on, { foes: [near, coil] }), config, 3);
+  assert.equal(party.state.abyss.hero.hp, state.abyss.hero.hp);
+  assert.equal(named(party.events, 'foe-shot').length, 0);
+  const [, still] = party.state.abyss.foes;
+  assert.ok(Math.hypot(still.x - 700, still.y - 500) < 1, 'it stays where it dances');
+
+  const tips = (disco) => run(abyss(state, { cabinets: [], disco, foes: [foe('wardstone', { x: 800, y: 500, hp: 0 })] }), config, STEP).state.abyss.glints.reduce((sum, { worth }) => sum + worth, 0);
+  assert.equal(tips(5), tips(0) * 2);
+
+  const after = run(party.state, config, DISCO_SECONDS);
+  assert.equal(named(after.events, 'disco-end').length, 1);
+  assert.ok(named(after.events, 'hero-hit').length > 0, 'back to work');
+});
+
+test('with the Collector down there is nothing left to choose a card for', () => {
+  const { config, state } = descent({ floors: [floor({ boss: true })], abyss: { foes: [], finds: [find('chest')], glints: Array.from({ length: 30 }, () => glint(500, 500, 40)) } });
+  const { state: end, events } = run(state, config, 5, { cards: false });
+  assert.ok(named(events, 'level').length > 0);
+  assert.equal(end.phase, GAME_PHASE.GAME_OVER);
+  assert.equal(getWinner(end), 'player');
+});
+
+test('who hurt the hero last is remembered, whatever it was with', () => {
+  const by = (placed, floors) => { const { config, state } = descent({ floors, abyss: placed }); return run(state, config, STEP * 2).state.abyss.hurtBy; };
+  const shot = { id: 5, x: 500, y: 500, vx: 0, vy: 0, radius: 7, power: 5, life: 9 };
+  assert.equal(by({}), null);
+  assert.equal(by({ foes: [foe('gloop', { x: 505, y: 500 })] }), 'gloop');
+  assert.equal(by({ fire: [shot] }), 'coilback');
 });
 
 test('the hatch opens when the floor has been held long enough, and leads down', () => {

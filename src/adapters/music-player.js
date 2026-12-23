@@ -21,6 +21,8 @@ const WARP_ROCK = Object.freeze(['outlaw', 'redline', 'outlaw', 'redline', 'rift
 /** The Abyss game's floors with the default track: a pulse to walk by, and the last one races. */
 /** @type {readonly TrackId[]} */
 const ABYSS_FLOORS = Object.freeze(['trance', 'arena', 'rave', 'rift-rock']);
+/** What a cabinet plays while everybody dances, whatever track the player has picked. */
+const DISCO = 'night-shift';
 /** Peak gains of the synthesized drums. */
 const DRUM_GAIN = Object.freeze({ kick: 0.16, snare: 0.07, hat: 0.03 });
 
@@ -82,6 +84,8 @@ export class MusicPlayer {
     this.warpCourse = null;
     /** @type {number | null} null outside the Abyss; otherwise the floor the hero is on */
     this.abyssFloor = null;
+    /** Whether a cabinet down there is playing its song. */
+    this.dancing = false;
   }
 
   get enabled() {
@@ -99,6 +103,7 @@ export class MusicPlayer {
   handle(events, state) {
     this.warpCourse = state.warp ? (state.warp.race ?? 0) : null;
     this.abyssFloor = state.abyss ? state.abyss.floor : null;
+    this.dancing = (state.abyss?.disco ?? 0) > 0;
     for (const event of events) {
       switch (event.type) {
         case 'match-start':
@@ -145,6 +150,14 @@ export class MusicPlayer {
         // Down in the Abyss the chords are there from the start of a floor, and the lead comes in
         // with whatever is worth hurrying for.
         case 'floor':
+          this.useTrack(this.raceTrack());
+          this.setIntensity(3);
+          break;
+        case 'disco':
+          this.useTrack(this.raceTrack());
+          this.setIntensity(6);
+          break;
+        case 'disco-end':
           this.useTrack(this.raceTrack());
           this.setIntensity(3);
           break;
@@ -246,6 +259,9 @@ export class MusicPlayer {
 
   /** Default Neon is a pick aware of the game; explicit non-default selections always win. */
   raceTrack() {
+    if (this.dancing) {
+      return DISCO;
+    }
     const selected = this.preferences.get().track;
     if (this.warpCourse !== null && (!selected || selected === 'neon')) {
       return WARP_ROCK[this.warpCourse % WARP_ROCK.length];

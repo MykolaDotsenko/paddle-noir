@@ -4,7 +4,8 @@ import assert from 'node:assert/strict';
 import { portraitOf } from '../src/adapters/canvas/abyss-beings.js';
 import { BEINGS, FINDS, GILT, WORLDS } from '../src/adapters/canvas/abyss-style.js';
 import { DEPTHS, depthMesh } from '../src/adapters/model/depths.js';
-import { GROUND_SPAN, paintGround } from '../src/adapters/model/ground.js';
+import { GROUND_SPAN, GROUND_STRIPS, paintGround, stripTop } from '../src/adapters/model/ground.js';
+import { URGENCY } from '../src/adapters/model/studio.js';
 import { develop } from '../src/adapters/model/worker.js';
 import { SPECIES } from '../src/application/den.js';
 import { ABYSS_FLOORS } from '../src/depths.js';
@@ -84,13 +85,38 @@ test('each floor has its own ground, dark enough to see everything on it, and la
   assert.equal(seen.size, ABYSS_FLOORS.length);
 });
 
+test('strip by strip the ground is the same as painted whole', () => {
+  const scale = 0.33;
+  const whole = paintGround('tokens', scale);
+  let rows = 0;
+  for (let strip = 0; strip < GROUND_STRIPS; strip += 1) {
+    const { width, height, data } = paintGround('tokens', scale, strip);
+    assert.equal(stripTop(whole.width, strip), rows);
+    // But for the grain that keeps it from banding.
+    assert.ok(data.every((value, index) => Math.abs(value - whole.data[rows * width * 4 + index]) <= 1), `strip ${strip}`);
+    rows += height;
+  }
+  assert.equal(rows, whole.height);
+});
+
+test('a portrait somebody is looking at goes ahead of the ground and of every figure', () => {
+  const { made, worker, develops } = studio();
+  const { paint, glow } = BEINGS.gloop;
+  const strip = (index) => made.still(`ground ${index}`, () => ({ what: 'ground', look: 'tokens', scale: 0.1, strip: index }), URGENCY.soon);
+  for (let index = 0; index < GROUND_STRIPS; index += 1) strip(index);
+  made.figure({ kind: 'gloop', paint, glow }, WORLDS.tokens, 1, 0);
+  made.still('portrait', () => ({ what: 'blast', seed: 1, scale: 0.1 }), URGENCY.now);
+  develops(1);
+  assert.equal(worker.orders.at(-1).what, 'blast');
+});
+
 test('the studio pictures the crowd from every side, and has the ground before anything else', () => {
   const { made, worker, develops } = studio();
   const world = WORLDS.tokens;
   const { paint, glow } = BEINGS.gloop;
   assert.equal(made.figure({ kind: 'gloop', paint, glow }, world, 1, 2), null);
   made.still('sky', () => ({ what: 'blast', seed: 1, scale: 1 }));
-  made.still('ground', () => ({ what: 'ground', look: 'tokens', scale: 1 }), true);
+  made.still('ground', () => ({ what: 'ground', look: 'tokens', scale: 1 }), URGENCY.soon);
   develops(2);
   assert.ok(worker.orders.some(({ what }) => what === 'ground') || made.still('ground', () => ({})), 'it did not wait for the sky');
   develops(60);

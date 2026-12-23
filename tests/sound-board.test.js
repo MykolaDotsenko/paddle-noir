@@ -685,7 +685,7 @@ test('the Abyss\'s events each have their sound, and what happens all the time r
     { type: 'level', level: 2, ...at }, { type: 'card', kind: 'spark', level: 2, ...at }, { type: 'card', kind: 'spark', level: 6, ...at },
     { type: 'find-spawn', kind: 'soul', ...at }, { type: 'find', kind: 'heart', ...at }, { type: 'bomb', r: 400, ...at },
     { type: 'friend-join', species: 'gloop', stage: 1, gilded: false, sent: false, ...at }, { type: 'friend-evolve', species: 'gloop', stage: 2, gilded: false, ...at },
-    { type: 'relic', id: 'coin', ...at }, { type: 'cabinet', ...at }, { type: 'hatch-open', ...at }, { type: 'floor-clear', floor: 0, bonus: 500, last: false },
+    { type: 'relic', id: 'coin', ...at }, { type: 'cabinet', ...at }, { type: 'disco', ...at }, { type: 'disco-end' }, { type: 'hatch-open', ...at }, { type: 'floor-clear', floor: 0, bonus: 500, last: false },
   ];
   const heard = events.map((event) => sounds(event));
 

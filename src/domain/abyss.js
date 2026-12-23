@@ -15,7 +15,7 @@ import { chart, draw, floorOf, gift, heal, keepClear, leave, relic, strike, touc
  * beside them in `abyss-friends.js`. `game.js` runs the game around it.
  *
  * @import { Descent, Space } from './abyss-space.js'
- * @import { AbyssState, Cabinet, FindKind, GameConfig, GameEvent, GameState, InputSnapshot, Post } from './types.js'
+ * @import { AbyssState, Cabinet, GameConfig, GameEvent, GameState, InputSnapshot, Post } from './types.js'
  */
 
 export { ARM_KINDS, ASCENDED, droneSpots, emberSpots, GIFT_KINDS, MOST_ARMS, TOP_LEVEL } from './abyss-arms.js';
@@ -37,9 +37,11 @@ const CALM = 1.4;
 const BOMB_REACH = 460;
 const BOMB_POWER = 160;
 const FLOOR_BONUS = 500;
-const GLORY = 2.6;
-/** What a cabinet may hold. */
-const HOLDS = Object.freeze(/** @type {FindKind[]} */ (['bomb', 'lodestone', 'heart']));
+const GLORY = 3.4;
+/** What a cabinet may hold: something to pick up, or a song that everybody down there has to dance to. */
+const HOLDS = Object.freeze(/** @type {Cabinet['holds'][]} */ (['disco', 'bomb', 'lodestone', 'heart']));
+/** Four bars of it. */
+export const DISCO_SECONDS = 8;
 
 /**
  * What growing from a level takes: little at first, so the first cards come quickly.
@@ -71,6 +73,8 @@ export function initialAbyssState(config, seed) {
     clock: 0,
     calm: CALM,
     glory: 0,
+    disco: 0,
+    hurtBy: null,
     hero: { x: 0, y: 0, px: 0, py: 0, face: Math.PI / 2, walked: 0, moving: false, hp, maxHp: hp, safe: 0, shield: 0 },
     foes: [],
     friends: [],
@@ -182,7 +186,7 @@ function layOut(descent) {
   taken.push({ x: space.hatch.x, y: space.hatch.y, r: 90 });
 
   space.cabinets = Array.from({ length: floor.cabinets }, (_, index) => /** @type {Cabinet} */ ({
-    ...place(80, 170), lit: 0, holds: HOLDS[(index + space.floor) % HOLDS.length],
+    ...place(80, 170), lit: 0, holds: HOLDS[(index * 2 + space.floor) % HOLDS.length],
   }));
   space.posts = [
     // A cabinet is itself in the way.
@@ -201,7 +205,7 @@ function layOut(descent) {
     friend.px = friend.x;
     friend.py = friend.y;
   });
-  Object.assign(space, { time: 0, calm: CALM, foes: [], shots: [], fire: [], omens: [], puddles: [], glints: [], finds: [], sent: 0, spawnIn: 0 });
+  Object.assign(space, { time: 0, calm: CALM, disco: 0, foes: [], shots: [], fire: [], omens: [], puddles: [], glints: [], finds: [], sent: 0, spawnIn: 0 });
   events.push({ type: 'floor', floor: space.floor, name: floor.name, whisper: floor.whisper });
 
   if (floor.boss) {
@@ -239,6 +243,11 @@ export function advanceAbyss(state, deltaSeconds, config, events, { move }) {
   space.runLeft = Math.max(0, space.runLeft - deltaSeconds);
   space.run = space.runLeft > 0 ? space.run : 0;
   hero.safe = Math.max(0, hero.safe - deltaSeconds);
+
+  if (space.disco > 0 && (space.disco = Math.max(0, space.disco - deltaSeconds)) === 0) {
+    events.push({ type: 'disco-end' });
+  }
+
   walk(descent, move);
 
   if (space.calm > 0) {
@@ -452,7 +461,15 @@ function wakeCabinets(descent) {
     }
 
     events.push({ type: 'cabinet', x: cabinet.x, y: cabinet.y });
-    leave(descent, cabinet.holds, cabinet.x, cabinet.y + 46);
+
+    if (cabinet.holds === 'disco') {
+      space.disco = DISCO_SECONDS;
+      space.fire = [];
+      events.push({ type: 'disco', x: cabinet.x, y: cabinet.y });
+    } else {
+      leave(descent, cabinet.holds, cabinet.x, cabinet.y + 46);
+    }
+
     return { ...cabinet, lit: 1 };
   });
 }
@@ -508,6 +525,11 @@ function settle(descent) {
   }
 
   if (floor.boss) {
+    if (space.glory > 0 || fallenBoss(descent)) {
+      // There is nothing left to choose a card for.
+      space.owed = 0;
+    }
+
     if (space.glory > 0) {
       space.glory = Math.max(0, space.glory - dt);
       const chest = space.finds.find(({ kind }) => kind === 'chest');

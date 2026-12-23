@@ -53,7 +53,7 @@ export const CRAFT_SYSTEMS = Object.freeze(['engine', 'nitro', 'grip', 'armor', 
  * The backing tracks, in the order the track button cycles through them.
  * @type {readonly TrackId[]}
  */
-export const TRACK_IDS = Object.freeze(['neon', 'arena', 'anthem', 'contender', 'iron', 'eurodance', 'rave', 'trance', 'rondo', 'cancan', 'ode', 'shchedryk', 'outlaw', 'redline', 'rift-rock']);
+export const TRACK_IDS = Object.freeze(['neon', 'arena', 'anthem', 'contender', 'iron', 'eurodance', 'rave', 'trance', 'rondo', 'cancan', 'ode', 'shchedryk', 'outlaw', 'redline', 'rift-rock', 'night-shift']);
 
 /**
  * @typedef {(typeof GAME_COMMAND)[keyof typeof GAME_COMMAND]} GameCommand
@@ -64,7 +64,7 @@ export const TRACK_IDS = Object.freeze(['neon', 'arena', 'anthem', 'contender', 
  *   a Rush survival run, two people, the career ladder of rivals, Bricks, the paddle against a
  *   wall, Nova, the paddle as a starship, Warp, the paddle as a racing craft,
  *   or the Abyss, a descent under the arcade.
- * @typedef {'neon' | 'arena' | 'anthem' | 'contender' | 'iron' | 'eurodance' | 'rave' | 'trance' | 'rondo' | 'cancan' | 'ode' | 'shchedryk' | 'outlaw' | 'redline' | 'rift-rock'} TrackId
+ * @typedef {'neon' | 'arena' | 'anthem' | 'contender' | 'iron' | 'eurodance' | 'rave' | 'trance' | 'rondo' | 'cancan' | 'ode' | 'shchedryk' | 'outlaw' | 'redline' | 'rift-rock' | 'night-shift'} TrackId
  *
  * @typedef {'engine' | 'nitro' | 'grip' | 'armor' | 'guns'} CraftSystem
  *
@@ -255,7 +255,8 @@ export const TRACK_IDS = Object.freeze(['neon', 'arena', 'anthem', 'contender', 
  * @property {number} best the most points the player ever made
  * @property {boolean} newBest whether the descent just finished set a new record
  * @property {number} level
- * @property {number} kills
+ * @property {number} kills how many the hero has sent home
+ * @property {string} lastWord how the descent is summed up once it is over; '' until then
  * @property {number} deepest the deepest floor ever reached; one past the last once the world was cleared
  * @property {readonly CardView[] | null} cards those to choose from now
  * @property {string} starter the creature that sets out with the hero, by name; '' for none

@@ -1,4 +1,6 @@
 import { CABINET_REACH } from '../../domain/abyss.js';
+import { GROUND_SPAN, GROUND_STRIPS, stripTop } from '../model/ground.js';
+import { URGENCY } from '../model/studio.js';
 import { drawFigure } from './abyss-beings.js';
 import { HERO_RGB } from './abyss-style.js';
 
@@ -20,11 +22,23 @@ const FINEST = 1.5;
 /**
  * @param {GlowSprites} glows
  * @param {FloorLook} look
+ * @returns {{ canvas: HTMLCanvasElement, scale: number } | null} once all of it is there
  */
-function groundOf({ studio }, look) {
+function groundOf(glows, look) {
+  const { studio } = glows;
   const scale = Math.round(Math.min(FINEST, studio?.scale ?? 1) * 20) / 20;
-  const shot = studio?.still(`ground ${look} ${scale}`, () => ({ what: 'ground', look, scale }), true);
-  return shot ? { canvas: shot.canvas, scale } : null;
+  const strips = Array.from({ length: GROUND_STRIPS }, (_, strip) => studio?.still(`ground ${look} ${scale} ${strip}`, () => ({ what: 'ground', look, scale, strip }), URGENCY.soon) ?? null);
+
+  if (!strips.every(Boolean)) {
+    return null;
+  }
+
+  const side = Math.round(GROUND_SPAN * scale);
+  // One picture of them all, so that no seam shows between them.
+  const canvas = glows.layer(`abyss ground ${look}`, `${scale}`, side, side, (paint) => {
+    strips.forEach((strip, index) => strip && paint.drawImage(strip.canvas, 0, stripTop(side, index)));
+  });
+  return { canvas, scale };
 }
 
 /**

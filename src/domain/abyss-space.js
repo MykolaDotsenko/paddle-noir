@@ -256,9 +256,10 @@ export function heal({ space, events }, amount) {
  *
  * @param {Descent} descent
  * @param {number} power
+ * @param {import('./types.js').FoeKind} by
  * @returns {boolean} whether it was felt, by them or by their shield
  */
-export function hurt({ space, events }, power) {
+export function hurt({ space, events }, power, by) {
   const { hero } = space;
 
   if (hero.safe > 0 || hero.hp <= 0 || space.glory > 0 || power <= 0) {
@@ -274,6 +275,7 @@ export function hurt({ space, events }, power) {
 
   hero.hp = Math.max(0, hero.hp - power);
   hero.safe = 0.65;
+  space.hurtBy = by;
   events.push({ type: 'hero-hit', x: hero.x, y: hero.y, hp: hero.hp });
   return true;
 }

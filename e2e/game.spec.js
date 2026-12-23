@@ -1551,7 +1551,7 @@ test.describe('in the Abyss', () => {
     await expect(cards).toBeHidden();
 
     // Stand still, and the crowd has the hero in the end.
-    const over = page.getByRole('heading', { name: 'Overrun' });
+    const over = page.getByRole('heading', { name: 'Nap time!' });
 
     for (let elapsed = 0; elapsed < 240_000 && !(await over.isVisible()); elapsed += 1000) {
       if (await cards.isVisible()) {
@@ -1565,6 +1565,7 @@ test.describe('in the Abyss', () => {
     expect(final).toBeGreaterThan(100);
     await expect(page.locator('[data-over-wall]')).toHaveText(`points · floor 1 of ${floors.length} · ${floors[0].name}`);
     await expect(page.locator('[data-over-best-abyss]')).toBeVisible();
+    await expect(page.locator('[data-over-last-word]')).toHaveText(/Still, \d+ went home early thanks to you!$/);
 
     await page.getByRole('button', { name: 'Menu' }).click();
     await page.reload();
@@ -1599,6 +1600,9 @@ test.describe('in the Abyss', () => {
       await expect.poll(drawn, { message: 'its portrait is drawn' }).toBe(true);
       await press(gloop);
       await expect(gloop).toHaveAttribute('aria-pressed', 'true');
+      await expect(den.locator('[data-den-note]')).toHaveText(/Tap again to pet it\.$/);
+      await press(gloop);
+      await expect(den.locator('[data-den-note]')).toHaveText(/^Gloop wobbles with joy/);
       await press(den.getByRole('button', { name: 'Relics' }));
       await press(den.getByRole('button', { name: /Brass Knuckle/ }));
       await expect(den.getByRole('button', { name: /Brass Knuckle/ })).toHaveAttribute('aria-pressed', 'true');

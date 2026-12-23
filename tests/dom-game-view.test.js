@@ -155,6 +155,7 @@ function createRoot({ modalDialogs = true } = {}) {
     ['hangarTickets', { 'data-hangar-tickets': '' }],
     ['overTickets', { 'data-over-tickets': '' }],
     ['overBrought', { 'data-over-brought': '' }],
+    ['overLastWord', { 'data-over-last-word': '' }],
     ['tutorialBricks', { 'data-for': 'bricks' }],
     ['tutorialMatch', { 'data-for': 'solo career duo' }],
     ['tutorialBall', { 'data-for': 'solo rush career duo bricks' }],
@@ -2219,15 +2220,17 @@ test('the end of a descent says how deep it went and what is the player\'s to ke
 
   view.render(abyssGame({ phase: GAME_PHASE.RUNNING }));
   view.render(abyssGame({ phase: GAME_PHASE.GAME_OVER, winner: 'opponent', lives: 0, abyss: depths({ points: 7400, floor: 2, name: 'The Cable Roots', best: 7400, newBest: true, brought }) }));
-  assert.deepEqual([dom.overTitle.textContent, dom.overScore.textContent, dom.overWall.textContent], ['Overrun', '7400', 'points · floor 2 of 4 · The Cable Roots']);
+  assert.deepEqual([dom.overTitle.textContent, dom.overScore.textContent, dom.overWall.textContent], ['Nap time!', '7400', 'points · floor 2 of 4 · The Cable Roots']);
   assert.equal(dom.overDifficulty.textContent, 'The Abyss');
   assert.deepEqual([dom.overBrought.hidden, dom.overBrought.textContent], [false, 'Yours to keep: Gloop ×2, Copper Coil']);
   assert.equal(dom.overBestAbyss.hidden, false);
+  assert.equal(dom.overLastWord.hidden, true, 'nothing to add');
   assert.equal(dom.continueLine.hidden, false);
 
   view.render(abyssGame({ phase: GAME_PHASE.RUNNING }));
-  view.render(abyssGame({ phase: GAME_PHASE.GAME_OVER, winner: 'player', abyss: depths({ points: 90000, floor: 4, level: 31, kills: 5120 }) }));
-  assert.deepEqual([dom.overTitle.textContent, dom.overWall.textContent, dom.overBrought.hidden], ['World cleared', 'points · level 31 · 5120 foes down', true]);
+  view.render(abyssGame({ phase: GAME_PHASE.GAME_OVER, winner: 'player', abyss: depths({ points: 90000, floor: 4, level: 31, kills: 5120, lastWord: 'Off to the beach.' }) }));
+  assert.deepEqual([dom.overLastWord.hidden, dom.overLastWord.textContent], [false, 'Off to the beach.']);
+  assert.deepEqual([dom.overTitle.textContent, dom.overWall.textContent, dom.overBrought.hidden], ['World cleared', 'points · level 31 · 5120 sent home', true]);
 });
 
 test('a descent is shared with how deep it went', async () => {
@@ -2241,5 +2244,5 @@ test('a descent is shared with how deep it went', async () => {
     return device.shared.at(-1);
   };
   assert.equal(await shared({ winner: 'opponent', abyss: depths({ points: 7400, floor: 2 }) }), 'I made 7400 points in the Abyss of Paddle Noir, down to floor 2 of 4. Beat that!');
-  assert.equal(await shared({ winner: 'player', abyss: depths({ points: 90000, floor: 4 }) }), 'I went all the way down the Abyss in Paddle Noir and took down the Collector: 90000 points. Beat that!');
+  assert.equal(await shared({ winner: 'player', abyss: depths({ points: 90000, floor: 4 }) }), 'I went all the way down the Abyss in Paddle Noir and sent the Collector on holiday: 90000 points. Beat that!');
 });
