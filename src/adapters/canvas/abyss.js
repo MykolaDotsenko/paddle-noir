@@ -19,6 +19,8 @@ import { drawBlasts } from './nova.js';
  * @import { DepthView } from './abyss-view.js'
  */
 
+const BRIGHTEST = 'rgb(250, 248, 240)';
+
 /**
  * What drifts in the air: dust, spores, snow or ash, nearer the eye than the floor is.
  *
@@ -76,6 +78,11 @@ export function drawAbyss(ctx, state, config, now, { glows, effects, view }) {
   drawFire(ctx, abyss, config, glows, { at: hero, now: beat });
   drawBlasts(ctx, effects.blasts, glows);
   effects.draw(ctx);
+  // Lights that fall on one another add up to white, which is the ball's alone.
+  ctx.globalCompositeOperation = 'darken';
+  ctx.fillStyle = BRIGHTEST;
+  ctx.fillRect(view.x, view.y, config.width, config.height);
+  ctx.globalCompositeOperation = 'source-over';
 
   if (!still) {
     drawMotes(ctx, world, view, config, now);

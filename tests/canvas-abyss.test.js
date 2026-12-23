@@ -158,6 +158,12 @@ test('in the far corner the dark covers what the lamp does not reach', () => {
   assert.ok(callsNamed(draw(game({}, { x: width - 20, y: height - 20, px: width - 20, py: height - 20 })), 'fillRect').length > 5);
 });
 
+test('lights that add up are held below the white of the ball, over the whole board', () => {
+  const view = new DepthView();
+  const held = callsNamed(draw(game(), { view }), 'fillRect').filter(({ brush }) => brush.globalCompositeOperation === 'darken');
+  assert.deepEqual(held.map(({ args }) => args), [[view.x, view.y, config.width, config.height]]);
+});
+
 test('the pictures of the next floor are asked for once this one\'s are there', () => {
   const { glows, asked } = withStudio();
   const grounds = () => asked.filter(({ key }) => key?.startsWith('ground')).map(({ order }) => order.look);
