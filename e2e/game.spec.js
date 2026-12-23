@@ -2,7 +2,7 @@ import { expect, test as base } from '@playwright/test';
 
 import { NICKNAMES } from '../src/application/nicknames.js';
 import { HIGH_SCORES } from '../src/catalog.js';
-import { BRICKS_CONFIG, GAME_CONFIG, NOVA_CONFIG, WARP_CONFIG } from '../src/config.js';
+import { ABYSS_CONFIG, BRICKS_CONFIG, GAME_CONFIG, NOVA_CONFIG, WARP_CONFIG } from '../src/config.js';
 
 // A first visit opens the tutorial over the menu. Most tests model a returning player, so
 // they store that choice before the page loads; the tutorial has a test of its own.
@@ -290,7 +290,7 @@ test.describe('on the smallest phone held upright', () => {
     expect(await touchProblems(page)).toEqual(noTouchProblems);
 
     // Rush has its high-score card there, the career its rival, and Bricks a card of its own.
-    for (const mode of [/Rush/, /Career/, /Bricks/, /Nova/, /Warp/]) {
+    for (const mode of [/Rush/, /Career/, /Bricks/, /Nova/, /Warp/, /Abyss/]) {
       await page.getByRole('button', { name: mode }).tap();
       expect(await touchProblems(page), String(mode)).toEqual(noTouchProblems);
     }
@@ -314,7 +314,7 @@ test.describe('on a phone held sideways', () => {
     const menuFits = () => page.locator('[data-overlay="menu"]').evaluate((sheet) => sheet.scrollHeight <= sheet.clientHeight);
     expect(await menuFits()).toBe(true);
 
-    for (const mode of [/Rush/, /Career/, /Bricks/, /Nova/, /Warp/, /Solo/]) {
+    for (const mode of [/Rush/, /Career/, /Bricks/, /Nova/, /Warp/, /Abyss/, /Solo/]) {
       await page.getByRole('button', { name: mode }).tap();
       expect(await touchProblems(page), String(mode)).toEqual(noTouchProblems);
       expect(await menuFits(), String(mode)).toBe(true);
@@ -695,8 +695,8 @@ test('the menu stands still while the player looks through the modes, and no bal
   });
   const before = await places();
 
-  await expect(cards).toHaveCount(7);
-  for (let index = 0; index < 7; index += 1) {
+  await expect(cards).toHaveCount(8);
+  for (let index = 0; index < 8; index += 1) {
     await (hasTouch ? cards.nth(index).tap() : cards.nth(index).click());
     await expect(cards.nth(index)).toHaveAttribute('aria-pressed', 'true');
     expect(await places(), await cards.nth(index).textContent()).toEqual(before);
@@ -1478,6 +1478,140 @@ test.describe('in Nova', () => {
   });
 });
 
+// The Abyss: a hero who walks any way.
+
+test.describe('in the Abyss', () => {
+  test.use({ stored: { mode: 'abyss', bestAbyss: 10, jokes: false } });
+
+  test('the hero walks and fights, grows by the cards the player takes, falls, and keeps a record', async ({ page, hasTouch }) => {
+    test.setTimeout(180_000);
+    const errors = [];
+    page.on('pageerror', (error) => errors.push(error.message));
+    await page.addInitScript(() => {
+      Math.random = () => 0.5;
+    });
+    await freezeTime(page);
+    const { floors } = ABYSS_CONFIG.abyss;
+
+    await expect(page.getByRole('button', { name: /Abyss/ })).toHaveAttribute('aria-pressed', 'true');
+    await expect(status(page)).toHaveText(`The Abyss: go down ${floors.length} floors, and see who sits at the bottom.`);
+    await expect(page.locator('[data-menu-meta]').first()).toHaveText(`${floors.length} floors · Best 10 points`);
+    await expect(page.locator('[data-den-starter]')).toHaveText('Nobody yet');
+    await (hasTouch ? playButton(page).tap() : playButton(page).click());
+    await expect(page.locator('[data-label="player"]')).toHaveText('Score');
+    await expect(page.locator('[data-label="opponent"]')).toHaveText('Floor');
+    await page.clock.runFor(3500);
+    await expect(status(page)).toHaveText(`Floor 1, ${floors[0].name}: level 1`);
+    expect(await readBall(page)).toBeNull();
+
+    // A stick comes up under the finger, or the mouse held down, wherever it is.
+    const box = await board(page).boundingBox();
+    const middle = [box.x + box.width / 2, box.y + box.height * 0.7];
+    const stick = page.locator('[data-flight-stick]');
+    await expect(stick).toBeHidden();
+    await page.mouse.move(...middle);
+    await page.mouse.down();
+    await expect(stick).toBeVisible();
+    await page.mouse.move(middle[0] + 40, middle[1]);
+    await page.clock.runFor(1000);
+    await page.mouse.up();
+    await expect(stick).toBeHidden();
+
+    // Walk round and round through what the hero brings down, until there is enough to grow by.
+    const cards = page.locator('[data-cards]');
+    const keys = ['ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp'];
+    const walk = async () => {
+      for (let turn = 0; turn < 160 && !(await cards.isVisible()); turn += 1) {
+        const key = keys[turn % keys.length];
+        await page.keyboard.down(key);
+        await page.clock.runFor(500);
+        await page.keyboard.up(key);
+      }
+    };
+    await walk();
+    await expect(cards).toBeVisible();
+    expect(await readBall(page), 'nothing down there is the white of the ball').toBeNull();
+    await expect(page.locator('[data-cards-level]')).toHaveText('Level 2');
+    await expect(status(page)).toHaveText('Level 2. Choose a card.');
+    await expect(cards.locator('[data-card]:visible')).toHaveCount(3);
+
+    // The game waits for the choice, and does not take a thumb that was only steering for one.
+    const points = page.locator('[data-score="player"]');
+    const first = page.locator('[data-command="card-1"]');
+    const before = await points.textContent();
+    await (hasTouch ? first.tap() : first.click());
+    await expect(cards).toBeVisible();
+    await page.clock.runFor(3000);
+    await expect(points).toHaveText(before);
+    await (hasTouch ? first.tap() : first.click());
+    await expect(cards).toBeHidden();
+    await walk();
+    await expect(page.locator('[data-cards-level]')).toHaveText('Level 3');
+    await page.keyboard.press('2');
+    await expect(cards).toBeHidden();
+
+    // Stand still, and the crowd has the hero in the end.
+    const over = page.getByRole('heading', { name: 'Overrun' });
+
+    for (let elapsed = 0; elapsed < 240_000 && !(await over.isVisible()); elapsed += 1000) {
+      if (await cards.isVisible()) {
+        await page.keyboard.press('1');
+      }
+      await page.clock.runFor(1000);
+    }
+
+    await expect(over).toBeVisible();
+    const final = Number(await page.locator('[data-over-score]').textContent());
+    expect(final).toBeGreaterThan(100);
+    await expect(page.locator('[data-over-wall]')).toHaveText(`points · floor 1 of ${floors.length} · ${floors[0].name}`);
+    await expect(page.locator('[data-over-best-abyss]')).toBeVisible();
+
+    await page.getByRole('button', { name: 'Menu' }).click();
+    await page.reload();
+    await expect(page.locator('[data-menu-meta]').first()).toHaveText(`${floors.length} floors · Best ${final} points`);
+    expect(errors).toEqual([]);
+  });
+
+  test('How to play tells of the hero', async ({ page }) => {
+    await page.goto('/');
+    await page.getByRole('button', { name: 'How to play' }).click();
+    const help = page.getByRole('dialog', { name: 'How to play' });
+
+    await expect(help.getByText('Just walk.')).toBeVisible();
+    await expect(help.getByText('Your paddle is a starship.')).toBeHidden();
+  });
+
+  test.describe('with a den', () => {
+    test.use({ stored: { mode: 'abyss', den: { starter: '', bonds: { gloop: 6, coilback: 1 }, gilded: [], relics: { knuckle: 2, coil: 1 }, worn: [] } } });
+
+    test('the player picks who sets out with them and what they wear, and it is kept', async ({ page, hasTouch }) => {
+      await page.goto('/');
+      const press = (target) => (hasTouch ? target.tap() : target.click());
+      await expect(page.locator('[data-den-count]')).toHaveText('2/8 creatures · 2 relics');
+      await press(page.locator('[data-show-den]'));
+      const den = page.locator('dialog[data-overlay="den"]');
+      await expect(den).toBeVisible();
+      const small = await den.getByRole('button').evaluateAll((all) => all.map((button) => button.getBoundingClientRect()).filter(({ width, height }) => width > 0 && (width < 44 || height < 44)).length);
+      expect(hasTouch ? small : 0, 'every button is fingertip-sized').toBe(0);
+
+      const gloop = den.getByRole('button', { name: /^Gloop/ });
+      const drawn = () => gloop.locator('canvas').evaluate((canvas) => canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data.some((value) => value > 0));
+      await expect.poll(drawn, { message: 'its portrait is drawn' }).toBe(true);
+      await press(gloop);
+      await expect(gloop).toHaveAttribute('aria-pressed', 'true');
+      await press(den.getByRole('button', { name: 'Relics' }));
+      await press(den.getByRole('button', { name: /Brass Knuckle/ }));
+      await expect(den.getByRole('button', { name: /Brass Knuckle/ })).toHaveAttribute('aria-pressed', 'true');
+      await press(den.getByRole('button', { name: 'Done' }));
+      await expect(den).toBeHidden();
+
+      await page.reload();
+      await expect(page.locator('[data-den-starter]')).toHaveText('Gloop');
+      await press(page.locator('[data-show-den]'));
+      await expect(den.getByRole('button', { name: /^Gloop/ })).toHaveAttribute('aria-pressed', 'true');
+    });
+  });
+});
 
 // Warp: the paddle as a racing craft.
 

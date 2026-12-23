@@ -1,7 +1,8 @@
+import { EMPTY_DEN } from '../application/den.js';
 import { validInitials } from '../application/high-scores.js';
 import { CRAFT_SYSTEMS, DIFFICULTIES, MODES, TRACK_IDS, WARP_STEERING_MODES } from '../application/ports.js';
 
-/** @import { CraftSetup, CraftSystem, HangarChoices, MatchStats, Preferences, PreferencesPort } from '../application/ports.js' */
+/** @import { CraftSetup, CraftSystem, DenChoices, HangarChoices, MatchStats, Preferences, PreferencesPort } from '../application/ports.js' */
 
 const STORAGE_KEY = 'ping-pong-lab:preferences';
 
@@ -29,6 +30,9 @@ const DEFAULTS = Object.freeze({
   bestBricks: 0,
   bestNova: 0,
   bestWarp: 0,
+  bestAbyss: 0,
+  deepest: 0,
+  den: EMPTY_DEN,
   tickets: 0,
   hangar: NO_HANGAR,
   warpTimes: Object.freeze([]),
@@ -137,6 +141,38 @@ function sanitizeHangar(value) {
   return { craft: name(hangar.craft), owned: kept };
 }
 
+// Five worlds of creatures and relics would fit in this; the cap only keeps a corrupted entry small.
+const MAX_KEPT = 80;
+
+/**
+ * Counts by name; whatever is not one is left out.
+ *
+ * @param {unknown} value
+ * @param {number} [max]
+ * @returns {Record<string, number>}
+ */
+const tally = (value, max = 9999) => (
+  value !== null && typeof value === 'object'
+    ? Object.fromEntries(Object.entries(value).filter(([key, entry]) => name(key) !== '' && count(entry) > 0).slice(0, MAX_KEPT).map(([key, entry]) => [key, Math.min(count(entry), max)]))
+    : {}
+);
+
+/** @param {unknown} value @returns {string[]} the names in a list, each once */
+const names = (value) => (Array.isArray(value) ? [...new Set(value.map(name).filter((entry) => entry !== ''))].slice(0, MAX_KEPT) : []);
+
+/**
+ * The den as it is shaped. Whether the game still knows a creature or a relic is not known here;
+ * the den itself answers that.
+ *
+ * @param {unknown} value
+ * @returns {DenChoices}
+ */
+function sanitizeDen(value) {
+  const den = /** @type {Record<string, unknown>} */ (value !== null && typeof value === 'object' ? value : {});
+
+  return { starter: name(den.starter), bonds: tally(den.bonds), stages: tally(den.stages, 3), gilded: names(den.gilded), relics: tally(den.relics, 5), worn: names(den.worn).slice(0, 3) };
+}
+
 /**
  * Keeps only well-formed values, so a corrupted or outdated stored entry cannot break the game.
  *
@@ -161,6 +197,9 @@ function sanitize(stored) {
     bestBricks: count(stored.bestBricks),
     bestNova: count(stored.bestNova),
     bestWarp: count(stored.bestWarp),
+    bestAbyss: count(stored.bestAbyss),
+    deepest: Math.min(count(stored.deepest), MAX_COURSES),
+    den: sanitizeDen(stored.den),
     tickets: count(stored.tickets),
     hangar: sanitizeHangar(stored.hangar),
     warpTimes: times(stored.warpTimes),

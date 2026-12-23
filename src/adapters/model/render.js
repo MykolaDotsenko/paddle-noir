@@ -39,7 +39,7 @@ import { ease, fbm, grain, linear, noise } from './noise.js';
  * @property {Uint8ClampedArray} data red, green, blue and alpha of each pixel
  */
 
-export const MATERIAL = Object.freeze({ PAINT: 0, TRIM: 1, DARK: 2, METAL: 3, GLASS: 4, THROAT: 5, GLOW: 6, RED: 7, BARE: 8, HAZARD: 9, HULL: 10, ROCK: 11, WINDOWS: 12, WALL: 13, HOT: 14, MAGMA: 15, GEM: 16 });
+export const MATERIAL = Object.freeze({ PAINT: 0, TRIM: 1, DARK: 2, METAL: 3, GLASS: 4, THROAT: 5, GLOW: 6, RED: 7, BARE: 8, HAZARD: 9, HULL: 10, ROCK: 11, WINDOWS: 12, WALL: 13, HOT: 14, MAGMA: 15, GEM: 16, HIDE: 17, PALE: 18, FIRE: 19 });
 
 /** @typedef {{ color: Rgb | null, metal: number, rough: number, coat: number, panels: number }} Surface */
 
@@ -63,6 +63,9 @@ const SURFACES = Object.freeze([
   { color: [255, 120, 60], metal: 0, rough: 1, coat: 0, panels: 0 },
   { color: null, metal: 0, rough: 0.9, coat: 0.03, panels: 0 },
   { color: null, metal: 0.5, rough: 0.07, coat: 1.6, panels: 0 },
+  { color: null, metal: 0, rough: 0.5, coat: 0.55, panels: 0 },
+  { color: [206, 190, 160], metal: 0, rough: 0.4, coat: 0.5, panels: 0 },
+  { color: [255, 120, 40], metal: 0, rough: 1, coat: 0, panels: 0 },
 ]);
 
 /** What tints a lit window: most are warm, a few floors of each tower are cold. */
@@ -420,6 +423,15 @@ export function render({ mesh, livery, light: world, pose, scale, width, height,
       const material = materials[corner / 3];
       const surface = surfaces[material];
       const pixel = (Math.floor(y / SAMPLES) * width + Math.floor(x / SAMPLES)) * 4;
+
+      if (material === MATERIAL.FIRE) {
+        // A flame: yellow at its heart, red at its edge.
+        sum[pixel] += 1.5;
+        sum[pixel + 1] += 0.07 + 0.55 * facing ** 2.4;
+        sum[pixel + 2] += 0.008 + 0.07 * facing ** 6;
+        sum[pixel + 3] += 1;
+        continue;
+      }
 
       if (material === MATERIAL.THROAT || material === MATERIAL.GLOW || material === MATERIAL.HOT) {
         // Its own light: a throat hottest in its middle, a strip evenly lit.

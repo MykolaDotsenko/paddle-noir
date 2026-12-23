@@ -10,20 +10,25 @@ import {
   togglePause,
 } from '../domain/game.js';
 import { EASE_AFTER, easedConfig, starsFor, unlockedRival } from './career.js';
+import { denView, describeCard, loadoutOfDen, withFriend, withRelic } from './den.js';
 import { FixedStepLoop } from './game-loop.js';
 import { chosenCraft, loadoutOf, ticketsFor } from './hangar.js';
 import { highScores } from './high-scores.js';
 import { interpolateState } from './interpolation.js';
 import { nicknameFor } from './nicknames.js';
 import { GAME_COMMAND, WARP_STEERING_MODES } from './ports.js';
+import { chooseCard } from '../domain/abyss.js';
 import { activateWarpControl, warpControlStatus } from '../domain/warp.js';
 import { WARP_STORY, warpStoryEnding, warpStoryView } from '../domain/warp-story.js';
 
 /**
  * @import { EnemyKind, GameConfig, GameState } from '../domain/types.js'
  * @import {
+ *   AbyssView,
  *   BricksView,
+ *   CardView,
  *   CareerView,
+ *   DenChoices,
  *   FeedbackPort,
  *   FrameScheduler,
  *   GameCommand,
@@ -55,15 +60,18 @@ const GLORY_SECONDS = 0.4;
 /** @type {ReadonlySet<EnemyKind>} */
 const HEAVY = new Set(/** @type {EnemyKind[]} */ (['boss', 'gunship', 'lancer', 'turret']));
 const DRAMA_MIN_SPEED_SHARE = 0.55;
+/** @type {readonly GameCommand[]} */
+const CARDS = [GAME_COMMAND.CARD_1, GAME_COMMAND.CARD_2, GAME_COMMAND.CARD_3];
 
 /**
  * Builds the tuning for the next match from the player's choices. A career rival plays as it
  * always does, power-ups included, unless it has beaten the player twice in a row. Supers are
  * the player's choice in every match, in Bricks, in Nova and in Warp, but never in a Rush run.
- * A Warp cup is flown in the craft the player chose in the hangar, as they tuned it.
+ * A Warp cup is flown in the craft the player chose in the hangar, as they tuned it, and a descent
+ * into the Abyss is made with the creature and the relics they chose in the den.
  *
  * @param {MatchCatalog} catalog
- * @param {{ mode: Mode, difficulty: string, powerUps: boolean, supers?: boolean, rival?: number, losses?: number, hangar?: HangarChoices }} choices
+ * @param {{ mode: Mode, difficulty: string, powerUps: boolean, supers?: boolean, rival?: number, losses?: number, hangar?: HangarChoices, den?: DenChoices }} choices
  * @returns {GameConfig}
  */
 export function buildMatchConfig(catalog, choices) {
@@ -83,6 +91,13 @@ export function buildMatchConfig(catalog, choices) {
     const config = withSupers(catalog.warp, choices.supers);
     return config.warp && choices.hangar
       ? { ...config, warp: { ...config.warp, loadout: loadoutOf(catalog.hangar, choices.hangar) } }
+      : config;
+  }
+
+  if (choices.mode === 'abyss') {
+    const { abyss: config } = catalog;
+    return config.abyss && choices.den
+      ? { ...config, abyss: { ...config.abyss, loadout: loadoutOfDen(config.abyss, choices.den) } }
       : config;
   }
 
@@ -144,6 +159,13 @@ export class GameController {
     this.newBestBricks = false;
     this.newBestNova = false;
     this.newBestWarp = false;
+    this.newBestAbyss = false;
+    /** @type {{ offer: unknown, cards: CardView[] | null }} */
+    this.cardsMemo = { offer: null, cards: null };
+    /** @type {{ den: DenChoices, view: ReturnType<typeof denView> } | null} */
+    this.denMemo = null;
+    /** @type {{ joined: unknown, relics: unknown, view: AbyssView['brought'] } | null} */
+    this.broughtMemo = null;
     /** Tickets the Warp cup just finished paid out. */
     this.warpEarned = 0;
     /** Stars the career match just finished earned. */
@@ -168,8 +190,7 @@ export class GameController {
   connect() {
     this.input.onCommand((command) => this.handleCommand(command));
     this.view.onCommand((command) => this.handleCommand(command));
-    this.input.configure({ players: this.mode === 'duo' ? 2 : 1,
-      ...(this.mode === 'warp' ? { warpSteering: this.preferences.get().warpSteering ?? 'buttons' } : {}) });
+    this.configureInput();
     this.input.connect();
     this.view.connect();
     this.renderer.connect();
@@ -196,6 +217,7 @@ export class GameController {
     this.dramatize(this.state);
     this.recordRally(this.state.longestRally);
     this.recordWarpProgress(this.state);
+    this.recordAbyssFinds(this.state);
 
     if (this.state.phase !== GAME_PHASE.RUNNING) {
       // The match just ended: draw the final state as-is and let the loop idle.
@@ -232,6 +254,20 @@ export class GameController {
           : command === GAME_COMMAND.WARP_GUNS ? 'guns'
             : command === GAME_COMMAND.WARP_ROCKETS ? 'rockets' : 'shield';
       const next = activateWarpControl(this.state, this.config, control);
+      if (next !== this.state) {
+        this.state = next;
+        this.previousState = next;
+        this.announce(next);
+        this.render();
+      }
+      return;
+    }
+
+    const card = CARDS.indexOf(command);
+
+    if (card >= 0) {
+      const next = chooseCard(this.state, this.config, card);
+
       if (next !== this.state) {
         this.state = next;
         this.previousState = next;
@@ -306,6 +342,7 @@ export class GameController {
     this.newBestBricks = false;
     this.newBestNova = false;
     this.newBestWarp = false;
+    this.newBestAbyss = false;
     this.warpEarned = 0;
     this.careerEarned = 0;
     this.rushBefore = null;
@@ -333,13 +370,20 @@ export class GameController {
     this.mode = this.preferences.get().mode;
     this.rival = this.rivalIndex();
     this.config = this.selectedConfig();
-    this.input.configure({ players: this.mode === 'duo' ? 2 : 1,
-      ...(this.mode === 'warp' ? { warpSteering: this.preferences.get().warpSteering ?? 'buttons' } : {}) });
+    this.configureInput();
+  }
+
+  configureInput() {
+    this.input.configure({
+      players: this.mode === 'duo' ? 2 : 1,
+      ...(this.mode === 'warp' ? { warpSteering: this.preferences.get().warpSteering ?? 'buttons' } : {}),
+      ...(this.mode === 'abyss' ? { roam: true } : {}),
+    });
   }
 
   selectedConfig() {
-    const { mode, difficulty, powerUps, supers, careerLosses, hangar } = this.preferences.get();
-    return buildMatchConfig(this.catalog, { mode, difficulty, powerUps, supers, rival: this.rival, losses: careerLosses[this.rival] ?? 0, hangar });
+    const { mode, difficulty, powerUps, supers, careerLosses, hangar, den } = this.preferences.get();
+    return buildMatchConfig(this.catalog, { mode, difficulty, powerUps, supers, rival: this.rival, losses: careerLosses[this.rival] ?? 0, hangar, den });
   }
 
   /**
@@ -372,13 +416,16 @@ export class GameController {
    * Hit-stop on hard hits, and slow motion while a match-point ball flies at a paddle. In
    * Bricks, where returns come thick and fast, the picture stops only for a super fired, a bomb
    * going off and a super landing; in Nova, for the ship hit, a super fired, and a heavy ship
-   * or the boss going down, which is then slowed too; in Warp, for a crash, a super fired and a rival taken down.
+   * or the boss going down, which is then slowed too; in Warp, for a crash, a super fired and a rival
+   * taken down; and in the Abyss for the hero hurt, a champion down, and the Collector.
    *
    * @param {GameState} state
    */
   dramatize(state) {
     for (const event of state.events) {
-      const hard = state.warp
+      const hard = state.abyss
+        ? event.type === 'hero-hit' || event.type === 'foe-rage' || event.type === 'bomb' || (event.type === 'foe-down' && (event.elite || event.kind === 'collector'))
+        : state.warp
         ? (event.type === 'crash' && event.pilot === undefined) || event.type === 'super-fire' || event.type === 'takedown'
         : state.nova
         ? event.type === 'ship-hit' || event.type === 'super-fire' || (event.type === 'enemy-down' && HEAVY.has(event.kind))
@@ -398,7 +445,11 @@ export class GameController {
    * @param {GameState} state
    * @returns {boolean} a boss of the Nova game has just gone down
    */
-  isGlorious({ nova }) {
+  isGlorious({ nova, abyss }) {
+    if (abyss && abyss.glory > 0) {
+      return true;
+    }
+
     return nova !== null && nova.glory > (this.config.nova?.glorySeconds ?? 0) - GLORY_SECONDS;
   }
 
@@ -476,6 +527,32 @@ export class GameController {
     }
   }
 
+  /**
+   * What the hero finds in the Abyss is the player's at once, however the descent goes on: a
+   * creature that comes along, a relic, and how deep they have been.
+   *
+   * @param {GameState} state
+   */
+  recordAbyssFinds(state) {
+    if (!state.abyss) {
+      return;
+    }
+
+    for (const event of state.events) {
+      if (event.type === 'friend-join' || event.type === 'friend-evolve') {
+        this.preferences.set({ den: withFriend(this.preferences.get().den, event) });
+      } else if (event.type === 'relic') {
+        this.preferences.set({ den: withRelic(this.preferences.get().den, event.id) });
+      } else if (event.type === 'serve' || event.type === 'floor' || event.type === 'floor-clear') {
+        const floor = state.abyss.floor + 1 + Number(event.type === 'floor-clear' && event.last);
+
+        if (floor > this.preferences.get().deepest) {
+          this.preferences.set({ deepest: floor });
+        }
+      }
+    }
+  }
+
   /** A race's time, as the course's record if it beats the one before. */
   saveCourseTime() {
     if (!this.courseTime) {
@@ -497,7 +574,7 @@ export class GameController {
   }
 
   /**
-   * Saves the outcome of a finished match: the Rush, Bricks, Nova or Warp record, or the Solo win statistics.
+   * Saves the outcome of a finished match: the Rush, Bricks, Nova, Warp or Abyss record, or the Solo win statistics.
    *
    * @param {GameState} state
    */
@@ -531,6 +608,14 @@ export class GameController {
       if (state.nova.points > this.preferences.get().bestNova) {
         this.newBestNova = true;
         this.preferences.set({ bestNova: state.nova.points });
+      }
+      return;
+    }
+
+    if (state.abyss) {
+      if (state.abyss.points > this.preferences.get().bestAbyss) {
+        this.newBestAbyss = true;
+        this.preferences.set({ bestAbyss: state.abyss.points });
       }
       return;
     }
@@ -631,6 +716,10 @@ export class GameController {
       return { label: 'Race', name: 'The field', proper: false };
     }
 
+    if (this.mode === 'abyss') {
+      return { label: 'Floor', name: 'The Abyss', proper: false };
+    }
+
     if (this.mode === 'career') {
       const { short, name } = this.catalog.career[this.rival];
       return { label: short, name, proper: true };
@@ -660,7 +749,8 @@ export class GameController {
       hits,
       lives,
       // A life won in Bricks shows as one more, not as one already lost.
-      maxLives: this.config.rules.kind === 'match' ? 0 : Math.max(this.config.rules.lives, lives),
+      // One life has nothing to count.
+      maxLives: this.config.rules.kind === 'match' || this.config.rules.kind === 'abyss' ? 0 : Math.max(this.config.rules.lives, lives),
       rally,
       longestRally,
       bestRally,
@@ -676,7 +766,70 @@ export class GameController {
       bricks: this.bricksView(),
       nova: this.novaView(),
       warp: this.warpView(),
+      abyss: this.abyssView(),
     };
+  }
+
+  /** @returns {AbyssView | null} */
+  abyssView() {
+    const { abyss } = this.state;
+    const rules = this.config.abyss;
+
+    if (!abyss || !rules) {
+      return null;
+    }
+
+    const { bestAbyss, deepest, den } = this.preferences.get();
+
+    // The view tells by the object alone whether there are new cards to lay out.
+    if (this.cardsMemo.offer !== abyss.offer) {
+      this.cardsMemo = { offer: abyss.offer, cards: abyss.offer?.map((card) => describeCard(rules, card)) ?? null };
+    }
+
+    if (this.broughtMemo?.joined !== abyss.joined || this.broughtMemo.relics !== abyss.relics) {
+      this.broughtMemo = {
+        joined: abyss.joined,
+        relics: abyss.relics,
+        view: {
+          friends: abyss.joined.map(({ species, stage, gilded }) => ({ name: rules.breeds[species].name, stage, gilded })),
+          relics: abyss.relics.map((id) => rules.relics.find((relic) => relic.id === id)).filter((relic) => relic !== undefined).map(({ name, rarity }) => ({ name, rarity })),
+        },
+      };
+    }
+
+    const { creatures, relics } = this.denSummary(den, rules);
+
+    return {
+      floor: abyss.floor + 1,
+      floors: rules.floors.length,
+      name: rules.floors[abyss.floor].name,
+      points: abyss.points,
+      best: bestAbyss,
+      newBest: this.newBestAbyss,
+      level: abyss.level,
+      kills: abyss.kills,
+      deepest,
+      cards: this.cardsMemo.cards,
+      starter: creatures.find(({ chosen }) => chosen)?.name ?? '',
+      known: creatures.filter(({ known }) => known).length,
+      creatures: creatures.length,
+      relics: relics.filter(({ level }) => level > 0).length,
+      brought: this.broughtMemo.view,
+    };
+  }
+
+  /**
+   * The den as it stands, worked out again only when it has changed.
+   *
+   * @param {DenChoices} den
+   * @param {import('../domain/types.js').AbyssConfig} rules
+   */
+  denSummary(den, rules) {
+    if (this.denMemo?.den !== den) {
+      this.denMemo = { den, view: denView(rules, den) };
+    }
+
+    return this.denMemo.view;
   }
 
   /** @returns {WarpView | null} */
@@ -817,6 +970,10 @@ export class GameController {
       return this.warpStatus(warp);
     }
 
+    if (rules.kind === 'abyss' && this.state.abyss) {
+      return this.abyssStatus();
+    }
+
     const rush = rules.kind === 'rush';
     const opponent = this.opponentName();
     // "computer" and "player 2" read as common nouns mid-sentence; a proper name keeps its case.
@@ -920,5 +1077,33 @@ export class GameController {
     }
 
     return `Race ${race}, ${name}: place ${place}, ${points} points, ${lives} ${lives === 1 ? 'credit' : 'credits'} left`;
+  }
+
+  abyssStatus() {
+    const { phase, abyss } = this.state;
+    const view = this.abyssView();
+
+    if (!abyss || !view) {
+      return '';
+    }
+
+    const { floor, floors, name, points, level } = view;
+
+    if (phase === GAME_PHASE.READY) {
+      return `The Abyss: go down ${floors} floors, and see who sits at the bottom.`;
+    }
+
+    if (phase === GAME_PHASE.PAUSED) {
+      return 'Game paused.';
+    }
+
+    if (phase === GAME_PHASE.GAME_OVER) {
+      return getWinner(this.state) === 'player'
+        ? `The Collector is down — ${points} points.`
+        : `Down on floor ${floor} of ${floors} — ${points} points.`;
+    }
+
+    // Not the points, which tick up all the time: this line is read out.
+    return abyss.offer ? `Level ${level}. Choose a card.` : `Floor ${floor}, ${name}: level ${level}`;
   }
 }

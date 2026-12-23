@@ -2,6 +2,8 @@ import { paintSky, paintSkyline, SKYLINE_HIGH } from './backdrop.js';
 import { paintBlast } from './blast.js';
 import { craftMesh } from './crafts.js';
 import { paintDeep } from './deep-space.js';
+import { depthMesh, DEPTHS } from './depths.js';
+import { paintGround } from './ground.js';
 import { fleetMesh } from './fleet.js';
 import { propMesh, PROPS } from './props.js';
 import { frameOf, render } from './render.js';
@@ -14,7 +16,9 @@ import { frameOf, render } from './render.js';
  * @import { CraftKind } from '../../domain/types.js'
  * @import { View, World } from './backdrop.js'
  * @import { DeepKind } from './deep-space.js'
+ * @import { DepthKind } from './depths.js'
  * @import { FleetKind } from './fleet.js'
+ * @import { FloorLook } from '../../domain/types.js'
  * @import { Mesh } from './mesh.js'
  * @import { Light, Livery, Picture, Pose } from './render.js'
  *
@@ -31,18 +35,19 @@ import { frameOf, render } from './render.js';
  * @typedef {{ what: 'sky', world: World, view: View, scale: number }} SkyOrder
  * @typedef {{ what: 'skyline', world: World, scale: number }} SkylineOrder
  * @typedef {{ what: 'deep', kind: DeepKind, scale: number }} DeepOrder the space round a sector of the Nova game
+ * @typedef {{ what: 'ground', look: FloorLook, scale: number }} GroundOrder a stretch of an Abyss floor, to be laid end to end
  * @typedef {{ what: 'blast', seed: number, scale: number }} BlastOrder a fireball, every frame of it
  *
- * @typedef {object} FigureOrder something that flies in the Nova game
+ * @typedef {object} FigureOrder something that flies in the Nova game, or lives in the Abyss
  * @property {'figure'} what
- * @property {FleetKind} kind
+ * @property {FleetKind | DepthKind} kind
  * @property {number} kit what it carries
  * @property {Livery} livery
  * @property {Light} light
  * @property {Pose} pose
  * @property {number} scale pixels to one of its units
  *
- * @typedef {CraftOrder | FigureOrder | PropOrder | SkyOrder | SkylineOrder | DeepOrder | BlastOrder} Subject
+ * @typedef {CraftOrder | FigureOrder | PropOrder | SkyOrder | SkylineOrder | DeepOrder | GroundOrder | BlastOrder} Subject
  * @typedef {Subject & { id: number }} Order
  *
  * @typedef {Picture & { x: number, y: number }} Taken a picture, and where the middle of what it
@@ -63,6 +68,9 @@ function kept(key, build) {
   meshes.set(key, mesh);
   return mesh;
 }
+
+/** @param {FleetKind | DepthKind} kind @returns {kind is DepthKind} */
+const isDeep = (kind) => kind in DEPTHS;
 
 /**
  * @param {Mesh} mesh
@@ -87,12 +95,14 @@ export function develop(subject) {
       return { x: 0, y: SKYLINE_HIGH * subject.scale, ...paintSkyline(subject.world, subject.scale) };
     case 'deep':
       return { x: 0, y: 0, ...paintDeep(subject.kind, subject.scale) };
+    case 'ground':
+      return { x: 0, y: 0, ...paintGround(subject.look, subject.scale) };
     case 'blast':
       return { x: 0, y: 0, ...paintBlast(subject.seed, subject.scale) };
     case 'craft':
       return pictured(kept(`${subject.kind} ${subject.rockets}`, () => craftMesh(subject.kind, subject.rockets)), subject, subject.pose);
     case 'figure':
-      return pictured(kept(`fleet ${subject.kind} ${subject.kit}`, () => fleetMesh(subject.kind, subject.kit)), subject, subject.pose);
+      return pictured(kept(`fleet ${subject.kind} ${subject.kit}`, () => (isDeep(subject.kind) ? depthMesh(subject.kind, subject.kit) : fleetMesh(subject.kind, subject.kit))), subject, subject.pose);
     default:
       return pictured(kept(subject.kind, () => propMesh(subject.kind)), subject, PROPS[subject.kind]);
   }

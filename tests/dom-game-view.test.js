@@ -154,6 +154,7 @@ function createRoot({ modalDialogs = true } = {}) {
     ['hangarCraft', { 'data-hangar-craft': '' }],
     ['hangarTickets', { 'data-hangar-tickets': '' }],
     ['overTickets', { 'data-over-tickets': '' }],
+    ['overBrought', { 'data-over-brought': '' }],
     ['tutorialBricks', { 'data-for': 'bricks' }],
     ['tutorialMatch', { 'data-for': 'solo career duo' }],
     ['tutorialBall', { 'data-for': 'solo rush career duo bricks' }],
@@ -225,6 +226,7 @@ function createRoot({ modalDialogs = true } = {}) {
     ['overBestBricks', { 'data-over-best-bricks': '' }],
     ['overBestNova', { 'data-over-best-nova': '' }],
     ['overBestWarp', { 'data-over-best-warp': '' }],
+    ['overBestAbyss', { 'data-over-best-abyss': '' }],
     ['overWall', { 'data-over-wall': '' }],
     ['overChampion', { 'data-over-champion': '' }],
     ['continueLine', { 'data-continue': '', 'aria-hidden': 'true' }],
@@ -2129,7 +2131,7 @@ test('every line of the page that belongs to some of the games names games there
   const modes = [...page.matchAll(/data-mode="(\w+)" aria-pressed/g)].map(([, mode]) => mode);
   const named = [...page.matchAll(/data-for="([^"]*)"/g)].map(([, names]) => names.split(' '));
 
-  assert.equal(modes.length, 7);
+  assert.equal(modes.length, 8);
   assert.ok(named.flat().every((name) => modes.includes(name)));
 
   // Each game has something of its own in the menu, and at least three lines of How to play.
@@ -2139,4 +2141,105 @@ test('every line of the page that belongs to some of the games names games there
     assert.equal(own(menu), 1, `${mode} in the menu`);
     assert.ok(own(tutorial) >= 3, `${mode} in How to play`);
   }
+});
+
+// The Abyss: a hero who walks, and the cards they grow by.
+
+const depths = (overrides = {}) => ({ floor: 1, floors: 4, name: 'The Lost Tokens', points: 0, best: 0, newBest: false, level: 1, kills: 0, deepest: 1, cards: null, starter: '', known: 0, creatures: 8, relics: 0, brought: { friends: [], relics: [] }, ...overrides });
+const abyssGame = (overrides = {}) => presentation({ mode: 'abyss', rules: { kind: 'abyss', lives: 1 }, opponent: { label: 'Floor', name: 'The Abyss', proper: false }, lives: 1, maxLives: 0, abyss: depths(), ...overrides });
+const cardOf = (title, more = {}) => ({ kind: 'spark', type: 'arm', title, tag: 'New', text: 'Does it', level: 1, ascended: false, partner: 'Ascends with Haste', ...more });
+
+/** A page that has the cards, the den's card and the stick, which only the Abyss needs. */
+function abyssSetup(preferences = {}) {
+  const made = setup({ preferences: createPreferences({ mode: 'abyss', ...preferences }) });
+  const part = (name) => new FakeElement({ [`data-card-${name}`]: '' });
+  const buttons = [1, 2, 3].map((index) => {
+    const button = new FakeElement({ 'data-card': '', 'data-command': `card-${index}` });
+    button.children.push(...['title', 'tag', 'text', 'partner'].map(part), Object.assign(new FakeElement(), { matches: (selector) => selector === 'canvas' }));
+    return button;
+  });
+  const extra = { cards: new FakeElement({ 'data-cards': '' }), level: new FakeElement({ 'data-cards-level': '' }), starter: new FakeElement({ 'data-den-starter': '' }), count: new FakeElement({ 'data-den-count': '' }) };
+  const all = [...Object.values(extra), ...buttons];
+  const { querySelector, querySelectorAll, contains } = made.dom.root;
+  Object.assign(made.dom.root, {
+    querySelector: (selector) => all.find((element) => element.matches(selector)) ?? querySelector(selector),
+    querySelectorAll: (selector) => [...querySelectorAll(selector), ...all.filter((element) => element.matches(selector))],
+    contains: (element) => all.includes(element) || contains(element),
+  });
+  const signs = [];
+  const view = new DomGameView({ root: made.dom.root, board: made.board, preferences: made.preferences, canVibrate: true, device: made.device, tracks: TRACKS, previewTrack: () => {}, timers: made.timers, sign: (canvas, kind) => signs.push(kind) });
+  const commands = [];
+  view.onCommand((command) => commands.push(command));
+  view.connect();
+  const words = (button, name) => button.querySelector(`[data-card-${name}]`).textContent;
+  return { ...made, ...extra, view, commands, buttons, signs, words };
+}
+
+test('in the Abyss the scoreboard shows the points and the floor, and the menu how deep it goes', () => {
+  const { view, dom, starter, count } = abyssSetup();
+
+  view.render(abyssGame({ abyss: depths({ best: 48600, starter: 'Gloop', known: 3, relics: 1 }) }));
+  assert.equal(dom.menuMeta.textContent, '4 floors · Best 48600 points');
+  assert.deepEqual([starter.textContent, count.textContent], ['Gloop', '3/8 creatures · 1 relic']);
+  view.render(abyssGame({ abyss: depths({ relics: 4 }) }));
+  assert.deepEqual([starter.textContent, count.textContent], ['Nobody yet', '0/8 creatures · 4 relics']);
+
+  view.render(abyssGame({ phase: GAME_PHASE.RUNNING }));
+  view.render(abyssGame({ phase: GAME_PHASE.RUNNING, abyss: depths({ points: 900, floor: 2 }) }));
+  assert.deepEqual([dom.playerScore.textContent, dom.opponentScore.textContent], ['900', '2']);
+  assert.equal(dom.playerScore.classes.has('is-popping'), false);
+});
+
+test('the cards come up with their words and signs, wait out a busy thumb, and go once one is taken', () => {
+  const { view, cards, level, buttons, words, signs, commands, timers } = abyssSetup();
+  const hand = [cardOf('Spark Volley'), cardOf('Starstorm', { level: 6, ascended: true, kind: 'arc' }), cardOf('Might', { type: 'gift', kind: 'might' })];
+
+  view.render(abyssGame({ phase: GAME_PHASE.RUNNING }));
+  view.render(abyssGame({ phase: GAME_PHASE.RUNNING, abyss: depths({ level: 5, cards: hand }) }));
+  assert.equal(cards.hidden, false);
+  assert.equal(level.textContent, 'Level 5');
+  assert.deepEqual(buttons.map((button) => [words(button, 'title'), button.dataset.type]), [['Spark Volley', 'arm'], ['Starstorm', 'ascended'], ['Might', 'gift']]);
+  assert.deepEqual(signs, ['spark', 'arc', 'might']);
+
+  click(buttons[1]);
+  assert.deepEqual(commands, [], 'not in the first moment');
+  timers.fire();
+  click(buttons[1]);
+  assert.deepEqual(commands, [GAME_COMMAND.CARD_2]);
+
+  view.render(abyssGame({ phase: GAME_PHASE.RUNNING, abyss: depths({ level: 5, cards: [cardOf('Hot Snack', { type: 'snack', kind: 'snack' })] }) }));
+  assert.deepEqual(buttons.map(({ hidden }) => hidden), [false, true, true]);
+  view.render(abyssGame({ phase: GAME_PHASE.PAUSED, abyss: depths({ cards: hand }) }));
+  assert.equal(cards.hidden, true, 'and they are out of the way of the pause');
+});
+
+test('the end of a descent says how deep it went and what is the player\'s to keep', () => {
+  const { view, dom } = abyssSetup();
+  const brought = { friends: [{ name: 'Gloop', stage: 1, gilded: false }, { name: 'Gloop', stage: 2, gilded: false }], relics: [{ name: 'Copper Coil', rarity: 'rare' }] };
+
+  view.render(abyssGame({ phase: GAME_PHASE.RUNNING }));
+  view.render(abyssGame({ phase: GAME_PHASE.GAME_OVER, winner: 'opponent', lives: 0, abyss: depths({ points: 7400, floor: 2, name: 'The Cable Roots', best: 7400, newBest: true, brought }) }));
+  assert.deepEqual([dom.overTitle.textContent, dom.overScore.textContent, dom.overWall.textContent], ['Overrun', '7400', 'points · floor 2 of 4 · The Cable Roots']);
+  assert.equal(dom.overDifficulty.textContent, 'The Abyss');
+  assert.deepEqual([dom.overBrought.hidden, dom.overBrought.textContent], [false, 'Yours to keep: Gloop ×2, Copper Coil']);
+  assert.equal(dom.overBestAbyss.hidden, false);
+  assert.equal(dom.continueLine.hidden, false);
+
+  view.render(abyssGame({ phase: GAME_PHASE.RUNNING }));
+  view.render(abyssGame({ phase: GAME_PHASE.GAME_OVER, winner: 'player', abyss: depths({ points: 90000, floor: 4, level: 31, kills: 5120 }) }));
+  assert.deepEqual([dom.overTitle.textContent, dom.overWall.textContent, dom.overBrought.hidden], ['World cleared', 'points · level 31 · 5120 foes down', true]);
+});
+
+test('a descent is shared with how deep it went', async () => {
+  const { view, dom, device } = abyssSetup();
+  const shared = async (result) => {
+    view.render(abyssGame({ phase: GAME_PHASE.RUNNING }));
+    view.render(abyssGame({ phase: GAME_PHASE.GAME_OVER, ...result }));
+    device.shared.length = 0;
+    click(dom.share);
+    await nextTick();
+    return device.shared.at(-1);
+  };
+  assert.equal(await shared({ winner: 'opponent', abyss: depths({ points: 7400, floor: 2 }) }), 'I made 7400 points in the Abyss of Paddle Noir, down to floor 2 of 4. Beat that!');
+  assert.equal(await shared({ winner: 'player', abyss: depths({ points: 90000, floor: 4 }) }), 'I went all the way down the Abyss in Paddle Noir and took down the Collector: 90000 points. Beat that!');
 });

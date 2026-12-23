@@ -164,3 +164,17 @@ test('the fight is felt: a lock, a rocket coming, a hit, a wreck; a miss that wa
 
   assert.deepEqual(calls, [[12, 60, 12], [20, 40, 20, 40, 20], 10, 15, [10, 20, 25], 80, 40, [60, 40, 120], [40, 40, 80, 40, 60], [20, 20, 40, 20, 80], 15, [15, 20, 40]]);
 });
+
+test('in the Abyss the hero\'s hurts and finds are felt, and not the crowd that falls', () => {
+  const { haptics, calls } = setup();
+  const at = { x: 0, y: 0 };
+  const felt = (event) => { const before = calls.length; haptics.handle([{ ...at, ...event }]); return calls.length > before; };
+
+  for (const event of [
+    { type: 'hero-hit', hp: 1 }, { type: 'hero-block' }, { type: 'hero-rise' }, { type: 'foe-down', kind: 'gloop', elite: true }, { type: 'foe-down', kind: 'collector', elite: false }, { type: 'foe-rage', phase: 1 },
+    { type: 'omen-burst', r: 9 }, { type: 'level', level: 2 }, { type: 'card', kind: 'arc', level: 1 }, { type: 'card', kind: 'arc', level: 6 }, { type: 'bomb', r: 9 }, { type: 'friend-join' }, { type: 'friend-evolve' },
+    { type: 'relic', id: 'coin' }, { type: 'hatch-open' }, { type: 'floor-clear' },
+  ]) assert.ok(felt(event), event.type);
+
+  for (const event of [{ type: 'foe-down', kind: 'glimmit', elite: false }, { type: 'foe-hit' }, { type: 'glint', run: 1 }, { type: 'arm', arm: 'spark' }]) assert.ok(!felt(event), event.type);
+});

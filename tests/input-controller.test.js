@@ -526,3 +526,84 @@ test('a flick down rolls the way the finger moves; a slow slide down, and the wa
   assert.deepEqual(stroke([[300, 600, 9000], [300, 560, 9060], [300, 600, 9160]]), [true, undefined], 'up, and back');
   assert.deepEqual(stroke([[300, 560, 11000], [300, 600, 11060], [300, 560, 11160]]), [undefined, 1], 'down, and back, lights no nitro');
 });
+
+// The Abyss: a hero who walks any way.
+
+const pushed = ({ x, y }) => [x, y].map((value) => Math.round(value * 100) / 100);
+
+function roaming() {
+  const made = setup();
+  made.input.configure({ players: 1, roam: true });
+  return { ...made, move: () => pushed(made.input.snapshot().move) };
+}
+
+test('the hero walks by the arrows or W A S D, evenly across, and stops when they are let go', () => {
+  const { window, move } = roaming();
+  assert.deepEqual(move(), [0, 0]);
+
+  assert.equal(press(window, { code: 'KeyW', key: 'ц' }).defaultPrevented, true);
+  assert.deepEqual(move(), [0, -1]);
+  press(window, { code: 'ArrowRight', key: 'ArrowRight' });
+  assert.deepEqual(move(), [0.71, -0.71]);
+  press(window, { code: 'KeyS', key: 's' });
+  assert.deepEqual(move(), [1, 0], 'up and down at once is neither');
+
+  for (const code of ['KeyW', 'ArrowRight', 'KeyS']) release(window, { code });
+  assert.deepEqual(move(), [0, 0]);
+
+  press(window, { code: 'KeyA' });
+  window.dispatchEvent(new Event('blur'));
+  assert.deepEqual(move(), [0, 0], 'and when the window is left');
+});
+
+test('a finger anywhere is a stick: the way it is pushed is the way the hero walks', () => {
+  const { surface, window, move } = roaming();
+  surface.dispatchEvent(pointerEvent('pointerdown', 200, { clientY: 300 }));
+  assert.deepEqual(move(), [0, 0], 'touching alone moves nobody');
+
+  window.dispatchEvent(pointerEvent('pointermove', 203, { clientY: 300 }));
+  surface.dispatchEvent(pointerEvent('pointermove', 203, { clientY: 300 }));
+  assert.deepEqual(move(), [0, 0], 'nor does a trembling thumb');
+
+  surface.dispatchEvent(pointerEvent('pointermove', 212, { clientY: 300 }));
+  const [slow] = move();
+  assert.ok(slow > 0.4 && slow < 0.6);
+
+  surface.dispatchEvent(pointerEvent('pointermove', 200, { clientY: 500 }));
+  assert.deepEqual(move().map(Math.abs), [0, 1]);
+
+  // The stick came along, so a short way back is a turn round.
+  surface.dispatchEvent(pointerEvent('pointermove', 200, { clientY: 420 }));
+  assert.ok(move()[1] < -0.9);
+
+  surface.dispatchEvent(pointerEvent('pointermove', 400, { clientY: 300, pointerId: 2 }));
+  surface.dispatchEvent(pointerEvent('pointerdown', 400, { clientY: 300, pointerId: 2 }));
+  assert.ok(move()[1] < -0.9, 'another finger changes nothing');
+});
+
+test('the stick is let go with the finger, and does not come up under a dialog', () => {
+  const { surface, window, document, move } = roaming();
+  surface.dispatchEvent(pointerEvent('pointerdown', 200, { clientY: 300 }));
+  surface.dispatchEvent(pointerEvent('pointermove', 260, { clientY: 300 }));
+  assert.deepEqual(move(), [1, 0]);
+  for (const target of [surface, window]) target.dispatchEvent(pointerEvent('pointerup', 260, { clientY: 300 }));
+  assert.deepEqual(move(), [0, 0]);
+
+  document.openDialog = {};
+  surface.dispatchEvent(pointerEvent('pointerdown', 200, { clientY: 300 }));
+  surface.dispatchEvent(pointerEvent('pointermove', 260, { clientY: 300 }));
+  assert.deepEqual(move(), [0, 0]);
+});
+
+test('1, 2 and 3 take a card in the Abyss, once a press, and mean nothing elsewhere', () => {
+  const { window, commands, input } = roaming();
+  press(window, { code: 'Digit1', key: '1' });
+  press(window, { code: 'Numpad3', key: '3' });
+  press(window, { code: 'Digit2', key: '2', repeat: true });
+  assert.deepEqual(commands, [GAME_COMMAND.CARD_1, GAME_COMMAND.CARD_3]);
+
+  input.configure({ players: 1 });
+  press(window, { code: 'Digit1', key: '1' });
+  assert.equal(commands.length, 2);
+  assert.equal(input.snapshot().move, undefined);
+});

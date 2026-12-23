@@ -232,6 +232,172 @@
  * @property {number} points
  * @property {number} nextId
  *
+ * @typedef {'glimmit' | 'skitter' | 'gloop' | 'fangle' | 'coilback' | 'emberling' | 'wardstone' | 'tokenjaw'} Species
+ *   a creature of the Abyss game, which may come to fight at the hero's side
+ * @typedef {Species | 'collector'} FoeKind
+ * @typedef {'spark' | 'arc' | 'ember' | 'drones' | 'frost' | 'rebound'} ArmKind what the hero fights
+ *   with: sparks thrown at whatever is nearest, lightning, a ring of fire, drones, a wave of frost,
+ *   and a disc that rebounds from one to the next
+ * @typedef {'might' | 'haste' | 'vigor' | 'stride' | 'magnet' | 'bond'} GiftKind what makes the hero
+ *   stronger: harder hits, quicker ones, health, speed, reach, and stronger friends
+ * @typedef {ArmKind | GiftKind | 'snack'} CardKind
+ *
+ * @typedef {object} Card one of the three the hero is offered on growing a level
+ * @property {CardKind} kind
+ * @property {'arm' | 'gift' | 'snack'} type
+ * @property {number} level the level it would bring it to; one past the top is an ascended arm
+ *
+ * @typedef {object} Hero
+ * @property {number} x
+ * @property {number} y
+ * @property {number} px where they were a step ago
+ * @property {number} py
+ * @property {number} face which way they look, in radians, 0 to the right and a quarter turn down
+ * @property {number} walked how far they have walked, for the picture of it
+ * @property {boolean} moving
+ * @property {number} hp
+ * @property {number} maxHp
+ * @property {number} safe seconds during which nothing can hurt them
+ * @property {number} shield hits a shield still takes
+ *
+ * @typedef {object} Foe
+ * @property {number} id
+ * @property {FoeKind} kind
+ * @property {number} x
+ * @property {number} y
+ * @property {number} px where it was a step ago
+ * @property {number} py
+ * @property {number} vx how it is being thrown, on top of how it walks
+ * @property {number} vy
+ * @property {number} face
+ * @property {number} r
+ * @property {number} hp
+ * @property {number} maxHp
+ * @property {number} speed
+ * @property {number} power what its touch costs
+ * @property {number} chill seconds it stays slowed
+ * @property {number} age
+ * @property {number} stage what it is about: 0 coming on, and then as its kind does
+ * @property {number} actIn seconds to what it does next
+ * @property {number} turns how many of its attacks a boss has made, or how often a foe has acted
+ * @property {boolean} elite a champion, larger and tougher, with a chest
+ * @property {boolean} gilded
+ * @property {boolean} small half of one that came apart
+ *
+ * @typedef {object} Friend a creature at the hero's side
+ * @property {number} id
+ * @property {Species} species
+ * @property {number} stage how far it has evolved, from 1 to 3
+ * @property {boolean} gilded
+ * @property {number} x
+ * @property {number} y
+ * @property {number} px
+ * @property {number} py
+ * @property {number} face
+ * @property {number} actIn seconds to what it does next
+ * @property {number} lunge how far into a strike it is, from 1 to 0, for the picture of it
+ *
+ * @typedef {object} HeroShot
+ * @property {number} id
+ * @property {'spark' | 'friend' | 'drone' | 'disc'} kind
+ * @property {number} x
+ * @property {number} y
+ * @property {number} vx
+ * @property {number} vy
+ * @property {number} radius
+ * @property {number} power
+ * @property {number} life seconds
+ * @property {number} pierce how many more it goes through, or rebounds from
+ * @property {readonly number[]} hits whom it has hit, by their ids
+ *
+ * @typedef {object} FoeShot
+ * @property {number} id
+ * @property {number} x
+ * @property {number} y
+ * @property {number} vx
+ * @property {number} vy
+ * @property {number} radius
+ * @property {number} power
+ * @property {number} life seconds
+ *
+ * @typedef {object} Omen where something is about to come down, shown before it does
+ * @property {number} id
+ * @property {number} x
+ * @property {number} y
+ * @property {number} r
+ * @property {number} left seconds
+ * @property {number} total
+ * @property {number} power
+ *
+ * @typedef {object} Puddle what slows and burns whatever wades into it
+ * @property {number} id
+ * @property {number} x
+ * @property {number} y
+ * @property {number} r
+ * @property {number} life seconds
+ * @property {number} power each quarter of a second
+ *
+ * @typedef {{ id: number, x: number, y: number, worth: number, drawn: boolean }} Glint a spark of
+ *   what a foe was, which the hero grows by; drawn once it is on its way to them
+ * @typedef {'soul' | 'chest' | 'heart' | 'lodestone' | 'bomb'} FindKind
+ *
+ * @typedef {object} Find something lying there to be walked over
+ * @property {number} id
+ * @property {FindKind} kind
+ * @property {number} x
+ * @property {number} y
+ * @property {Species | null} species whose soul it is
+ * @property {boolean} gilded
+ *
+ * @typedef {{ x: number, y: number, r: number, look: number }} Post something in the way
+ *
+ * @typedef {object} Cabinet an old machine that wakes, and gives something, once the hero has stood by it a while
+ * @property {number} x
+ * @property {number} y
+ * @property {number} lit from 0 to 1
+ * @property {FindKind} holds
+ *
+ * @typedef {object} AbyssState The floor the hero is on in the Abyss game, and the descent it is part of.
+ * @property {number} floor from 0
+ * @property {number} time seconds on this floor
+ * @property {number} clock seconds the whole descent has taken
+ * @property {number} calm seconds before the floor stirs
+ * @property {number} glory seconds since a boss went down that it still savors
+ * @property {Hero} hero
+ * @property {readonly Foe[]} foes
+ * @property {readonly Friend[]} friends
+ * @property {readonly HeroShot[]} shots
+ * @property {readonly FoeShot[]} fire
+ * @property {readonly Omen[]} omens
+ * @property {readonly Puddle[]} puddles
+ * @property {readonly Glint[]} glints
+ * @property {readonly Find[]} finds
+ * @property {readonly Post[]} posts
+ * @property {readonly Cabinet[]} cabinets
+ * @property {{ x: number, y: number, open: boolean }} hatch the way down
+ * @property {number} level
+ * @property {number} xp towards the next level
+ * @property {number} need what that takes
+ * @property {number} owed levels grown whose card is still to be chosen
+ * @property {readonly Card[] | null} offer the cards to choose from; everything holds still for them
+ * @property {Readonly<Partial<Record<ArmKind, number>>>} arms the level of each the hero has
+ * @property {Readonly<Partial<Record<GiftKind, number>>>} gifts
+ * @property {Readonly<Record<ArmKind, number>>} ready seconds until each arm strikes again
+ * @property {number} tick seconds until what burns burns again
+ * @property {number} spawnIn
+ * @property {number} soulIn seconds of the fight until the next foe to fall leaves its soul
+ * @property {number} heartIn the same, for a heart
+ * @property {number} sent how many of the floor's champions and surges have come
+ * @property {number} kills
+ * @property {number} run glints gathered in quick succession
+ * @property {number} runLeft seconds before that is forgotten
+ * @property {number} points
+ * @property {boolean} risen whether the hero has been given their second chance
+ * @property {readonly { species: Species, gilded: boolean, stage: number }[]} joined who came along, in order
+ * @property {readonly string[]} relics what the chests held, by id
+ * @property {number} nextId
+ * @property {number} blend how far a frame is between the step before and this one, for the picture
+ *
  * @typedef {'bolt' | 'super' | 'blast' | 'ram'} DownCause
  *
  * @typedef {'ring' | 'pad' | 'ramp' | 'gate' | 'crate' | 'cell' | 'mine' | 'debris' | 'cargo'
@@ -460,6 +626,37 @@
  *   | { type: 'shockwave', z: number, x: number }
  *   | { type: 'final-stretch' }
  *   | { type: 'race-finish', race: number, place: number, points: number, qualified: boolean, last: boolean, margin: number }
+ *   | { type: 'floor', floor: number, name: string, whisper: string }
+ *   | { type: 'surge', name: string }
+ *   | { type: 'foe-arrive', kind: FoeKind, name: string, x: number, y: number }
+ *   | { type: 'foe-hit', id: number, kind: FoeKind, x: number, y: number, r: number }
+ *   | { type: 'foe-down', id: number, kind: FoeKind, x: number, y: number, r: number, elite: boolean, gilded: boolean }
+ *   | { type: 'foe-gone', kind: FoeKind, x: number, y: number }
+ *   | { type: 'foe-shot', kind: FoeKind, x: number, y: number, count: number }
+ *   | { type: 'omen', x: number, y: number, r: number }
+ *   | { type: 'omen-burst', x: number, y: number, r: number }
+ *   | { type: 'boss-act', act: string, x: number, y: number }
+ *   | { type: 'foe-rage', phase: number, x: number, y: number }
+ *   | { type: 'hero-hit', x: number, y: number, hp: number }
+ *   | { type: 'hero-block', x: number, y: number }
+ *   | { type: 'hero-shield', x: number, y: number }
+ *   | { type: 'hero-heal', x: number, y: number, amount: number }
+ *   | { type: 'hero-rise', x: number, y: number }
+ *   | { type: 'arm', arm: ArmKind, x: number, y: number, r?: number, ascended: boolean, targets?: readonly { x: number, y: number }[] }
+ *   | { type: 'disc-bounce', x: number, y: number, left: number }
+ *   | { type: 'friend-act', species: Species, x: number, y: number, r?: number, targets?: readonly { x: number, y: number }[] }
+ *   | { type: 'glint', run: number, x: number, y: number }
+ *   | { type: 'level', level: number, x: number, y: number }
+ *   | { type: 'card', kind: CardKind, level: number, x: number, y: number }
+ *   | { type: 'find-spawn', kind: FindKind, x: number, y: number }
+ *   | { type: 'find', kind: FindKind, x: number, y: number }
+ *   | { type: 'bomb', x: number, y: number, r: number }
+ *   | { type: 'friend-join', species: Species, stage: number, gilded: boolean, sent: boolean, x: number, y: number }
+ *   | { type: 'friend-evolve', species: Species, stage: number, gilded: boolean, x: number, y: number }
+ *   | { type: 'relic', id: string, x: number, y: number }
+ *   | { type: 'cabinet', x: number, y: number }
+ *   | { type: 'hatch-open', x: number, y: number }
+ *   | { type: 'floor-clear', floor: number, bonus: number, last: boolean }
  *   | { type: 'game-over', winner: Side, super?: SuperKind }} GameEvent
  *   A paddle-hit's `super` is the super that return fired and `saved` the one it answered; a
  *   point's and a game-over's `super` is the super that scored it. A boss-phase is a final boss
@@ -506,6 +703,7 @@
  * @property {BricksState | null} bricks The Bricks game's wall; null in every other mode.
  * @property {NovaState | null} nova The Nova game's space; null in every other mode.
  * @property {WarpState | null} warp The Warp game's race; null in every other mode.
+ * @property {AbyssState | null} abyss The Abyss game's descent; null in every other mode.
  * @property {number} seed State of the deterministic random source.
  * @property {readonly GameEvent[]} events What happened in the transition that produced this state.
  *
@@ -518,8 +716,10 @@
  *   Warp, a bar of nitro; in Nova, its super. A press, not a hold: true for one step.
  * @property {number} [roll] Which way the player has just asked their craft to roll, in Warp and
  *   in Nova: -1 to the left, 1 to the right. A press too: for one step.
+ * @property {{ x: number, y: number }} [move] Which way the player walks, in the Abyss game, and how
+ *   fast: a vector no longer than 1.
  *
- * @typedef {{ kind: 'match', winningScore: number } | { kind: 'rush', lives: number } | { kind: 'bricks', lives: number } | { kind: 'nova', lives: number } | { kind: 'warp', lives: number }} Rules
+ * @typedef {{ kind: 'match', winningScore: number } | { kind: 'rush', lives: number } | { kind: 'bricks', lives: number } | { kind: 'nova', lives: number } | { kind: 'warp', lives: number } | { kind: 'abyss', lives: number }} Rules
  *
  * @typedef {'line' | 'snake' | 'left' | 'right' | 'vee' | 'pincer' | 'scatter'} Formation
  *
@@ -699,6 +899,74 @@
  * @property {number} mineEvery seconds between the mines a miner drops
  * @property {number} maxDrops mines a miner may have lying ahead of the player at once
  * @property {number} calmSeconds the pause after a race before the next one's start lights
+ *
+ * @typedef {object} Herd whom a floor sends, and from when
+ * @property {Species} kind
+ * @property {number} from seconds into the floor
+ * @property {number} weight how often, next to the others
+ *
+ * @typedef {object} Arrival
+ * @property {number} at seconds into the floor
+ * @property {'champion' | 'surge' | 'runner'} what a champion, many at once, or a tokenjaw with its chest
+ * @property {Species} kind
+ * @property {number} [count]
+ *
+ * @typedef {'tokens' | 'roots' | 'vault' | 'seat'} FloorLook
+ *
+ * @typedef {object} FloorLayout
+ * @property {string} name
+ * @property {string} whisper a line of the story
+ * @property {FloorLook} look
+ * @property {number} width
+ * @property {number} height
+ * @property {number} seconds until the hatch opens; 0 where a boss holds it shut
+ * @property {readonly [number, number]} crowd how many foes are about, as it begins and as the hatch opens
+ * @property {number} armor what its foes' health is multiplied by
+ * @property {number} fury what their touch is
+ * @property {number} posts
+ * @property {number} cabinets
+ * @property {readonly Herd[]} herds
+ * @property {readonly Arrival[]} arrivals
+ * @property {boolean} boss
+ *
+ * @typedef {object} Breed what a kind of foe is like
+ * @property {string} name
+ * @property {number} hp
+ * @property {number} speed
+ * @property {number} power
+ * @property {number} r
+ * @property {number} worth points
+ * @property {number} glints what it leaves for the hero to grow by
+ *
+ * @typedef {object} ArmLayout what an arm does at each of its levels, the ascended one last
+ * @property {string} name
+ * @property {string} ascended its name once it has
+ * @property {GiftKind} partner the gift it takes to ascend
+ * @property {readonly number[]} every seconds between strikes
+ * @property {readonly number[]} power
+ * @property {readonly number[]} count
+ * @property {readonly number[]} reach
+ *
+ * @typedef {'common' | 'rare' | 'epic' | 'legendary'} Rarity
+ * @typedef {object} Relic
+ * @property {string} id
+ * @property {string} name
+ * @property {Rarity} rarity
+ * @property {string} blurb what it does, with # for how much
+ * @property {readonly number[]} amount by level
+ *
+ * @typedef {object} AbyssLoadout what the player takes down with them
+ * @property {Readonly<Record<string, number>>} relics the levels of those they wear, by id
+ * @property {{ species: Species, stage: number, gilded: boolean } | null} friend
+ *
+ * @typedef {object} AbyssConfig How the Abyss game plays.
+ * @property {readonly FloorLayout[]} floors
+ * @property {Readonly<Record<FoeKind, Breed>>} breeds
+ * @property {Readonly<Record<ArmKind, ArmLayout>>} arms
+ * @property {Readonly<Record<GiftKind, { name: string, amount: number }>>} gifts
+ * @property {readonly Relic[]} relics
+ * @property {Readonly<Record<Rarity, number>>} rarities how often a chest holds each, in shares of a hundred
+ * @property {AbyssLoadout} loadout
  *
  * @typedef {object} NovaConfig How the Nova game plays.
  * @property {readonly SectorLayout[]} sectors
@@ -884,6 +1152,7 @@
  * @property {BricksConfig | null} bricks The Bricks game's wall and rules; null in every other mode.
  * @property {NovaConfig | null} nova The Nova game's sectors and rules; null in every other mode.
  * @property {WarpConfig | null} warp The Warp game's cup and rules; null in every other mode.
+ * @property {AbyssConfig | null} abyss The Abyss game's floors and rules; null in every other mode.
  */
 
 export {};

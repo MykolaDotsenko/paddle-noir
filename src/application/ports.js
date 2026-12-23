@@ -2,7 +2,7 @@
  * Contracts between the application core and its adapters. Adapters implement these
  * shapes and receive them at the composition root; the core never imports an adapter.
  *
- * @import { CraftKind, GameConfig, GameEvent, GamePhase, GameState, InputSnapshot, Modifiers, Rules, Side } from '../domain/types.js'
+ * @import { CardKind, CraftKind, GameConfig, GameEvent, GamePhase, GameState, InputSnapshot, Modifiers, Rules, Side } from '../domain/types.js'
  */
 
 /** The commands adapters may send to the application. */
@@ -27,6 +27,10 @@ export const GAME_COMMAND = Object.freeze({
   WARP_ROCKETS: 'warp-rockets',
   WARP_SHIELD: 'warp-shield',
   WARP_STEERING_CYCLE: 'warp-steering-cycle',
+  /** Take the first, the second or the third card on offer in the Abyss game. */
+  CARD_1: 'card-1',
+  CARD_2: 'card-2',
+  CARD_3: 'card-3',
 });
 
 /** @type {readonly Difficulty[]} */
@@ -37,7 +41,7 @@ export const DIFFICULTIES = Object.freeze(['easy', 'normal', 'hard']);
 export const WARP_STEERING_MODES = Object.freeze(['drag', 'buttons', 'stick']);
 
 /** @type {readonly Mode[]} */
-export const MODES = Object.freeze(['solo', 'rush', 'duo', 'career', 'bricks', 'nova', 'warp']);
+export const MODES = Object.freeze(['solo', 'rush', 'duo', 'career', 'bricks', 'nova', 'warp', 'abyss']);
 
 /**
  * The systems of a Warp craft that the hangar tunes, in the order it lists them.
@@ -56,9 +60,10 @@ export const TRACK_IDS = Object.freeze(['neon', 'arena', 'anthem', 'contender', 
  * @typedef {(command: GameCommand) => void} CommandHandler
  * @typedef {'easy' | 'normal' | 'hard'} Difficulty
  * @typedef {'drag' | 'buttons' | 'stick'} WarpSteeringMode
- * @typedef {'solo' | 'rush' | 'duo' | 'career' | 'bricks' | 'nova' | 'warp'} Mode Solo against the computer,
+ * @typedef {'solo' | 'rush' | 'duo' | 'career' | 'bricks' | 'nova' | 'warp' | 'abyss'} Mode Solo against the computer,
  *   a Rush survival run, two people, the career ladder of rivals, Bricks, the paddle against a
- *   wall, Nova, the paddle as a starship, or Warp, the paddle as a racing craft.
+ *   wall, Nova, the paddle as a starship, Warp, the paddle as a racing craft,
+ *   or the Abyss, a descent under the arcade.
  * @typedef {'neon' | 'arena' | 'anthem' | 'contender' | 'iron' | 'eurodance' | 'rave' | 'trance' | 'rondo' | 'cancan' | 'ode' | 'shchedryk' | 'outlaw' | 'redline' | 'rift-rock'} TrackId
  *
  * @typedef {'engine' | 'nitro' | 'grip' | 'armor' | 'guns'} CraftSystem
@@ -91,6 +96,24 @@ export const TRACK_IDS = Object.freeze(['neon', 'arena', 'anthem', 'contender', 
  *   fragments is earned by recovering that many fragments of the Warp story's signal
  * @property {number} pointsPerTicket points of a cup that pay out a ticket
  *
+ * @typedef {object} DenChoices What the player has brought up from the Abyss.
+ * @property {string} starter the creature that sets out with them; '' for none
+ * @property {Readonly<Record<string, number>>} bonds how many times each creature has come along
+ * @property {Readonly<Record<string, number>>} stages how far each has ever evolved
+ * @property {readonly string[]} gilded the creatures that have come along gilded
+ * @property {Readonly<Record<string, number>>} relics the level of each relic found, by id
+ * @property {readonly string[]} worn those the player wears, the one worn longest first
+ *
+ * @typedef {object} CardView A card as the player reads it.
+ * @property {CardKind} kind
+ * @property {'arm' | 'gift' | 'snack'} type
+ * @property {string} title
+ * @property {string} tag New, its level, or Ascend
+ * @property {string} text
+ * @property {number} level
+ * @property {boolean} ascended
+ * @property {string} partner what it goes with
+ *
  * @typedef {object} MatchStats Solo results, kept across visits.
  * @property {number} matches
  * @property {number} wins
@@ -114,6 +137,9 @@ export const TRACK_IDS = Object.freeze(['neon', 'arena', 'anthem', 'contender', 
  * @property {number} bestBricks most points in a Bricks game
  * @property {number} bestNova most points in a Nova game
  * @property {number} bestWarp most points in a Warp cup
+ * @property {number} bestAbyss most points in an Abyss descent
+ * @property {number} deepest the deepest floor ever reached there, counted from 1; one past the last once the world was cleared
+ * @property {DenChoices} den what the player has brought up from there
  * @property {number} tickets what the cabinet has paid out for Warp cups, to spend in the hangar
  * @property {HangarChoices} hangar the crafts the player owns, how each is set up, and which they fly
  * @property {readonly number[]} warpTimes the best time on each Warp course, in seconds, 0 for none
@@ -150,6 +176,7 @@ export const TRACK_IDS = Object.freeze(['neon', 'arena', 'anthem', 'contender', 
  * @property {GameConfig} bricks
  * @property {GameConfig} nova
  * @property {GameConfig} warp
+ * @property {GameConfig} abyss
  * @property {HangarCatalog} hangar the crafts, tuning and paint the Warp game's hangar offers
  * @property {readonly Rival[]} career the career ladder, from the first rival to the last boss
  * @property {readonly HighScore[]} highScores the Rush high-score table as the arcade left it, best first
@@ -220,6 +247,23 @@ export const TRACK_IDS = Object.freeze(['neon', 'arena', 'anthem', 'contender', 
  * @property {number} tickets what the player has to spend in the hangar
  * @property {number} earned the tickets the cup just finished paid out
  *
+ * @typedef {object} AbyssView How an Abyss descent stands.
+ * @property {number} floor the floor the hero is on, counted from 1
+ * @property {number} floors
+ * @property {string} name the floor's name
+ * @property {number} points
+ * @property {number} best the most points the player ever made
+ * @property {boolean} newBest whether the descent just finished set a new record
+ * @property {number} level
+ * @property {number} kills
+ * @property {number} deepest the deepest floor ever reached; one past the last once the world was cleared
+ * @property {readonly CardView[] | null} cards those to choose from now
+ * @property {string} starter the creature that sets out with the hero, by name; '' for none
+ * @property {number} known creatures that have ever come along
+ * @property {number} creatures how many there are
+ * @property {number} relics relics ever found
+ * @property {{ friends: readonly { name: string, stage: number, gilded: boolean }[], relics: readonly { name: string, rarity: string }[] }} brought what this descent has brought up
+ *
  * @typedef {object} Presentation What the view shows around the board.
  * @property {GamePhase} phase
  * @property {Mode} mode
@@ -246,10 +290,12 @@ export const TRACK_IDS = Object.freeze(['neon', 'arena', 'anthem', 'contender', 
  * @property {BricksView | null} bricks in Bricks
  * @property {NovaView | null} nova in Nova
  * @property {WarpView | null} warp in Warp
+ * @property {AbyssView | null} abyss in the Abyss
  *
  * @typedef {object} InputPort
  * @property {(handler: CommandHandler) => void} onCommand
- * @property {(layout: { players: 1 | 2, warpSteering?: WarpSteeringMode }) => void} configure how many people steer paddles and Warp control mode
+ * @property {(layout: { players: 1 | 2, warpSteering?: WarpSteeringMode, roam?: boolean }) => void} configure how many people
+ *   steer paddles, the Warp control mode, and whether the player walks any way rather than steers
  * @property {() => InputSnapshot} snapshot
  * @property {() => void} connect
  * @property {() => void} disconnect

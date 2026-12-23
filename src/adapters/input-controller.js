@@ -18,6 +18,20 @@ const BRIDGE_KEYS = Object.freeze(new Map([
   ['KeyF', GAME_COMMAND.WARP_SHIELD],
 ]));
 const ABILITY_KEYS = new Set(['KeyE']);
+/** The cards of the Abyss game, by their place. */
+const CARD_KEYS = Object.freeze(new Map([
+  ['Digit1', GAME_COMMAND.CARD_1], ['Numpad1', GAME_COMMAND.CARD_1],
+  ['Digit2', GAME_COMMAND.CARD_2], ['Numpad2', GAME_COMMAND.CARD_2],
+  ['Digit3', GAME_COMMAND.CARD_3], ['Numpad3', GAME_COMMAND.CARD_3],
+]));
+/** Where the hero of the Abyss game walks with each key held. */
+/** @type {ReadonlyMap<string, readonly [number, number]>} */
+const WALK_KEYS = new Map(/** @type {[string, readonly [number, number]][]} */ ([
+  ['ArrowLeft', [-1, 0]], ['KeyA', [-1, 0]], ['ArrowRight', [1, 0]], ['KeyD', [1, 0]],
+  ['ArrowUp', [0, -1]], ['KeyW', [0, -1]], ['ArrowDown', [0, 1]], ['KeyS', [0, 1]],
+]));
+const WALK_RADIUS = 46;
+const WALK_DEAD = 5;
 const SWIPE_UP_PIXELS = 34;
 // A roll, in Warp: the same way steered twice within this long, a key, or a flick down, which
 // must fall this far this fast. A finger that has just flicked one way comes back without
@@ -133,6 +147,12 @@ export class InputController {
     /** @type {{ pointerId: number, x: number, y: number, radius: number } | null} */
     this.stick = null;
     this.stickAxis = 0;
+    /** Whether the player walks any way, as in the Abyss game, rather than steers a paddle. */
+    this.roam = false;
+    /** @type {Set<string>} the walking keys held */
+    this.walking = new Set();
+    /** @type {{ x: number, y: number }} which way the stick is pushed, and how far, up to 1 */
+    this.push = { x: 0, y: 0 };
     /** @type {HTMLElement | null} */
     this.stickIndicator = this.surface.querySelector?.('[data-flight-stick]') ?? null;
     /** @type {HTMLElement | null} */
@@ -160,15 +180,17 @@ export class InputController {
    * With two players, touches on the top half of the board steer the top paddle and the
    * rest steer the bottom one; with one, every touch steers the bottom paddle.
    *
-   * @param {{ players: 1 | 2, warpSteering?: import('../application/ports.js').WarpSteeringMode }} layout
+   * @param {{ players: 1 | 2, warpSteering?: import('../application/ports.js').WarpSteeringMode, roam?: boolean }} layout
    */
-  configure({ players, warpSteering = 'drag' }) {
-    if (players !== this.players || warpSteering !== this.warpSteering) {
+  configure({ players, warpSteering = 'drag', roam = false }) {
+    if (players !== this.players || warpSteering !== this.warpSteering || roam !== this.roam) {
       this.player.release();
       this.clearFlightTouch();
     }
     this.players = players;
     this.warpSteering = warpSteering;
+    this.roam = roam;
+    this.walking.clear();
     this.opponent.release();
   }
 
@@ -176,6 +198,7 @@ export class InputController {
     this.turnTouches.clear();
     this.stick = null;
     this.stickAxis = 0;
+    this.push = { x: 0, y: 0 };
     if (this.stickIndicator) this.stickIndicator.hidden = true;
     if (this.stickKnob) this.stickKnob.style.transform = '';
   }
@@ -290,12 +313,26 @@ export class InputController {
       return;
     }
 
-    if (this.steerByKey(event, true)) {
+    if (this.roam && WALK_KEYS.has(event.code)) {
+      this.walking.add(event.code);
       event.preventDefault();
       return;
     }
 
-    if (ACTION_KEYS.has(event.code)) {
+    if (this.roam && CARD_KEYS.has(event.code)) {
+      if (!event.repeat) {
+        this.commandHandler(/** @type {import('../application/ports.js').GameCommand} */ (CARD_KEYS.get(event.code)));
+      }
+      event.preventDefault();
+      return;
+    }
+
+    if (!this.roam && this.steerByKey(event, true)) {
+      event.preventDefault();
+      return;
+    }
+
+    if (!this.roam && ACTION_KEYS.has(event.code)) {
       // Held down, it asks once.
       this.action ||= !event.repeat;
       event.preventDefault();
@@ -340,6 +377,7 @@ export class InputController {
   /** @param {KeyboardEvent} event */
   handleKeyUp(event) {
     // Releases are honored even while a modifier is held, so no key can get stuck.
+    this.walking.delete(event.code);
     this.steerByKey(event, false);
   }
 
@@ -347,6 +385,7 @@ export class InputController {
   handleFocusLoss() {
     this.player.release();
     this.opponent.release();
+    this.walking.clear();
     this.action = false;
     this.roll = 0;
     this.clearFlightTouch();
@@ -381,6 +420,11 @@ export class InputController {
    * @param {boolean} isPress a press (click or tap) always takes over steering
    */
   handlePointer(event, isPress) {
+    if (this.roam) {
+      this.handleWalk(event, isPress);
+      return;
+    }
+
     // Touch modes are reserved for Warp. The rest of the cabinet retains its
     // original absolute drag, hover-mouse and keyboard controls.
     if (this.warpSteering !== 'drag' && this.players === 1) {
@@ -472,6 +516,81 @@ export class InputController {
   }
 
   /**
+   * A stick under the finger, wherever it comes down: the hero walks the way it is pushed. A
+   * finger that goes farther than the stick reaches takes it along, so turning back is always
+   * a short way.
+   *
+   * @param {PointerEvent} event
+   * @param {boolean} isPress
+   */
+  handleWalk(event, isPress) {
+    if (isPress) {
+      if (this.stick || this.dialogOpen() || isInteractiveTarget(event.target)) {
+        return;
+      }
+
+      this.stick = { pointerId: event.pointerId, x: event.clientX, y: event.clientY, radius: WALK_RADIUS };
+      this.push = { x: 0, y: 0 };
+      this.showStick(0, 0);
+      event.preventDefault?.();
+      return;
+    }
+
+    if (!this.stick || event.pointerId !== this.stick.pointerId) {
+      return;
+    }
+
+    let dx = event.clientX - this.stick.x;
+    let dy = event.clientY - this.stick.y;
+    const far = Math.hypot(dx, dy);
+
+    if (far > WALK_RADIUS) {
+      const over = 1 - WALK_RADIUS / far;
+      this.stick.x += dx * over;
+      this.stick.y += dy * over;
+      dx -= dx * over;
+      dy -= dy * over;
+    }
+
+    // Full speed well before the edge: nobody wants to creep in there.
+    const share = far < WALK_DEAD ? 0 : Math.min(1, far / (WALK_RADIUS * 0.5));
+    this.push = share === 0 ? { x: 0, y: 0 } : { x: ((event.clientX - this.stick.x) / Math.hypot(dx, dy)) * share, y: ((event.clientY - this.stick.y) / Math.hypot(dx, dy)) * share };
+    this.showStick(dx, dy);
+  }
+
+  /** @param {number} dx @param {number} dy how far its thumb is from its middle, in CSS pixels */
+  showStick(dx, dy) {
+    if (this.stick && this.stickIndicator) {
+      const rect = this.board.getBoundingClientRect();
+      this.stickIndicator.style.left = `${this.stick.x - rect.left}px`;
+      this.stickIndicator.style.top = `${this.stick.y - rect.top}px`;
+      this.stickIndicator.hidden = false;
+    }
+
+    if (this.stickKnob) {
+      this.stickKnob.style.transform = `translate3d(${dx * 0.8}px, ${dy * 0.8}px, 0)`;
+    }
+  }
+
+  /** @returns {{ x: number, y: number }} which way the player walks now, by the stick or by the keys */
+  walk() {
+    if (this.stick) {
+      return this.push;
+    }
+
+    let [x, y] = [0, 0];
+
+    for (const key of this.walking) {
+      const [dx, dy] = WALK_KEYS.get(key) ?? [0, 0];
+      x += dx;
+      y += dy;
+    }
+
+    const long = Math.hypot(Math.sign(x), Math.sign(y)) || 1;
+    return { x: Math.sign(x) / long, y: Math.sign(y) / long };
+  }
+
+  /**
    * Whether a pointer asks for the player's extra: a mouse by its click, a finger by a swipe
    * up, measured from the lowest point of its stroke, so steering along the rail never asks.
    *
@@ -541,6 +660,7 @@ export class InputController {
     if (this.stick?.pointerId === event.pointerId) {
       this.stick = null;
       this.stickAxis = 0;
+      this.push = { x: 0, y: 0 };
       if (this.stickIndicator) this.stickIndicator.hidden = true;
       if (this.stickKnob) this.stickKnob.style.transform = '';
     }
@@ -561,6 +681,10 @@ export class InputController {
    * @returns {InputSnapshot}
    */
   snapshot() {
+    if (this.roam) {
+      return { horizontalAxis: 0, pointerX: null, opponentAxis: 0, opponentPointerX: null, move: this.walk() };
+    }
+
     const snapshot = {
       horizontalAxis: this.stick ? this.stickAxis
         : Math.max(-1, Math.min(1, this.player.axis + [...this.turnTouches.values()].reduce((a, b) => a + b, 0))),

@@ -54,6 +54,13 @@ export function comboNote(combo) {
  * @property {number} [delay] seconds from now
  */
 
+/** What happens dozens of times a second in the Abyss game. */
+/** @type {ReadonlySet<string>} */
+const CROWDED = new Set(['foe-down', 'foe-shot', 'glint', 'arm', 'friend-act', 'disc-bounce', 'omen', 'omen-burst', 'hero-hit']);
+
+/** A champion or the Collector going down is always heard, whoever fell with them. @param {GameEvent} event */
+const isGrand = (event) => event.type === 'foe-down' && (event.elite || event.kind === 'collector');
+
 /** What each grain of stardust caught in one go chimes: a scale with no wrong notes, going up. */
 const DUST_SCALE = Object.freeze([523, 587, 659, 784, 880, 1047, 1175, 1319, 1568, 1760, 2093].map((note) => note * 1.5));
 
@@ -78,6 +85,8 @@ export class SoundBoard {
     /** @type {GainNode | null} */
     this.master = null;
     this.cameoCue = new CameoCue();
+    /** @type {Map<string, number>} until when each busy sound of the Abyss is not made again */
+    this.resting = new Map();
   }
 
   /**
@@ -102,6 +111,8 @@ export class SoundBoard {
     let knocks = 0;
     let wrecks = 0;
     let grains = 0;
+    /** @type {Set<string>} what the Abyss has sounded this step: each once, however many there are */
+    const heard = new Set();
 
     for (const event of events) {
       if (
@@ -109,6 +120,7 @@ export class SoundBoard {
         || (event.type === 'bolt-fire' && (volleys += 1) > 1)
         || (event.type === 'enemy-down' && (downs += 1) > BREAKS_PER_STEP)
         || ((event.type === 'enemy-hit' || event.type === 'enemy-fire') && (knocks += 1) > 1)
+        || (CROWDED.has(event.type) && !isGrand(event) && heard.size === heard.add(event.type).size)
         || (event.type === 'dust' && (grains += 1) > 1)
         || (event.type === 'crash' && event.pilot !== undefined && (wrecks += 1) > 1)
       ) {
@@ -567,6 +579,158 @@ export class SoundBoard {
     }
   }
 
+  /**
+   * The Abyss game's sounds. Its hordes go down by the dozen, so whatever happens all the time
+   * is short and quiet, and rests between one time and the next.
+   *
+   * @param {GameEvent} event
+   */
+  descent(event) {
+    const now = /** @type {AudioContext} */ (this.context).currentTime;
+    /** @param {string} name @param {number} seconds */
+    const rested = (name, seconds) => {
+      if ((this.resting.get(name) ?? -1) > now) {
+        return false;
+      }
+      this.resting.set(name, now + seconds);
+      return true;
+    };
+
+    switch (event.type) {
+      case 'glint':
+        if (rested('glint', 0.045)) {
+          this.tone({ frequency: DUST_SCALE[Math.min(event.run, DUST_SCALE.length) - 1], duration: 0.06, type: 'sine', volume: 0.09 });
+        }
+        break;
+      case 'foe-down':
+        if (event.kind === 'collector') {
+          this.tone({ frequency: 130, endFrequency: 22, duration: 1.8, type: 'sawtooth', volume: 0.44 });
+          this.tone({ frequency: 66, endFrequency: 28, duration: 1.6, type: 'square', volume: 0.24, delay: 0.3 });
+          this.arpeggio([NOTE.C5, NOTE.E5, NOTE.G5, NOTE.C6, NOTE.E6, NOTE.G6], 0.1, 'triangle', 0.36, 0.3, 1.2);
+        } else if (event.elite) {
+          this.tone({ frequency: 180, endFrequency: 32, duration: 0.6, type: 'sawtooth', volume: 0.36 });
+          this.tone({ frequency: 700, endFrequency: 90, duration: 0.25, type: 'square', volume: 0.14 });
+        } else if (rested('down', 0.05)) {
+          // A little higher or lower by whoever it was, so that a crowd does not drone.
+          this.tone({ frequency: 250 + ((event.x * 7) % 90), endFrequency: 70, duration: 0.09, type: 'triangle', volume: 0.15 });
+        }
+        break;
+      case 'foe-arrive':
+        this.tone({ frequency: 110, endFrequency: 82, duration: 0.5, type: 'sawtooth', volume: 0.3 });
+        this.tone({ frequency: 110, endFrequency: 82, duration: 0.6, type: 'sawtooth', volume: 0.3, delay: 0.55 });
+        break;
+      case 'surge':
+        this.tone({ frequency: 90, endFrequency: 240, duration: 0.8, type: 'sawtooth', volume: 0.2 });
+        break;
+      case 'foe-shot':
+        if (rested('shot', 0.12)) {
+          this.tone({ frequency: 420, endFrequency: 190, duration: 0.12, type: 'square', volume: 0.05 });
+        }
+        break;
+      case 'omen':
+        if (rested('omen', 0.3)) {
+          this.tone({ frequency: 980, endFrequency: 260, duration: 0.7, type: 'sine', volume: 0.12 });
+        }
+        break;
+      case 'omen-burst':
+        if (rested('burst', 0.08)) {
+          this.tone({ frequency: 150, endFrequency: 34, duration: 0.34, type: 'sawtooth', volume: 0.28 });
+        }
+        break;
+      case 'boss-act':
+        this.tone(event.act === 'drag'
+          ? { frequency: 60, endFrequency: 420, duration: 1, type: 'sawtooth', volume: 0.2 }
+          : { frequency: 210, endFrequency: 90, duration: 0.3, type: 'square', volume: 0.16 });
+        break;
+      case 'foe-rage':
+        this.tone({ frequency: 70, endFrequency: 190, duration: 0.9, type: 'sawtooth', volume: 0.36 });
+        this.tone({ frequency: 74, endFrequency: 200, duration: 0.9, type: 'square', volume: 0.18 });
+        break;
+      case 'hero-hit':
+        this.tone({ frequency: 260, endFrequency: 60, duration: 0.24, type: 'sawtooth', volume: 0.34 });
+        break;
+      case 'hero-block':
+        this.tone({ frequency: NOTE.G5, endFrequency: NOTE.C5, duration: 0.2, type: 'triangle', volume: 0.32 });
+        break;
+      case 'hero-shield':
+        this.tone({ frequency: NOTE.C5, endFrequency: NOTE.G5, duration: 0.16, type: 'sine', volume: 0.16 });
+        break;
+      case 'hero-heal':
+        if (event.amount > 5) {
+          this.arpeggio([NOTE.E5, NOTE.G5, NOTE.C6], 0.05, 'sine', 0.24, 0.06);
+        }
+        break;
+      case 'hero-rise':
+        this.arpeggio([NOTE.C5, NOTE.G5, NOTE.C6, NOTE.G6], 0.09, 'square', 0.2, 0.2);
+        break;
+      case 'arm':
+        if (event.arm === 'arc') {
+          this.tone({ frequency: 1500, endFrequency: 130, duration: 0.14, type: 'sawtooth', volume: 0.1 });
+        } else if (event.arm === 'frost') {
+          this.tone({ frequency: 1900, endFrequency: 420, duration: 0.36, type: 'triangle', volume: 0.13 });
+        } else if (rested('arm', 0.09)) {
+          this.tone({ frequency: 880, endFrequency: 520, duration: 0.05, type: 'triangle', volume: 0.07 });
+        }
+        break;
+      case 'disc-bounce':
+        if (rested('disc', 0.08)) {
+          this.tone({ frequency: 1250, endFrequency: 900, duration: 0.05, type: 'square', volume: 0.04 });
+        }
+        break;
+      case 'friend-act':
+        if (rested('friend', 0.16)) {
+          this.tone(event.species === 'emberling' || event.species === 'wardstone'
+            ? { frequency: 170, endFrequency: 44, duration: 0.26, type: 'sawtooth', volume: 0.16 }
+            : { frequency: 620, endFrequency: 940, duration: 0.07, type: 'triangle', volume: 0.08 });
+        }
+        break;
+      case 'level':
+        this.arpeggio([NOTE.C5, NOTE.E5, NOTE.G5, NOTE.C6], 0.055, 'triangle', 0.34, 0.14);
+        break;
+      case 'card':
+        if (event.level > 5) {
+          this.arpeggio([NOTE.C5, NOTE.G5, NOTE.C6, NOTE.E6, NOTE.G6], 0.07, 'square', 0.2, 0.3);
+          this.tone({ frequency: 65, endFrequency: 130, duration: 0.8, type: 'sawtooth', volume: 0.26 });
+        } else {
+          this.tone({ frequency: NOTE.C5, endFrequency: NOTE.C6, duration: 0.14, type: 'triangle', volume: 0.3 });
+        }
+        break;
+      case 'find-spawn':
+        if (event.kind === 'soul' || event.kind === 'chest') {
+          this.arpeggio([NOTE.G5, NOTE.E6], 0.09, 'sine', 0.24, 0.2);
+        }
+        break;
+      case 'find':
+        this.tone({ frequency: NOTE.E5, endFrequency: NOTE.E6, duration: 0.12, type: 'triangle', volume: 0.26 });
+        break;
+      case 'bomb':
+        this.tone({ frequency: 170, endFrequency: 24, duration: 1, type: 'sawtooth', volume: 0.42 });
+        this.tone({ frequency: 800, endFrequency: 60, duration: 0.3, type: 'square', volume: 0.16 });
+        break;
+      case 'friend-join':
+        this.arpeggio([NOTE.C5, NOTE.E5, NOTE.G5, NOTE.E5, NOTE.C6], 0.08, 'triangle', 0.36, 0.14);
+        break;
+      case 'friend-evolve':
+        this.arpeggio([NOTE.C5, NOTE.E5, NOTE.G5, NOTE.C6, NOTE.E6, NOTE.G6], 0.07, 'square', 0.18, 0.24);
+        break;
+      case 'relic':
+        this.arpeggio([NOTE.G5, NOTE.C6, NOTE.E6, NOTE.G6], 0.1, 'sine', 0.34, 0.4, 0.05);
+        break;
+      case 'cabinet':
+        this.arpeggio([NOTE.C6, NOTE.C5, NOTE.G5, NOTE.C6], 0.06, 'square', 0.16, 0.05);
+        break;
+      case 'hatch-open':
+        this.tone({ frequency: 60, endFrequency: 150, duration: 1, type: 'sawtooth', volume: 0.24 });
+        this.arpeggio([NOTE.G5, NOTE.C6, NOTE.G6], 0.14, 'triangle', 0.3, 0.3, 0.3);
+        break;
+      case 'floor-clear':
+        this.tone({ frequency: 620, endFrequency: 70, duration: 0.8, type: 'sine', volume: 0.3 });
+        break;
+      default:
+        break;
+    }
+  }
+
   /** The finisher landing: a low crack and a falling whine. */
   crunch() {
     this.tone({ frequency: 110, endFrequency: 28, duration: 0.4, type: 'sawtooth', volume: 0.5 });
@@ -822,8 +986,8 @@ export class SoundBoard {
         this.tone({ frequency: 360, endFrequency: 620, duration: 0.09, type: 'sine', volume: 0.22 });
         break;
       default:
-        if (!this.space(event)) {
-          this.race(event);
+        if (!this.space(event) && !this.race(event)) {
+          this.descent(event);
         }
         break;
     }

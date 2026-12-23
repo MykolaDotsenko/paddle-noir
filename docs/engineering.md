@@ -59,6 +59,15 @@ See [ARCHITECTURE.md](./ARCHITECTURE.md) for the design rationale and trade-offs
 ├── src
 │   ├── adapters
 │   │   ├── canvas
+│   │   │   ├── abyss-beings.js
+│   │   │   ├── abyss-effects.js
+│   │   │   ├── abyss-fire.js
+│   │   │   ├── abyss-floor.js
+│   │   │   ├── abyss-hud.js
+│   │   │   ├── abyss-signs.js
+│   │   │   ├── abyss-style.js
+│   │   │   ├── abyss-view.js
+│   │   │   ├── abyss.js
 │   │   │   ├── ball-trail.js
 │   │   │   ├── brick-effects.js
 │   │   │   ├── bricks.js
@@ -89,6 +98,7 @@ See [ARCHITECTURE.md](./ARCHITECTURE.md) for the design rationale and trade-offs
 │   │   ├── browser-frame-scheduler.js
 │   │   ├── cameo.js
 │   │   ├── canvas-renderer.js
+│   │   ├── dom-den.js
 │   │   ├── dom-game-view.js
 │   │   ├── dom-hangar.js
 │   │   ├── dom-signal-log.js
@@ -104,6 +114,7 @@ See [ARCHITECTURE.md](./ARCHITECTURE.md) for the design rationale and trade-offs
 │   │   └── wake-lock.js
 │   ├── application
 │   │   ├── career.js
+│   │   ├── den.js              the creatures and relics brought up from the Abyss
 │   │   ├── game-controller.js
 │   │   ├── game-loop.js
 │   │   ├── hangar.js
@@ -112,6 +123,11 @@ See [ARCHITECTURE.md](./ARCHITECTURE.md) for the design rationale and trade-offs
 │   │   ├── nicknames.js
 │   │   └── ports.js
 │   ├── domain
+│   │   ├── abyss-arms.js       the cards, and what each arm does
+│   │   ├── abyss-foes.js       who lives on a floor, and the Collector
+│   │   ├── abyss-friends.js    the creatures who fight beside the hero
+│   │   ├── abyss-space.js      what the Abyss modules share
+│   │   ├── abyss.js
 │   │   ├── bricks.js
 │   │   ├── game.js
 │   │   ├── hazards.js
@@ -130,6 +146,7 @@ See [ARCHITECTURE.md](./ARCHITECTURE.md) for the design rationale and trade-offs
 │   ├── catalog.js              the matches a player can choose, the career ladder and the high-score table included
 │   ├── config.js
 │   ├── courses.js              the courses of the Warp cup and the pilots who race them
+│   ├── depths.js               the floors of the Abyss, its creatures, arms, gifts and relics
 │   ├── hangar.js               the crafts of the Warp game's hangar, what tuning costs, and the paints
 │   ├── levels.js               the walls of the Bricks game, drawn a character a brick
 │   └── sectors.js              the sectors of the Nova game, wave by wave, and their bosses
@@ -189,9 +206,10 @@ Playwright runs the real application in desktop and mobile Chromium. It reads th
 - the first serve counts down from three before the ball moves
 - the first visit opens the tutorial once as a modal dialog; `Space` closes it without starting a match, `Esc` closes it too, and either is remembered; the settings open the same way, and closing them starts nothing
 - the title screen keeps the score, the pause button and the thumb rail back until a match starts, and the court does not move when they appear; the rail goes again while the match is paused or over
-- the menu stands still through all seven modes, its court, cards and Play button in the same place to the pixel, and no ball shines through it
+- the menu stands still through all eight modes, its court, cards and Play button in the same place to the pixel, and no ball shines through it
 - Rush shows lives as hearts and ends when they run out; two players get their own halves of the board
 - Rush shows the high-score table the arcade left; three letters sign it, by touch or by keyboard, and are remembered; a run short of the best shows the standing and how far the next row is; and a real run, played by following the ball, beats the table's last row, is named for it during the run and on the result screen, and takes its place on the table
+- in the Abyss a stick comes up under the finger, the game waits while a card is chosen, by touch or by key, a hero who stands still is overrun and the record kept, and the den remembers who sets out and what is worn
 - mode, difficulty, power-up, super and sound choices survive a reload; the Supers switch says where it applies, and the super meter shows in the corner of the court only while supers are on
 - a lost match ends on the result screen, with full effects and no page errors, and Play again starts a new one
 - the computer's nickname follows the Fun switch; a won match ends with a Pongality before the result screen, which a tap or a key brings at once without starting the next match

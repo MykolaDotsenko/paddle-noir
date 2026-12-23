@@ -22,6 +22,9 @@ const DEFAULTS = {
   bestBricks: 0,
   bestNova: 0,
   bestWarp: 0,
+  bestAbyss: 0,
+  deepest: 0,
+  den: { starter: '', bonds: {}, stages: {}, gilded: [], relics: {}, worn: [] },
   tickets: 0,
   hangar: { craft: '', owned: {} },
   warpTimes: [],
@@ -66,6 +69,9 @@ test('restores stored choices', () => {
     bestBricks: 12650,
     bestNova: 31200,
     bestWarp: 15400,
+    bestAbyss: 48600,
+    deepest: 3,
+    den: { starter: 'gloop', bonds: { gloop: 6, glimmit: 2 }, stages: { gloop: 3, glimmit: 1 }, gilded: ['gloop'], relics: { knuckle: 2, coin: 1 }, worn: ['knuckle'] },
     tickets: 2480,
     hangar: { craft: 'manta', owned: { manta: { tune: { engine: 2, nitro: 0, grip: 1, armor: 0, guns: 3 }, paint: 'red', decal: 'flames', glow: 'pink' } } },
     warpTimes: [47.5, 0, 55.125],
@@ -170,6 +176,23 @@ test('statistics that cannot be true are brought back into range', () => {
 
   // Wins cannot exceed matches, and a streak cannot exceed the wins or the best streak.
   assert.deepEqual(stats, { matches: 5, wins: 5, streak: 1, bestStreak: 1 });
+});
+
+test('a den that is not shaped like one is put right', () => {
+  const read = (den) => new LocalPreferences({ localStorage: createStorage({ [KEY]: JSON.stringify({ den }) }) }).get().den;
+
+  for (const malformed of [null, 'full', 7, [], { starter: 9, bonds: 'all', worn: 'knuckle' }]) {
+    assert.deepEqual(read(malformed), DEFAULTS.den, JSON.stringify(malformed));
+  }
+
+  assert.deepEqual(read({
+    starter: 'gloop',
+    bonds: { gloop: 3, skitter: -1, fangle: 'often', 'not a creature': 4 },
+    stages: { gloop: 9 },
+    gilded: ['gloop', 'gloop', 7],
+    relics: { coin: 40, key: 0 },
+    worn: ['coin', 'key', 'coil', 'soles'],
+  }), { starter: 'gloop', bonds: { gloop: 3 }, stages: { gloop: 3 }, gilded: ['gloop'], relics: { coin: 5 }, worn: ['coin', 'key', 'coil'] });
 });
 
 test('changes are merged and saved', () => {
