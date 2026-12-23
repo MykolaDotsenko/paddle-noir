@@ -2,7 +2,7 @@ import { GAME_PHASE } from '../../domain/game.js';
 import { curveAt, heightAt, ITEM_RADIUS, itemX, laneX, onRumble } from '../../domain/warp.js';
 import { FONT, mixRgb, roundedRect, SUPER_STYLE, THEME } from './theme.js';
 import { drawCell, drawCrate, drawHullBar, weapons } from './warp-combat.js';
-import { CRAFT_SCALE, drawHull, drawLamp, drawShield, drawUnderglow, spanOf } from './warp-craft.js';
+import { CRAFT_SCALE, drawHull, drawLamp, drawShield, drawUnderglow, RIVAL_SCALE, spanOf } from './warp-craft.js';
 import { airframeLight, drawCinematicGrade, drawEngineWake, drawFlightAtmosphere, drawJumpLighting, modelLight } from './warp-lighting.js';
 import { drawChip, drawHyperGate, drawHyperspace, drawRepair, drawTurret, drawVent, duel } from './warp-duel.js';
 import { drawProp } from './warp-props.js';
@@ -49,8 +49,6 @@ const JUMP_LIFT = 0.42;
 const AIR_RING_LIFT = 0.4;
 /** A rival's name shows above its craft while it is this near. */
 const NAME_TAG_METERS = 40;
-/** Rivals are drawn this much larger than the lane's own scale, in step with the player's craft. */
-const RIVAL_SIZE = 1.2;
 /** The white of condensed air off the wing tips: blue in it, never the ball's own white. */
 const VAPOR = '214, 233, 255';
 /** The blue of nitro: its fire, its light on the lane and its streaks. */
@@ -918,12 +916,12 @@ function drawRival(scene, rival, pilot, spot, ground) {
   const { ctx, config, race, glows, now, still, look, named } = scene;
   const rules = /** @type {WarpConfig} */ (config.warp);
   const turn = rival.spin > 0 ? (rival.spin / 1.2) * Math.PI * 3 : clamp((rival.line - rival.x) * 1.4, -0.35, 0.35);
-  const size = spot.scale * RIVAL_SIZE;
+  const size = spot.scale * RIVAL_SCALE;
 
   ctx.save();
   ctx.globalAlpha = Math.min(1, spot.scale * 4) * (spot.depth < EYE_BEHIND ? Math.max(0.2, spot.depth / EYE_BEHIND) : 1);
-  shadow(ctx, ground.x, ground.y + 12 * ground.scale, 30 * ground.scale * RIVAL_SIZE, ground.scale);
-  drawUnderglow(ctx, pilot.rgb, ground.x, ground.y + 12 * ground.scale, 40 * ground.scale * RIVAL_SIZE, 0.8);
+  shadow(ctx, ground.x, ground.y + 12 * ground.scale, 30 * ground.scale * RIVAL_SCALE, ground.scale);
+  drawUnderglow(ctx, pilot.rgb, ground.x, ground.y + 12 * ground.scale, 40 * ground.scale * RIVAL_SCALE, 0.8);
   drawHull(ctx, {
     kind: pilot.craft,
     paint: pilot.rgb,

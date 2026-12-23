@@ -58,7 +58,9 @@ import { drawAirframeDetails } from './warp-airframe-details.js';
  */
 
 /** How large the player's own craft is drawn: it is the nearest to the eye. */
-export const CRAFT_SCALE = 1.45;
+export const CRAFT_SCALE = 1.72;
+/** Rivals are drawn this much larger than the lane's own scale, in step with the player's craft. */
+export const RIVAL_SCALE = 1.6;
 /** Smaller than this on the board, a craft is drawn without its details. */
 const DETAIL_SCALE = 0.42;
 const DARK = '5, 6, 15';
