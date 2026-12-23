@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { drawHull } from '../src/adapters/canvas/warp-craft.js';
+import { drawHull, HANGAR_BUBBLES, roomFor } from '../src/adapters/canvas/warp-craft.js';
 import { modelLight } from '../src/adapters/canvas/warp-lighting.js';
 import { LOOKS } from '../src/adapters/canvas/warp-scenery.js';
 import { numbered, renderAirframe } from '../src/adapters/model/airframe.js';
@@ -119,6 +119,35 @@ test('the fire out of an engine is hottest at its root, gone at its end and at i
 
     const frames = new Set(Array.from({ length: PLUME_FRAMES }, (_, frame) => Array.from({ length: 40 }, (_, y) => seen(frame, 0.32, y / 40)).join()));
     assert.equal(frames.size, PLUME_FRAMES, 'no two frames alike');
+  }
+});
+
+test('in the hangar a shield goes all the way round its craft, and all of it is in the picture', () => {
+  const [across, up] = [45, 22];
+
+  for (const kind of KINDS) {
+    const { x, y, wide, tall, tilt, apart } = HANGAR_BUBBLES[kind];
+    const shot = develop({ what: 'craft', kind, rockets: 4, livery: liveryOf(), light, pose: { raise: 0.44, roll: 0, yaw: 0.62 }, scale: 1.5 });
+    let out = 0;
+
+    for (let at = 0; at < shot.width * shot.height; at += 1) {
+      if (shot.data[at * 4 + 3] > 128) {
+        const [px, py] = [((at % shot.width) + 0.5 - shot.x) / 1.5 - x, (Math.floor(at / shot.width) + 0.5 - shot.y) / 1.5 - y];
+        const [along, over] = [px * Math.cos(tilt) + py * Math.sin(tilt), py * Math.cos(tilt) - px * Math.sin(tilt)];
+        out = Math.max(out, Math.hypot(along / wide, over / tall));
+      }
+    }
+
+    assert.ok(out > 0.85 && out <= 1, `${kind} reaches ${out} of the way to its shield`);
+    assert.equal(roomFor(kind, 0, across, up), 1, 'as large as ever without one');
+
+    for (const shields of [1, 2]) {
+      const room = roomFor(kind, shields, across, up);
+      const more = shields > 1 ? apart : 0;
+      assert.ok(room > 0.75 && room <= 1, `${kind} is shown at ${room}`);
+      assert.ok((Math.abs(x) + Math.hypot((wide + more) * Math.cos(tilt), (tall + more) * Math.sin(tilt))) * room < across, kind);
+      assert.ok((Math.abs(y) + Math.hypot((wide + more) * Math.sin(tilt), (tall + more) * Math.cos(tilt))) * room < up, kind);
+    }
   }
 });
 
