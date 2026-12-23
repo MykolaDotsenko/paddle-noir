@@ -133,7 +133,7 @@ test('SHIELD blocks a real mine strike, has finite lifetime, and remains on cool
 });
 
 test('WARP drives every craft forward and briefly phases it while retaining its unique signature', () => {
-  for (const kind of ['jet', 'dart', 'wing', 'heavy', 'saucer']) {
+  for (const kind of ['jet', 'dart', 'wing', 'heavy', 'saucer', 'cross', 'pod', 'stealth']) {
     const { state, config } = running({ kind });
     const warped = activateWarpControl(state, config, 'warp');
     assert.ok(warped.warp.boost >= 1.7, kind);

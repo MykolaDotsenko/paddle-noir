@@ -36,11 +36,11 @@ const JANITOR = pilot('Janitor', '148, 163, 184', 'saucer', 1.03, 0.65);
 const HRYTS = pilot('Hryts', '251, 146, 60', 'jet', 1.04, 0.65);
 const SANYA = pilot('Sanya', '45, 212, 191', 'dart', 1.06, 0.75, 'blocker');
 const WOBBLE = pilot('DJ Wobble', '232, 121, 249', 'saucer', 1.07, 0.7, 'weaver');
-const ZINA = pilot('Zina', '250, 204, 21', 'wing', 1.09, 0.85, 'blocker');
-const LAG = pilot('LAG', '167, 139, 250', 'dart', 1.1, 0.8, 'weaver');
+const ZINA = pilot('Zina', '250, 204, 21', 'cross', 1.09, 0.85, 'blocker');
+const LAG = pilot('LAG', '167, 139, 250', 'stealth', 1.1, 0.8, 'weaver');
 const FROST = pilot('Frost', '147, 197, 253', 'wing', 1.08, 0.81, 'weaver');
 const CINDER = pilot('Cinder', '249, 115, 22', 'heavy', 1.10, 0.86, 'miner');
-const RIVET = pilot('Rivet', '132, 204, 22', 'jet', 1.10, 0.88, 'blocker');
+const RIVET = pilot('Rivet', '132, 204, 22', 'pod', 1.10, 0.88, 'blocker');
 const LANDLORD = pilot('Landlord', '239, 68, 68', 'heavy', 1.1, 0.9, 'miner');
 
 /** @type {readonly CourseLayout[]} */

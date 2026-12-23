@@ -375,7 +375,7 @@ test('every kind of craft is drawn, each in its pilot\'s color', () => {
     }
   });
 
-  assert.deepEqual([...new Set(WARP_COURSES.flatMap((course) => course.pilots.map((pilot) => pilot.craft)))].sort(), ['dart', 'heavy', 'jet', 'saucer', 'wing']);
+  assert.deepEqual([...new Set(WARP_COURSES.flatMap((course) => course.pilots.map((pilot) => pilot.craft)))].sort(), ['cross', 'dart', 'heavy', 'jet', 'pod', 'saucer', 'stealth', 'wing']);
 });
 
 // What is written over the race.

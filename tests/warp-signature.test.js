@@ -35,9 +35,9 @@ function running(kind, changes = {}) {
   return { config, state };
 }
 
-test('all five airframes have a distinct signature ability and a positive cooldown', () => {
-  assert.deepEqual(Object.keys(WARP_ABILITIES).sort(), ['dart', 'heavy', 'jet', 'saucer', 'wing']);
-  assert.equal(new Set(Object.values(WARP_ABILITIES).map((ability) => ability.name)).size, 5);
+test('all eight airframes have a distinct signature ability and a positive cooldown', () => {
+  assert.deepEqual(Object.keys(WARP_ABILITIES).sort(), ['cross', 'dart', 'heavy', 'jet', 'pod', 'saucer', 'stealth', 'wing']);
+  assert.equal(new Set(Object.values(WARP_ABILITIES).map((ability) => ability.name)).size, 8);
   assert.ok(Object.values(WARP_ABILITIES).every(({ duration, cooldown }) => duration > 0 && cooldown > duration));
 });
 
@@ -94,6 +94,76 @@ test('Hornet phases through hazards, Manta gains boost, Bulwark deploys armour a
   assert.equal(activateWarpAbility(halo.state, halo.config).warp.nitro, 2);
   const full = { ...halo.state, warp: { ...halo.state.warp, nitro: halo.config.warp.loadout.nitroBars } };
   assert.equal(activateWarpAbility(full, halo.config).warp.nitro, full.warp.nitro, 'energy cannot overflow');
+});
+
+const racer = (id, z, changes = {}) => ({
+  id, pilot: id - 1, z, x: 0.6, line: 0.6, lineIn: 100, speed: 0,
+  boost: 0, spin: 0, bumped: 0, air: 0, mineIn: 100, hull: WARP_CONFIG.warp.rivalHull, finish: 0, ...changes,
+});
+
+test('Tempest sends a rocket of its own after each of the three nearest rivals ahead', () => {
+  const rivals = [racer(1, 240), racer(2, 190), racer(3, 210), racer(4, 225), racer(5, 120)];
+  const { state, config } = running('cross', { rivals, rockets: 1 });
+  const { warp, events } = activateWarpAbility(state, config);
+
+  assert.deepEqual(warp.missiles.map((missile) => missile.target), [2, 3, 4], 'the nearest first, and nobody behind');
+  assert.equal(new Set(warp.missiles.map((missile) => missile.id)).size, 3);
+  assert.equal(warp.fired, state.warp.fired + 3);
+  assert.equal(warp.rockets, 1, 'none of them out of the racks');
+  assert.deepEqual(events.map((event) => event.type), ['craft-ability', 'rocket-launch'], 'they leave as one');
+  assert.deepEqual(state.warp.missiles, [], 'and the race before is left as it was');
+
+  let flown = { ...state, warp, events: [] };
+  const down = new Set();
+  for (let step = 0; step < 240; step += 1) {
+    flown = advanceGame(flown, 1 / 60, INPUT, config);
+    flown.events.filter((event) => event.type === 'takedown').forEach((event) => down.add(event.pilot));
+  }
+  assert.ok([1, 2, 3].every((pilot) => down.has(pilot)), 'each of them goes down');
+
+  // A rival already hunted, spinning, in the air or home is passed over.
+  const busy = running('cross', { rivals: [racer(1, 190), racer(2, 190, { spin: 1 }), racer(3, 190, { air: 1 }), racer(4, 190, { finish: 9 }), racer(5, 500)], missiles: [{ id: 1, z: 160, x: 0, target: 1 }], fired: 1 });
+  assert.equal(activateWarpAbility(busy.state, busy.config).warp.missiles.length, 1);
+});
+
+test('Tempest with nobody ahead puts a rocket in its racks, as far as they go', () => {
+  const { state, config } = running('cross', { rockets: 1 });
+  const once = activateWarpAbility(state, config);
+  assert.equal(once.warp.rockets, 2);
+  assert.deepEqual(once.events.map((event) => event.type), ['craft-ability']);
+  const full = { ...state, warp: { ...state.warp, rockets: 2 } };
+  assert.equal(activateWarpAbility(full, config).warp.rockets, 2);
+});
+
+test('Comet burns nitro at a redline and keeps what is in its tank', () => {
+  const { state, config } = running('pod', { nitro: 2 });
+  const burning = activateWarpAbility(state, config);
+  assert.equal(burning.warp.nitro, 2);
+  assert.equal(burning.warp.nitroBurn, WARP_ABILITIES.pod.duration);
+  assert.equal(burning.warp.redline, 1);
+
+  const lit = { ...state, warp: { ...state.warp, nitroBurn: 1.5, redline: 0 } };
+  const fly = (from) => { let now = from; for (let step = 0; step < 60; step += 1) now = advanceGame(now, 1 / 60, INPUT, config); return now.warp.speed; };
+  assert.ok(fly(burning) > fly(lit), 'faster than plain nitro');
+  const hotter = { ...state, warp: { ...state.warp, nitroBurn: 4, redline: 3 } };
+  assert.deepEqual([activateWarpAbility(hotter, config).warp.nitroBurn, activateWarpAbility(hotter, config).warp.redline], [4, 3], 'and never cuts a better burn short');
+});
+
+test('Wraith slips every lock and every shot already on its way, and stays out of reach while cloaked', () => {
+  const hunted = { hunter: 1, hunt: 0.8, huntIn: 0, hostiles: [{ id: 9, z: 140, x: 0, pilot: 0, left: 5 }], strikes: [{ turret: 3, x: 0, in: 0.4 }] };
+  const { state, config } = running('stealth', hunted);
+  const gone = activateWarpAbility(state, config);
+  const { duration } = WARP_ABILITIES.stealth;
+  assert.deepEqual([gone.warp.hunter, gone.warp.hunt, gone.warp.hostiles.length, gone.warp.strikes.length], [0, 0, 0, 0]);
+  assert.equal(gone.warp.ghost, duration);
+  assert.equal(gone.warp.huntIn, duration, 'nobody finds it before the cloak is down');
+
+  let flown = gone;
+  for (let step = 0; step < 60 * (duration - 0.2); step += 1) {
+    flown = advanceGame(flown, 1 / 60, INPUT, config);
+    assert.ok(!flown.events.some((event) => ['crash', 'hull-hit', 'hunted'].includes(event.type)));
+  }
+  assert.equal(flown.warp.hull, gone.warp.hull);
 });
 
 test('Kestrel target link acquires a rival outside normal gun alignment and lock speed', () => {

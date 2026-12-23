@@ -1134,8 +1134,16 @@ function drawCraft(scene, state, style) {
     drawSmoke(ctx, x, y, race.hull / loadout.hull, still ? 0 : now);
   }
 
-  ctx.globalAlpha = race.ghost > 0 ? 0.5 : race.safe > 0 && race.spin === 0 ? 0.55 + (still ? 0 : 0.25 * Math.sin(now / 120)) : 1;
+  // A cloaked craft is all but gone, but for the light on its canopy: the player has to see it.
+  const cloaked = loadout.kind === 'stealth' && race.abilityTime > 0;
+  ctx.globalAlpha = cloaked ? 0.24 : race.ghost > 0 ? 0.5 : race.safe > 0 && race.spin === 0 ? 0.55 + (still ? 0 : 0.25 * Math.sin(now / 120)) : 1;
   drawHull(ctx, style);
+
+  if (cloaked) {
+    ctx.globalAlpha = 1;
+    drawLamp(ctx, style);
+    ctx.globalAlpha = 0.6;
+  }
 
   if (race.shield > 0 || race.shieldTime > 0) {
     drawShield(ctx, x, y, CRAFT_SCALE, race.shieldTime > 0 ? 2 : race.shield, still ? 0 : now);

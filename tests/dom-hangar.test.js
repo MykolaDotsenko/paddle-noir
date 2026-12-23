@@ -181,7 +181,7 @@ test('the card in the menu opens the hangar on the craft the player flies, and D
   click(dom.card);
 
   assert.equal(dom.dialog.modal, true);
-  assert.deepEqual([dom.name.textContent, dom.blurb.textContent, dom.tag.textContent, dom.place.textContent], [MANTA.name, MANTA.blurb, 'Flying', '3/5']);
+  assert.deepEqual([dom.name.textContent, dom.blurb.textContent, dom.tag.textContent, dom.place.textContent], [MANTA.name, MANTA.blurb, 'Flying', '3/8']);
   assert.ok(dom.tag.classes.has('is-owned'));
   assert.equal(dom.wallet.textContent, '320');
   assert.equal(dom.buy.hidden, true);
@@ -252,7 +252,7 @@ test('the arrows bring the next craft round and round; one the player owns is fl
   assert.equal(dom.name.textContent, KESTREL.name);
 
   click(dom.next);
-  assert.deepEqual([dom.name.textContent, dom.tag.textContent, dom.place.textContent], [HORNET.name, `${HORNET.price} tickets`, '2/5']);
+  assert.deepEqual([dom.name.textContent, dom.tag.textContent, dom.place.textContent], [HORNET.name, `${HORNET.price} tickets`, '2/8']);
   assert.equal(dom.tag.classes.has('is-owned'), false);
   assert.equal(preferences.writes.length, 0, 'looking at a craft does not choose it');
 
@@ -266,9 +266,9 @@ test('the arrows bring the next craft round and round; one the player owns is fl
   assert.equal(dom.name.textContent, KESTREL.name);
   assert.equal(preferences.get().hangar.craft, KESTREL.id);
   click(dom.previous);
-  assert.equal(dom.place.textContent, '5/5', 'round the end');
+  assert.equal(dom.place.textContent, '8/8', 'round the end');
   click(dom.next);
-  assert.equal(dom.place.textContent, '1/5');
+  assert.equal(dom.place.textContent, '1/8');
   assert.equal(changes.length, 2, 'stopping again on the craft already flown changes nothing');
 });
 

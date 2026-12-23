@@ -433,6 +433,13 @@ export class SoundBoard {
         }
         return true;
       case 'craft-ability':
+        if (event.kind === 'stealth') {
+          // A cloak: everything folds away downward, to a hush.
+          this.tone({ frequency: 1320, endFrequency: 110, duration: 0.7, type: 'sine', volume: 0.16 });
+          this.tone({ frequency: 660, endFrequency: 55, duration: 0.7, type: 'triangle', volume: 0.12 });
+          return true;
+        }
+
         // The warp drive: a deep swell that climbs and rings out.
         this.tone({ frequency: 55, endFrequency: 880, duration: 0.6, type: 'sawtooth', volume: 0.2 });
         this.tone({ frequency: 110, endFrequency: 1760, duration: 0.6, type: 'sine', volume: 0.12 });

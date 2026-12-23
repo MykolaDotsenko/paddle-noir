@@ -780,7 +780,7 @@
  *   covers the player's line while they are close behind, a weaver changes its line all the
  *   time, and a miner drops mines for whoever follows.
  *
- * @typedef {'jet' | 'wing' | 'saucer' | 'dart' | 'heavy'} CraftKind
+ * @typedef {'jet' | 'wing' | 'saucer' | 'dart' | 'heavy' | 'cross' | 'pod' | 'stealth'} CraftKind
  *
  * @typedef {object} Loadout The player's craft as chosen and tuned: what it can do, and how it
  *   is painted.

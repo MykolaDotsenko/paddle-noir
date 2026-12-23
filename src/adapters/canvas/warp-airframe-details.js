@@ -28,6 +28,8 @@ const HIGHLIGHT = '226, 232, 240';
 const GRAPHITE = '15, 23, 42';
 const SHADOW = '5, 6, 15';
 const PLASMA = '125, 211, 252';
+/** The craft whose wings are no plain planform: their hardware is all their own. */
+const ODD = new Set(['cross', 'pod', 'stealth']);
 
 /** @param {CanvasRenderingContext2D} ctx @param {readonly [number, number][]} points */
 function polygon(ctx, points) {
@@ -198,6 +200,63 @@ function signatureHardware(ctx, { kind, paint, span, active }) {
       ctx.lineTo(side * 23.8, -1.8);
       ctx.stroke();
     }
+  } else if (kind === 'cross') {
+    // The spars of its crossed wings, the blades the high pair end in, and the guns of the low one.
+    for (const side of [-1, 1]) {
+      ctx.strokeStyle = 'rgba(' + SHADOW + ', 0.5)';
+      ctx.beginPath();
+      ctx.moveTo(side * 12, -4);
+      ctx.lineTo(side * (span - 3), -5.4);
+      ctx.moveTo(side * 23, -9);
+      ctx.lineTo(side * 24, -0.4);
+      ctx.moveTo(side * 12, 5);
+      ctx.lineTo(side * 26, 6.6);
+      ctx.stroke();
+      ctx.fillStyle = panel;
+      polygon(ctx, [[side * (span - 2), -13], [side * span, -12], [side * span, 0], [side * (span - 2), -1]]);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(' + HIGHLIGHT + ', 0.4)';
+      ctx.stroke();
+      ctx.fillRect(side * 27 - 2.1, 1, 4.2, 9);
+      ctx.fillStyle = 'rgb(' + STEEL + ')';
+      ctx.fillRect(side * 27 - 1.5, -6, 1, 7);
+      ctx.fillRect(side * 27 + 0.5, -6, 1, 7);
+    }
+  } else if (kind === 'pod') {
+    // The arc that holds the engines together, and the bands round each.
+    ctx.strokeStyle = 'rgba(' + PLASMA + ', ' + (active ? 0.95 : 0.7) + ')';
+    ctx.lineWidth = active ? 2.2 : 1.4;
+    ctx.beginPath();
+    ctx.moveTo(-12, -9);
+    ctx.lineTo(12, -9);
+    ctx.stroke();
+    ctx.lineWidth = 0.7;
+    for (const side of [-1, 1]) {
+      for (const [color, y] of /** @type {const} */ ([[SHADOW, -10], [HIGHLIGHT, -9.2], [SHADOW, -1]])) {
+        ctx.strokeStyle = 'rgba(' + color + ', 0.5)';
+        ctx.beginPath();
+        ctx.moveTo(side * 12.4, y);
+        ctx.lineTo(side * 21.8, y);
+        ctx.stroke();
+      }
+    }
+  } else if (kind === 'stealth') {
+    // Facets, each a shade of its own, and light through the seam behind the leading edge.
+    for (const side of [-1, 1]) {
+      ctx.fillStyle = 'rgba(' + SHADOW + ', 0.42)';
+      polygon(ctx, [[side * 10, -2], [side * 33, -8.6], [side * 14, 6.4]]);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(' + HIGHLIGHT + ', 0.16)';
+      polygon(ctx, [[0, -24], [side * 5, -11], [side * 9, 1], [0, -2]]);
+      ctx.fill();
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(' + PLASMA + ', ' + (active ? 0.9 : 0.55) + ')';
+      ctx.beginPath();
+      ctx.moveTo(side * 11, -2);
+      ctx.lineTo(side * 32, -8.6);
+      ctx.stroke();
+      ctx.strokeStyle = trim;
+    }
   } else {
     // Halo's ring is cut into service quadrants around the central dome.
     ctx.strokeStyle = 'rgba(' + STEEL + ', 0.72)';
@@ -283,6 +342,25 @@ function precisionMachining(ctx, { kind, span, paint, engines, bank, active, dam
     ctx.strokeStyle = edge;
     ctx.beginPath();
     ctx.ellipse(0, 3.8, 28, 8.3, 0, Math.PI * 0.12, Math.PI * 0.88);
+    ctx.stroke();
+  } else if (ODD.has(kind)) {
+    // Louvers over each engine, all the plain ground there is on hulls like these.
+    ctx.fillStyle = recess;
+    ctx.beginPath();
+    for (const [x, y, width] of engines) {
+      for (let slit = 0; slit < 3; slit += 1) {
+        ctx.rect(x - width * 0.6, y - width - 2.4 - slit * 1.5, width * 1.2, 0.6);
+      }
+    }
+    ctx.fill();
+    ctx.strokeStyle = edge;
+    ctx.beginPath();
+    for (const [x, y, width] of engines) {
+      for (let slit = 0; slit < 3; slit += 1) {
+        ctx.moveTo(x - width * 0.6, y - width - 1.6 - slit * 1.5);
+        ctx.lineTo(x + width * 0.6, y - width - 1.6 - slit * 1.5);
+      }
+    }
     ctx.stroke();
   } else {
     // The intake geometry is different for each hull: fighter nacelles,
@@ -387,7 +465,8 @@ function materialResponse(ctx, { kind, span, paint, engines, bank, lighting }) {
     const strength = 0.17 + (1 + side * light) * 0.17;
     const inside = span * (kind === 'saucer' ? 0.58 : 0.32);
     const outside = span * 0.81;
-    const top = kind === 'saucer' ? 0.7 : 1.7;
+    // On wings that sweep forward, it is that much farther ahead.
+    const top = kind === 'saucer' ? 0.7 : kind === 'stealth' ? -5.5 : 1.7;
     const gradient = ctx.createLinearGradient(side * inside, top, side * outside, top + 5);
     gradient.addColorStop(0, 'rgba(' + mixRgb(paint, key, 0.48) + ', ' + strength + ')');
     gradient.addColorStop(0.5, 'rgba(' + mixRgb(paint, key, 0.25) + ', 0.12)');
@@ -402,7 +481,7 @@ function materialResponse(ctx, { kind, span, paint, engines, bank, lighting }) {
     ctx.stroke();
     ctx.fillStyle = 'rgba(24, 30, 42, 0.72)';
     const at = side * span * (kind === 'saucer' ? 0.72 : 0.58);
-    ctx.fillRect(at - 1.5, 5.2, 3, 1.25);
+    ctx.fillRect(at - 1.5, kind === 'stealth' ? -2 : 5.2, 3, 1.25);
     ctx.strokeStyle = 'rgba(' + bounce + ', 0.48)';
     ctx.beginPath();
     ctx.moveTo(side * inside, top + 4.1);
@@ -425,7 +504,7 @@ function materialResponse(ctx, { kind, span, paint, engines, bank, lighting }) {
  * @param {AirframeDetail} craft
  */
 export function drawAirframeDetails(ctx, craft) {
-  if (craft.kind !== 'saucer') wingSurfaces(ctx, craft);
+  if (craft.kind !== 'saucer' && !ODD.has(craft.kind)) wingSurfaces(ctx, craft);
   engineHardware(ctx, craft);
   signatureHardware(ctx, craft);
   precisionMachining(ctx, craft);

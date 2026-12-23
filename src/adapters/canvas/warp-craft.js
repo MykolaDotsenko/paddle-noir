@@ -5,8 +5,8 @@ import { drawAirframeDetails } from './warp-airframe-details.js';
 
 /**
  * The racing craft of the Warp game, seen from behind and a little above, their noses away
- * from the eye and their engines toward it: a jet, a dart, a flying wing, a gunship and a
- * saucer. Each is built of plates shaded in its paint, with a dark glass canopy, engine
+ * from the eye and their engines toward it: a jet, a dart, a flying wing, a gunship, a fighter
+ * on crossed wings, a cockpit towed by two engines, a stealth craft and a saucer. Each is built of plates shaded in its paint, with a dark glass canopy, engine
  * nozzles that burn in the color of its light, guns on its wings, rockets under them once it
  * carries any, a decal if it wears one, and a red and a green light on its wing tips. Far
  * away a craft is drawn plainly: nobody can see a panel line at that size.
@@ -31,6 +31,7 @@ import { drawAirframeDetails } from './warp-airframe-details.js';
  * @property {readonly number[]} guns how far out on each wing a barrel is
  * @property {number} pods how far out the rockets hang
  * @property {number} span half its width
+ * @property {number} [lights] how far down the lights on its wing tips are, where they are not at its trailing edge
  *
  * @typedef {object} CraftStyle
  * @property {CraftKind} kind
@@ -144,7 +145,43 @@ const BLUEPRINTS = Object.freeze({
     pods: 30,
     span: 33,
   },
+  cross: {
+    wings: [[-36, -8], [-34, -9], [-12, -9], [-6, -13], [6, -13], [12, -9], [34, -9], [36, -8], [36, 0], [31, -1], [13, 1], [27, 2], [28, 11], [11, 9], [-11, 9], [-28, 11], [-27, 2], [-13, 1], [-31, -1], [-36, 0]],
+    body: [[0, -20], [3.4, -14], [5, -4], [5, 8], [-5, 8], [-5, -4], [-3.4, -14]],
+    canopy: [[0, -18], [4, -11], [4.2, -2], [0, 4], [-4.2, -2], [-4, -11]],
+    fins: [],
+    engines: [[-7.8, 8.6, 3.9], [7.8, 8.6, 3.9]],
+    guns: [27],
+    pods: 20,
+    span: 36,
+    lights: -5,
+  },
+  pod: {
+    wings: [[-35, 3], [-24, -5], [-22, -15], [-12, -15], [-10, -4], [10, -4], [12, -15], [22, -15], [24, -5], [35, 3], [35, 6], [23, 4], [21, 8], [13, 8], [10, 1], [-10, 1], [-13, 8], [-21, 8], [-23, 4], [-35, 6]],
+    body: [[0, -15], [4, -8], [5.6, 4], [3, 12], [-3, 12], [-5.6, 4], [-4, -8]],
+    canopy: [[0, -14], [3.8, -9], [4.2, -1], [0, 4], [-4.2, -1], [-3.8, -9]],
+    fins: [[-18, 0, -21, -13], [18, 0, 21, -13]],
+    engines: [[-17, 7, 5.4], [17, 7, 5.4]],
+    guns: [17],
+    pods: 28,
+    span: 35,
+    lights: 4,
+  },
+  stealth: {
+    wings: [[-35, -9], [-32, -10], [-10, -3], [-6, -13], [6, -13], [10, -3], [32, -10], [35, -9], [33, -5], [14, 7], [9, 9], [0, 6], [-9, 9], [-14, 7], [-33, -5]],
+    body: [[0, -25], [5, -11], [9, 1], [6, 8], [0, 5], [-6, 8], [-9, 1], [-5, -11]],
+    canopy: [[0, -18], [3.8, -10], [4, -2], [0, 3], [-4, -2], [-3.8, -10]],
+    fins: [[-10, 4, -6, -9], [10, 4, 6, -9]],
+    engines: [[-5.6, 8, 3.6], [5.6, 8, 3.6]],
+    guns: [17],
+    pods: 25,
+    span: 35,
+    lights: -6.4,
+  },
 });
+
+/** The craft whose wings are no plain planform: what is drawn over a wing is not drawn over theirs. */
+const ODD = new Set(['cross', 'pod', 'stealth']);
 
 /** The saucer has no plates to speak of: a disc, a dome and an engine under it. */
 const SAUCER = Object.freeze({ engines: /** @type {readonly (readonly [number, number, number])[]} */ ([[0, 6, 8]]), span: 31, pods: 22 });
@@ -745,7 +782,9 @@ function plates(ctx, style, print, fine) {
   ctx.fill();
 
   if (fine) {
-    wingStructure(ctx, style, print);
+    if (!ODD.has(style.kind)) {
+      wingStructure(ctx, style, print);
+    }
 
     if (close) {
       clearcoat(ctx, [print.wings, print.body], print.span, sky, lean, style.pitch ?? 0);
@@ -1102,8 +1141,8 @@ export function drawHull(ctx, style) {
     // Wing-tip lights: they blink, port and starboard in turn, each a lamp in its own glow.
     const blink = now === 0 ? 1 : Math.floor(now / 380) % 2;
 
-    navigationLight(ctx, PORT, -span + 0.9, 5.8, blink === 0);
-    navigationLight(ctx, STARBOARD, span - 0.9, 5.8, blink === 1);
+    navigationLight(ctx, PORT, -span + 0.9, print?.lights ?? 5.8, blink === 0);
+    navigationLight(ctx, STARBOARD, span - 0.9, print?.lights ?? 5.8, blink === 1);
 
     // And the strobe on its tail, a short flash a little more than once a second; not with the
     // clock stopped, so never with motion reduced.

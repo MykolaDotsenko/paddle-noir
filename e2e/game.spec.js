@@ -1936,8 +1936,8 @@ test.describe('in Warp', () => {
       await expect(hangar.locator('[data-hangar-tag]')).toHaveText('Flying');
       await expect(hangar.getByRole('button', { name: /^Tune engine to level 1 of 3 for 500 tickets$/ })).toBeEnabled();
 
-      // Round to the last craft: not owned, so it shows its price, and nothing of it can be tuned.
-      for (let step = 0; step < 4; step += 1) {
+      // On to a dear craft: not owned, so it shows its price, and nothing of it can be tuned.
+      for (let step = 0; step < 6; step += 1) {
         await press(hangar.getByRole('button', { name: 'Next craft' }));
       }
 

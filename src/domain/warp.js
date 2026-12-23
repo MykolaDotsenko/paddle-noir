@@ -126,7 +126,16 @@ export const WARP_ABILITIES = Object.freeze({
   wing: Object.freeze({ name: 'AERO SURGE', cooldown: 20, duration: 3 }),
   heavy: Object.freeze({ name: 'FORTRESS', cooldown: 22, duration: 3.5 }),
   saucer: Object.freeze({ name: 'FLUX DRIVE', cooldown: 19, duration: 2.5 }),
+  cross: Object.freeze({ name: 'SWARM', cooldown: 19, duration: 1.5 }),
+  pod: Object.freeze({ name: 'OVERBURN', cooldown: 23, duration: 2 }),
+  stealth: Object.freeze({ name: 'CLOAK', cooldown: 24, duration: 4 }),
 });
+
+/** A swarm goes for this many rivals at once, the nearest ahead first, and finds them this far off. */
+const SWARM = 3;
+const SWARM_RANGE = 150;
+/** The step of a redline an overburn burns at. */
+const OVERBURN = 1;
 
 /**
  * Activate one signature ability. The cockpit key or touch button calls this
@@ -148,6 +157,9 @@ export function activateWarpAbility(state, config) {
 
   const { kind } = rules.loadout;
   const system = WARP_ABILITIES[kind];
+  const x = laneX(state, config);
+  /** @type {GameEvent[]} */
+  const events = [{ type: 'craft-ability', kind, z: current.z, x }];
   const race = {
     ...current,
     abilityTime: system.duration,
@@ -181,12 +193,48 @@ export function activateWarpAbility(state, config) {
       race.nitro = Math.min(rules.loadout.nitroBars, race.nitro + 1);
       race.ghost = Math.max(race.ghost, 0.8);
       break;
+    case 'cross': {
+      // A rocket of its own for each of the nearest rivals ahead, wherever they are across the
+      // lane. With nobody to send one after, one goes into the racks instead.
+      const prey = race.rivals
+        .filter((rival) => rival.finish === 0 && rival.spin === 0 && rival.air === 0 && rival.z - race.z > ROCKET_NEAR && rival.z - race.z <= SWARM_RANGE
+          && !race.missiles.some((missile) => missile.target === rival.id))
+        .sort((a, b) => a.z - b.z)
+        .slice(0, SWARM);
+
+      if (prey.length === 0) {
+        race.rockets = Math.max(race.rockets, Math.min(rules.loadout.rockets, race.rockets + 1));
+      }
+
+      race.missiles = [...race.missiles, ...prey.map((rival, index) => ({ id: race.fired + 1 + index, z: race.z + 2, x: clamp(x + (index - (prey.length - 1) / 2) * 0.24, -1, 1), target: rival.id }))];
+      race.fired += prey.length;
+
+      if (prey.length > 0) {
+        // They leave together, so it is one launch to see and hear.
+        events.push({ type: 'rocket-launch', pilot: prey[0].pilot, z: race.z, x });
+      }
+      break;
+    }
+    case 'pod':
+      // Both engines wide open: nitro at a redline, and none of it out of the tank.
+      race.redline = Math.max(race.redline, OVERBURN);
+      race.nitroBurn = Math.max(race.nitroBurn, system.duration);
+      break;
+    case 'stealth':
+      // Nothing touches it, no lock holds it, and what was already on its way to it is lost.
+      race.ghost = Math.max(race.ghost, system.duration);
+      race.hunter = 0;
+      race.hunt = 0;
+      race.huntIn = Math.max(race.huntIn, system.duration);
+      race.hostiles = [];
+      race.strikes = [];
+      break;
   }
 
   return {
     ...state,
     warp: race,
-    events: [{ type: 'craft-ability', kind, z: race.z, x: laneX(state, config) }],
+    events,
   };
 }
 

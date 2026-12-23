@@ -2,8 +2,9 @@ import { ModelBuilder } from './mesh.js';
 import { MATERIAL } from './render.js';
 
 /**
- * The five racing craft as solid models: a twin-engined jet with canards, a needle of a dart
- * with one great engine, a flying wing, an armored gunship and a saucer. Every nozzle, gun and
+ * The eight racing craft as solid models: a twin-engined jet with canards, a needle of a dart
+ * with one great engine, a flying wing, an armored gunship, a saucer, a fighter on four crossed
+ * wings, a cockpit towed by two huge engines, and a faceted stealth craft. Every nozzle, gun and
  * wing tip is where the drawn craft has it, so the fire, the rounds and the lights that are
  * drawn over a picture of a model fall on the right places.
  *
@@ -36,6 +37,9 @@ export const MOUNTS = Object.freeze({
   dart: { engines: [[0, 0, -17.5, 4.4]], tip: [23.4, -0.4, -18], tail: [0, 17.6, -17], spine: [[0, 6.4, -1], [0, 5, -11]], keel: [[0, -3.6, 6], [0, -3.6, -9]] },
   wing: { engines: [[-13, 0, -15.4, 3.3], [13, 0, -15.4, 3.3]], tip: [40.4, 7.8, -15], tail: [0, 1, -20], spine: [[0, 6.6, -1], [0, 3.2, -12]], keel: [[0, -2.8, 6], [0, -2.4, -9]] },
   heavy: { engines: [[-7, 0.4, -21.6, 3.3], [0, 0.4, -21.6, 3.3], [7, 0.4, -21.6, 3.3]], tip: [32.6, 1.6, -19], tail: [0, 6.6, -15], spine: [[0, 7, -6], [0, 6.4, -15]], keel: [[0, -4, 6], [0, -4, -10]] },
+  cross: { engines: [[-7.8, 0, -18.5, 3.9], [7.8, 0, -18.5, 3.9]], tip: [36, 14.6, -13], tail: [0, 5.4, -15], spine: [[0, 6.5, 0], [0, 4.6, -12]], keel: [[0, -4.2, 6], [0, -3.8, -9]] },
+  pod: { engines: [[-17, 0, -9, 5.6], [17, 0, -9, 5.6]], tip: [35.4, 5.2, -3], tail: [0, 10, -24], spine: [[0, 5.6, -5], [0, 5, -16]], keel: [[0, -3.8, 2], [0, -3.4, -13]] },
+  stealth: { engines: [[-5.6, 0.4, -17.5, 3.5], [5.6, 0.4, -17.5, 3.5]], tip: [34.8, -0.8, 15], tail: [0, 3.4, -18], spine: [[0, 6.6, -1], [0, 4.4, -12]], keel: [[0, -3.2, 6], [0, -2.8, -9]] },
   saucer: { engines: [[0, -0.6, -31, 6.4]], tip: [30.6, -0.4, 0], tail: [0, 13.4, 4], spine: [[0, 5.3, -7], [0, 4, -15]], keel: [[0, -4.8, 6], [0, -4.8, -8]] },
 });
 
@@ -216,6 +220,111 @@ const HULLS = Object.freeze({
     gun(model, 20, -1.8, 17, 1.5);
     gun(model, 27, -1.8, 13, 1.2);
     hang(model, rockets, 30, (out) => [out - 6.4, -3.6, -5]);
+  },
+
+  cross(model, rockets) {
+    // A short, deep-chested fuselage under a hooked beak of a nose.
+    model.loft(PAINT, [[-16, 3.4, 3.4, 3, 0.2, 3], [-6, 5, 4.8, 4.2, 0.2, 2.8], [6, 5, 4.6, 4.4, 0, 2.5], [18, 4, 3.4, 3.6, -0.4, 2.3], [30, 2.6, 2, 2.4, -1.4, 2.1], [39, 1.1, 0.8, 1, -2.6], [44, 0.2, 0.2, 0.2, -3.6]], { around: 28 });
+    model.loft(TRIM, [[27, 3.04, 2.4, 2.8, -1.2, 2.1], [30.6, 2.58, 2, 2.36, -1.5, 2.1]], { around: 24 });
+    model.loft(TRIM, [[-15, 0.8, 1.4, 0.4, 3, 3], [-5, 1.6, 2.4, 0.5, 3.8, 3], [1, 2.1, 2.9, 0.5, 3.9, 2.6]], { around: 14 });
+    model.loft(DARK, [[1.2, 2.8, 3.4, 0.6, 3.8], [2.6, 2.9, 3.5, 0.6, 3.8]], { around: 18 });
+    model.loft(GLASS, [[1.8, 2.6, 3.1, 0.5, 3.8], [7, 2.8, 3.3, 0.5, 3.5], [14, 2.3, 2.5, 0.5, 2.9], [20, 1.3, 1.1, 0.4, 2], [23, 0.4, 0.3, 0.2, 1.5]], { around: 20 });
+    for (const side of [-1, 1]) {
+      // One great engine to a side, slung between the wings, its intake a tall slot.
+      model.loft(HULL, [[-13, 4.4, 4.6, 4.6, 0, 2.2], [-6, 4.7, 5, 5, 0, 2.5], [6, 4, 4.6, 4.6, 0, 3], [15, 2.8, 3.8, 3.8, 0, 4]], { x: side * 7.8, around: 24 });
+      model.loft(DARK, [[14.6, 2.3, 3.2, 3.2, 0, 4], [15.4, 2.4, 3.3, 3.3, 0, 4]], { x: side * 7.8, around: 18 });
+      nozzle(model, [side * 7.8, 0, -18.5], 4.1);
+      model.block(GLOW, [side * 7.8, 4.9, -3], [0.7, 0.5, 10]);
+      model.block(HAZARD, [side * 7.8, 4.7, 9], [3.4, 0.6, 1.4]);
+    }
+    // Its wings cross: a great pair swept back and up, and a short pair swept forward and down.
+    const high = /** @type {Point} */ ([-0.36, 0.93, 0]);
+    const low = /** @type {Point} */ ([0.5, 0.86, 0]);
+    model.blade(PAINT, { at: [9, 3.4, 9], chord: 20, thick: 1.4 }, { at: [35, 13.6, -10], chord: 8.4, thick: 0.5 }, { up: high });
+    model.blade(BARE, { at: [10, 4, 9], chord: 2.4, thick: 0.6 }, { at: [34.8, 13.7, -9.6], chord: 1.4, thick: 0.34 }, { up: high });
+    model.blade(DARK, { at: [15, 5.8, -8], chord: 5, thick: 0.9 }, { at: [30, 11.7, -14], chord: 3.4, thick: 0.6 }, { up: high });
+    model.blade(TRIM, { at: [22, 8.6, 0], chord: 13.6, thick: 1.02 }, { at: [24.6, 9.6, -2], chord: 12.6, thick: 0.94 }, { up: high });
+    model.blade(HULL, { at: [8, -3, 2], chord: 17, thick: 1.4 }, { at: [26, -11.6, 14], chord: 8, thick: 0.6 }, { up: low });
+    model.blade(RED, { at: [22.6, -10, 11.8], chord: 9.2, thick: 0.84 }, { at: [24.4, -10.8, 13], chord: 8.6, thick: 0.76 }, { up: low });
+    // The high pair end in blades that hook down, with a light strip along each.
+    model.blade(PAINT, { at: [34.6, 15.4, -5], chord: 13, thick: 0.5 }, { at: [36.4, 7.4, -13], chord: 5, thick: 0.24 }, { up: [0.96, 0.22, 0] });
+    model.block(GLOW, [35.6, 14.2, -11], [0.6, 0.6, 9], { mirror: true });
+    for (const side of [-1, 1]) {
+      // Twin barrels at the ends of the low pair, reaching well ahead.
+      model.loft(HULL, [[0, 1, 1, 1, -12, 3], [4, 2.1, 1.7, 1.7, -12, 3.4], [14, 1.9, 1.5, 1.5, -12, 3.4], [18, 1, 0.9, 0.9, -12, 3]], { x: side * 27, around: 14 });
+      for (const apart of [-0.95, 0.95]) {
+        model.tube(BARE, [side * 27 + apart, -12, 16], [[0, 0.62], [13, 0.5], [13, 0.86], [16, 0.86], [16, 0.34], [15, 0.01]], { around: 9 });
+      }
+    }
+    hang(model, rockets, 20, (out) => [out, -12.4 + (20 - out) * 0.44, 4]);
+  },
+
+  pod(model, rockets) {
+    for (const side of [-1, 1]) {
+      const x = side * 17;
+      // Two engines as long as the craft, far ahead of who flies it.
+      model.loft(PAINT, [[-3, 6.2, 6.2, 6.2, 0], [4, 7, 7, 7, 0], [16, 7.2, 7.2, 7.2, 0], [26, 6.6, 6.6, 6.6, 0]], { x, around: 30 });
+      model.loft(HULL, [[2.4, 7.16, 7.16, 7.16, 0], [6.6, 7.34, 7.34, 7.34, 0]], { x, around: 30 });
+      model.loft(DARK, [[17.4, 7.32, 7.32, 7.32, 0], [19, 7.28, 7.28, 7.28, 0]], { x, around: 30 });
+      // The intake: a polished lip, the fan in it, and its spinner.
+      model.tube(METAL, [x, 0, 26], [[0, 6.6], [2.6, 6.9], [4.2, 6.5], [4, 5.7], [1, 5.3]], { around: 30, crease: 0.4 });
+      model.tube(DARK, [x, 0, 26], [[1.2, 5.4], [1.2, 1.6]], { around: 30 });
+      model.tube(BARE, [x, 0, 26], [[1, 2], [3.6, 1.5], [6.4, 0.05]], { around: 16 });
+      nozzle(model, [x, 0, -9], 5.8);
+      // Pipes along its back, and the light strip between them.
+      for (const across of [-2.6, 2.6]) {
+        model.tube(BARE, [x + across, 6.7, 2], [[0, 0.1], [0.4, 0.62], [21, 0.62], [21.4, 0.1]], { around: 8 });
+      }
+      model.block(GLOW, [x, 7.2, 12], [1, 0.5, 12]);
+      model.block(HAZARD, [x, 7.1, 22.6], [5, 0.7, 1.6]);
+      // The cable each hauls the cockpit by.
+      model.blade(DARK, { at: [side * 3, 1, 2], chord: 1.6, thick: 0.7 }, { at: [side * 12, 1.4, 9], chord: 1.6, thick: 0.7 }, { mirror: false });
+      model.blade(METAL, { at: [side * 3, -0.8, -2], chord: 1.2, thick: 0.5 }, { at: [side * 12, -0.6, 3], chord: 1.2, thick: 0.5 }, { mirror: false });
+    }
+    // The arc that holds the two together.
+    model.tube(BARE, [9.8, 0, 13], [[0, 0.4], [0, 1.7], [4, 1.7], [4, 0.4]], { around: 12 });
+    model.tube(BARE, [-9.8, 0, 13], [[0, 0.4], [0, 1.7], [4, 1.7], [4, 0.4]], { around: 12 });
+    model.block(GLOW, [0, 0, 15], [20, 0.9, 0.9]);
+    // Vanes out of their flanks, and a fin over each.
+    model.blade(PAINT, { at: [23.4, 0.8, 15], chord: 18, thick: 1 }, { at: [35, 5, 1.6], chord: 7, thick: 0.36 }, { up: [-0.34, 0.94, 0] });
+    model.blade(TRIM, { at: [25, 1.5, 0.6], chord: 3.6, thick: 0.6 }, { at: [33.4, 4.5, -3], chord: 2.4, thick: 0.4 }, { up: [-0.34, 0.94, 0] });
+    model.blade(PAINT, { at: [18.4, 6.4, 6], chord: 13, thick: 0.6 }, { at: [21.4, 14.4, -4], chord: 5.6, thick: 0.25 }, { up: [0.94, -0.35, 0] });
+    model.blade(RED, { at: [21, 13.2, -2.6], chord: 6.4, thick: 0.34 }, { at: [21.6, 14.8, -4.6], chord: 5.4, thick: 0.28 }, { up: [0.94, -0.35, 0] });
+    // The cockpit: a bathtub with a windshield, a seat's fairing and a tail.
+    model.loft(PAINT, [[-26, 2, 1.4, 1.2, 0.4, 2.6], [-20, 4.4, 3.4, 2.8, 0.2, 2.6], [-10, 5.4, 4.2, 3.4, 0, 2.5], [0, 4.6, 3.6, 3, 0, 2.3], [8, 2.6, 1.9, 1.8, -0.2], [13, 0.5, 0.4, 0.4, -0.4]], { around: 28 });
+    model.loft(TRIM, [[-22, 0.8, 1.2, 0.4, 2.8, 3], [-13, 2, 2.8, 0.5, 3.4, 3], [-7, 2.4, 3.2, 0.5, 3.4, 2.6]], { around: 14 });
+    model.loft(DARK, [[-7.4, 2.9, 3.5, 0.6, 3.2], [-6, 3, 3.6, 0.6, 3.2]], { around: 18 });
+    model.loft(GLASS, [[-6.8, 2.7, 3.2, 0.5, 3.2], [-2, 2.8, 3.1, 0.5, 2.8], [2.6, 2, 2, 0.4, 2.2], [6, 0.6, 0.5, 0.2, 1.7]], { around: 20 });
+    model.blade(PAINT, { at: [0, 2.8, -14], chord: 10, thick: 0.6 }, { at: [0, 10, -21], chord: 5, thick: 0.25 }, { up: [1, 0, 0], mirror: false });
+    hang(model, rockets, 28, (out) => [out - 1, -3.4, 3]);
+  },
+
+  stealth(model, rockets) {
+    // Flat facets from end to end: a low diamond of a hull, black under a spine of paint.
+    const flat = { around: 4, crease: 0.995 };
+    model.loft(DARK, [[-13, 10, 3.4, 2, 0.2, 2], [-4, 14.4, 5, 3, 0, 2], [8, 11.6, 5.4, 3.2, 0, 2], [24, 5.8, 3.2, 2.2, -0.4, 2], [40, 2.2, 1.1, 0.9, -0.9, 2], [50, 0.2, 0.15, 0.15, -1.1, 2]], flat);
+    model.loft(PAINT, [[-14, 2.2, 3.5, 0.4, 0.8, 2], [-6, 4, 5.8, 0.4, 0.8, 2], [6, 4, 5.8, 0.4, 0.6, 2], [24, 2.6, 3.2, 0.4, 0, 2], [40, 0.9, 1.05, 0.3, -0.7, 2]], flat);
+    model.loft(DARK, [[0.6, 2.9, 3, 0.4, 4.2, 2], [2, 3, 3.1, 0.4, 4.2, 2]], flat);
+    model.loft(GLASS, [[1.4, 2.7, 2.7, 0.4, 4.2, 2], [7, 2.9, 2.9, 0.4, 3.9, 2], [15, 1.9, 1.8, 0.4, 2.9, 2], [21, 0.3, 0.3, 0.2, 1.9, 2]], flat);
+    // Wings that sweep forward, dark along their edges and painted between.
+    model.blade(DARK, { at: [6, 0, 9], chord: 24, thick: 1.5 }, { at: [34.6, -0.8, 19], chord: 6, thick: 0.4 });
+    model.blade(PAINT, { at: [16, 0.45, 5.4], chord: 7.4, thick: 1.24 }, { at: [33, -0.6, 15.4], chord: 3, thick: 0.44 });
+    model.blade(TRIM, { at: [10, 0.4, -9.4], chord: 4.4, thick: 0.9 }, { at: [30, -0.5, 8.6], chord: 2.4, thick: 0.44 });
+    model.blade(HULL, { at: [4, 0.4, 32], chord: 9, thick: 0.4 }, { at: [12.4, 0.2, 27], chord: 3.4, thick: 0.18 });
+    // Tails that lean in over the engines, to hide their heat.
+    model.blade(DARK, { at: [11.6, 2, -4], chord: 15, thick: 0.7 }, { at: [6.6, 12.4, -15], chord: 6.4, thick: 0.28 }, { up: [0.9, 0.43, 0] });
+    model.blade(PAINT, { at: [7.2, 11.1, -13.4], chord: 7.2, thick: 0.38 }, { at: [6.5, 12.6, -15.2], chord: 6.2, thick: 0.32 }, { up: [0.9, 0.43, 0] });
+    for (const side of [-1, 1]) {
+      // Slits for engines, and intakes under a sawtooth lip.
+      model.loft(DARK, [[-13.6, 5, 2.6, 2.4, 0.4, 3], [-6, 5.2, 3.2, 2.8, 0.4, 3]], { x: side * 5.6, around: 20 });
+      nozzle(model, [side * 5.6, 0.4, -17.5], 3.8, 0.5);
+      model.block(DARK, [side * 8.2, 2.6, 6.4], [4.4, 1.4, 5], { taper: 0.6 });
+      // Light leaking through the seams.
+      model.blade(GLOW, { at: [side * 8.4, 1.5, 9.4], chord: 0.8, thick: 0.5 }, { at: [side * 33, -0.4, 18.2], chord: 0.6, thick: 0.4 }, { mirror: false });
+      model.block(GLOW, [side * 7.4, 3, -8.6], [0.5, 0.4, 9]);
+    }
+    gun(model, 17, -1.4, 20, 0.9);
+    hang(model, rockets, 25, (out) => [out, -3, 4 + (out - 20) * 0.4]);
   },
 
   saucer(model, rockets) {

@@ -15,6 +15,9 @@ const ENGINES = {
   wing: [[-13, 7, 3.4], [13, 7, 3.4]],
   heavy: [[-7, 10, 3.5], [0, 10, 3.5], [7, 10, 3.5]],
   saucer: [[0, 6, 8]],
+  cross: [[-7.8, 8.6, 3.9], [7.8, 8.6, 3.9]],
+  pod: [[-17, 7, 5.4], [17, 7, 5.4]],
+  stealth: [[-5.6, 8, 3.6], [5.6, 8, 3.6]],
 };
 const kinds = Object.keys(ENGINES);
 
@@ -44,7 +47,7 @@ test('every aircraft has its own hardware silhouette, turbine detail and stable 
     assert.equal(callsNamed(ctx, 'save').length, callsNamed(ctx, 'restore').length, kind);
     assert.ok(ctx.calls.length < 550, kind + ' is within near-craft draw budget');
   }
-  assert.equal(new Set(signatures).size, 5);
+  assert.equal(new Set(signatures).size, 8);
 });
 
 test('control surfaces move mechanically as the pilot banks and yaws', () => {
