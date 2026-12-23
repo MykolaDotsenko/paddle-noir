@@ -8,15 +8,15 @@ import { HANGAR } from '../src/hangar.js';
 
 const EMPTY = { craft: '', owned: {} };
 const STOCK = { engine: 0, nitro: 0, grip: 0, armor: 0, guns: 0 };
-const [KESTREL, HORNET, MANTA, BULWARK, HALO] = HANGAR.crafts;
+const [KESTREL, HORNET, MANTA, BULWARK, HALO] = ['kestrel', 'hornet', 'manta', 'bulwark', 'halo'].map((id) => HANGAR.crafts.find((craft) => craft.id === id));
 
 /** A hangar with these crafts bought, and the first of them flown. */
 function owning(...specs) {
   return { craft: specs[0].id, owned: Object.fromEntries(specs.map((spec) => [spec.id, { tune: STOCK, paint: '', decal: '', glow: '' }])) };
 }
 
-test('the hangar offers five crafts, each good at something, and the first is everyone\'s', () => {
-  assert.deepEqual(HANGAR.crafts.map((craft) => craft.kind), ['jet', 'dart', 'wing', 'heavy', 'saucer']);
+test('the hangar offers eight crafts, each good at something, and the first is everyone\'s', () => {
+  assert.deepEqual(HANGAR.crafts.map((craft) => craft.kind), ['jet', 'dart', 'wing', 'cross', 'heavy', 'pod', 'saucer', 'stealth']);
   assert.equal(new Set(HANGAR.crafts.map((craft) => craft.id)).size, HANGAR.crafts.length);
   assert.equal(KESTREL.price, 0);
 
@@ -183,8 +183,8 @@ test('the hangar shows every craft as it stands for the player', () => {
   const [kestrel, hornet, manta] = view;
 
   assert.deepEqual(view.map((craft) => craft.spec), HANGAR.crafts);
-  assert.deepEqual(view.map((craft) => craft.owned), [true, false, false, false, false]);
-  assert.deepEqual(view.map((craft) => craft.chosen), [true, false, false, false, false]);
+  assert.deepEqual(view.map((craft) => craft.owned), HANGAR.crafts.map((spec) => spec === KESTREL));
+  assert.deepEqual(view.map((craft) => craft.chosen), HANGAR.crafts.map((spec) => spec === KESTREL));
   assert.deepEqual([kestrel.affordable, hornet.affordable, manta.affordable], [false, true, false], 'only what is not owned and within reach');
 
   const nitro = kestrel.systems.find((entry) => entry.system === 'nitro');

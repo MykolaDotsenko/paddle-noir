@@ -23,6 +23,10 @@ const GOLD = '251, 191, 36';
 const MEND = '74, 222, 128';
 const CORE_FIRE = '251, 146, 60';
 const PORTAL = '199, 210, 254';
+
+/** What is called out as a craft's own system comes on, where it has a word of its own. */
+/** @type {Readonly<Partial<Record<import('../../domain/types.js').CraftKind, string>>>} */
+const ABILITY_CALLS = Object.freeze({ cross: 'SWARM AWAY!', pod: 'OVERBURN!', stealth: 'CLOAKED!' });
 /** What a rocket sent after the player did instead of hitting them. */
 const DODGED = Object.freeze({ roll: 'SENT BACK!', swerve: 'DODGED!', mine: 'INTERCEPTED!' });
 // Where a change of place is called out, as a share of the board's height.
@@ -229,7 +233,7 @@ export function playWarpEvent(effects, event, { config, state, random, jokes = f
       const rgb = '216, 180, 254';
       effects.ring({ x: craft.x, y: craft.y, color: `rgba(${rgb}, 0.9)`, radius: 20, growth: 530, life: 0.6, width: 5 });
       effects.burst({ x: craft.x, y: craft.y + 14, color: `rgb(${rgb})`, count: 25, speed: 330, direction: Math.PI / 2, spread: 0.95, life: 0.38, size: 2 });
-      effects.label({ text: 'WARP ENGAGED!', x: width / 2, y: height * 0.42, color: `rgb(${rgb})`, life: 0.8, size: 29 });
+      effects.label({ text: ABILITY_CALLS[event.kind] ?? 'WARP ENGAGED!', x: width / 2, y: height * 0.42, color: `rgb(${rgb})`, life: 0.8, size: 29 });
       effects.flashSparingly(`rgb(${rgb})`, 0.12);
       effects.pulse(0.65);
       return true;

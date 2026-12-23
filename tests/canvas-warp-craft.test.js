@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { THEME } from '../src/adapters/canvas/theme.js';
 import { drawWarp, viewOf } from '../src/adapters/canvas/warp.js';
 import { drawHullBar } from '../src/adapters/canvas/warp-combat.js';
-import { CRAFT_SCALE, drawCraftPortrait, drawHull, drawLamp, drawShield, drawUnderglow, muzzlesOf } from '../src/adapters/canvas/warp-craft.js';
+import { CRAFT_SCALE, drawCraftPortrait, drawHull, drawLamp, drawShield, drawUnderglow, muzzlesOf, spanOf } from '../src/adapters/canvas/warp-craft.js';
 import { drawWarpHud } from '../src/adapters/canvas/warp-hud.js';
 import { loadoutFor, setupOf } from '../src/application/hangar.js';
 import { WARP_CONFIG } from '../src/config.js';
@@ -20,7 +20,7 @@ import { brushColors, colorsOf, filledIn, painted, tinted } from './support/pain
 const config = WARP_CONFIG;
 const rules = config.warp;
 const glows = fakeGlows;
-const KINDS = ['jet', 'dart', 'wing', 'heavy', 'saucer'];
+const KINDS = ['jet', 'dart', 'wing', 'heavy', 'saucer', 'cross', 'pod', 'stealth'];
 const CYAN = THEME.side.player.rgb;
 const CORE = THEME.side.player.core;
 const CRAFT_Y = config.height - config.paddle.inset - config.paddle.height / 2;
@@ -141,9 +141,19 @@ test('the fire out of the engines is painted over what is under it, never added 
     }
   }
 
-  // An engine each: two on a jet, one on a dart and a saucer, three on a gunship.
+  // An engine each: two on a jet, one on a dart and a saucer, three on a gunship,
+  // and two on each of the last three.
   const engines = (kind) => callsNamed(hull({ kind }), 'drawImage').length;
-  assert.deepEqual(KINDS.map(engines), [2, 1, 2, 3, 1]);
+  assert.deepEqual(KINDS.map(engines), [2, 1, 2, 3, 1, 2, 2, 2]);
+});
+
+test('the wing-tip lights are on the wing tips, whichever way the wings go', () => {
+  const lamps = (kind) => callsNamed(hull({ kind, now: 0, scale: 1 }), 'arc').map((call) => call.args).filter(([x]) => Math.abs(Math.abs(x) - spanOf(kind) + 0.9) < 0.01);
+  const heights = new Map(KINDS.map((kind) => [kind, lamps(kind)[0]?.[1]]));
+
+  assert.ok([...heights.values()].every(Number.isFinite), JSON.stringify([...heights]));
+  assert.ok(heights.get('stealth') < 0, 'ahead on wings that sweep forward');
+  assert.ok(heights.get('wing') > 0);
 });
 
 test('the flame grows with the thrust, and nitro burns longer and blue, with knots in it', () => {

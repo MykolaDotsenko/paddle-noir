@@ -15,7 +15,7 @@ import { edgeAlpha, studio, survey } from './support/pictures.js';
 // The pictures of the Warp game, taken by a worker: solid models of the craft and of what
 // stands beside the lane, and the skies, all worked out here a pixel at a time.
 
-const KINDS = /** @type {const} */ (['jet', 'dart', 'wing', 'heavy', 'saucer']);
+const KINDS = /** @type {const} */ (['jet', 'dart', 'wing', 'heavy', 'saucer', 'cross', 'pod', 'stealth']);
 const { light } = modelLight(LOOKS.sunset);
 const livery = { paint: [34, 211, 238], glow: [34, 211, 238], decal: 'none', span: 34 };
 const worldOf = (theme) => ({ theme, sky: [[12, 8, 40], [90, 30, 110], [250, 120, 90]], haze: [251, 146, 60], edge: [34, 211, 238], ground: [24, 18, 40] });

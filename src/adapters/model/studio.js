@@ -63,8 +63,8 @@ const MOST_CROWDED = 72;
 const MODELS = Object.freeze({ ...FLEET, ...DEPTHS });
 /** Skies, horizons and what stands beside the lanes: those of two courses. */
 const MOST_STILLS = 44;
-/** The hangar's five craft, and the last few paints tried on them. */
-const MOST_PORTRAITS = 12;
+/** The hangar's eight craft, and the last few paints tried on them. */
+const MOST_PORTRAITS = 15;
 /** How much smaller than a portrait the sketch before it is: a seventh of the work. */
 const SKETCH = 0.38;
 /**
