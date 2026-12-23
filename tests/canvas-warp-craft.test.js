@@ -471,6 +471,12 @@ test('a rocket\'s lock closes four corners in on its rival, amber, then red with
   assert.equal(stroked(locking(0.9), `rgba(${THEME.red}, 0.95)`), 1);
   assert.ok(!texts(locking(0.3)).includes('LOCK'));
   assert.ok(texts(locking(0.9)).includes('LOCK'));
+
+  // Under the rival, whose name is over it.
+  const written = callsNamed(locking(0.9), 'fillText');
+  const lock = written.find(({ args }) => args[0] === 'LOCK').args;
+  const names = written.filter(({ args }) => args[1] === lock[1] && args[0] !== 'LOCK');
+  assert.ok(names.length > 0 && names.every(({ args }) => args[2] < lock[2]));
   assert.ok(size(0.1) > size(0.6), 'it closes in');
   assert.equal(stroked(frame(game({ rivals: [target], lockOn: 0, lock: 0 })), `rgba(${THEME.amber}, 0.95)`), 0);
   assert.equal(stroked(frame(game({ rivals: [], lockOn: 7, lock: 0.5 })), `rgba(${THEME.amber}, 0.95)`), 0);

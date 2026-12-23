@@ -1,5 +1,5 @@
 import { FONT, roundedRect, THEME } from './theme.js';
-import { CRAFT_SCALE, muzzlesOf } from './warp-craft.js';
+import { CRAFT_SCALE, muzzlesOf, RIVAL_SCALE } from './warp-craft.js';
 import { drawProp } from './warp-props.js';
 
 /**
@@ -235,7 +235,7 @@ function drawTracers({ ctx, config, view, now, still }, state, target) {
  */
 function drawReticle({ ctx }, lock, target) {
   const rgb = lock > 0.75 ? THEME.red : THEME.amber;
-  const size = (18 + 30 * (1 - lock)) * Math.max(0.5, Math.min(1.2, target.scale * 1.6));
+  const size = (32 + 30 * (1 - lock)) * Math.max(0.5, Math.min(1.2, target.scale * RIVAL_SCALE));
   const arm = size * 0.42;
 
   ctx.save();
@@ -260,9 +260,10 @@ function drawReticle({ ctx }, lock, target) {
   if (lock > 0.75) {
     ctx.font = `900 10px ${FONT}`;
     ctx.textAlign = 'center';
-    ctx.textBaseline = 'bottom';
+    // Under it: over it are the rival's name and what is left of its hull.
+    ctx.textBaseline = 'top';
     ctx.fillStyle = `rgb(${THEME.red})`;
-    ctx.fillText('LOCK', target.x, target.y - 10 * target.scale - size - 3);
+    ctx.fillText('LOCK', target.x, target.y - 10 * target.scale + size + 4);
   }
 }
 
