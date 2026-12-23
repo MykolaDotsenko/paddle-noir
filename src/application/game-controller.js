@@ -10,7 +10,7 @@ import {
   togglePause,
 } from '../domain/game.js';
 import { EASE_AFTER, easedConfig, starsFor, unlockedRival } from './career.js';
-import { denView, describeCard, loadoutOfDen, withFriend, withRelic } from './den.js';
+import { denView, describeCard, loadoutOfDen, withFriend, withNap, withRelic } from './den.js';
 import { FixedStepLoop } from './game-loop.js';
 import { chosenCraft, loadoutOf, ticketsFor } from './hangar.js';
 import { highScores } from './high-scores.js';
@@ -618,6 +618,7 @@ export class GameController {
         this.newBestAbyss = true;
         this.preferences.set({ bestAbyss: state.abyss.points });
       }
+      this.preferences.set({ den: withNap(this.preferences.get().den, getWinner(state) === 'player') });
       return;
     }
 
@@ -809,7 +810,7 @@ export class GameController {
       newBest: this.newBestAbyss,
       level: abyss.level,
       kills: abyss.kills,
-      lastWord: this.state.phase === GAME_PHASE.GAME_OVER ? lastWord(abyss, getWinner(this.state) === 'player') : '',
+      lastWord: this.state.phase === GAME_PHASE.GAME_OVER ? lastWord(abyss, getWinner(this.state) === 'player', den.naps) : '',
       deepest,
       cards: this.cardsMemo.cards,
       starter: creatures.find(({ chosen }) => chosen)?.name ?? '',

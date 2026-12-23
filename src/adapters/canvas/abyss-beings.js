@@ -1,6 +1,6 @@
 import { droneSpots, temperOf } from '../../domain/abyss.js';
 import { BEINGS, GILT, HERO_RGB, SIGN_RGB, THREAT_RGB } from './abyss-style.js';
-import { danceStep, drawHat } from './abyss-party.js';
+import { danceStep, drawCake, drawHat } from './abyss-party.js';
 import { placeAt } from './abyss-view.js';
 
 /**
@@ -319,7 +319,9 @@ export function drawBeings(ctx, abyss, config, world, glows, { view, glints, sti
     standing.push({ y, draw: () => {
       if (!drawFigure(ctx, glows, world, { ...post, size }, { x, y: y + r * 0.3, turn: ((Math.round(x + y) % 4) * Math.PI) / 2, wide: share, tall: share })) {
         ctx.fillStyle = world.wall;
-        ctx.fillRect(x - r, y - r * 1.4, r * 2, r * 2);
+        ctx.beginPath();
+        ctx.ellipse(x, y - r * 0.1, r, r * 0.8, 0, 0, TURN);
+        ctx.fill();
       }
     } });
   }
@@ -339,6 +341,11 @@ export function drawBeings(ctx, abyss, config, world, glows, { view, glints, sti
         drawFigure(ctx, glows, world, { model: 'cabinet', paint: '70, 50, 140', glow: '130, 230, 255', size: 1.4 }, { x, y: y + 12, kit: awake ? 1 : 0 });
       } });
     }
+  }
+
+  if (abyss.cake) {
+    const { cake } = abyss;
+    standing.push({ y: cake.y, draw: () => drawCake(ctx, cake, glows, clock, still) });
   }
 
   for (const foe of abyss.foes) {

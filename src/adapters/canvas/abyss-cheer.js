@@ -1,4 +1,4 @@
-import { ARRIVALS, COLLECTOR, CROWD, DANCERS, GOODBYES, GROWN, HELLOS, PEP_TALK, SMALL_TALK } from '../../application/abyss-banter.js';
+import { ARRIVALS, COLLECTOR, CROWD, DANCERS, GOODBYES, GROWN, GUESTS, HELLOS, PEP_TALK, SMALL_TALK } from '../../application/abyss-banter.js';
 
 /**
  * The bright side of the Abyss game: who is on their way home, for whoever goes down does, and who
@@ -145,6 +145,7 @@ export class Cheer {
         break;
       }
       case 'disco':
+      case 'cake':
         // Somebody has been waiting for this.
         this.quiet = 0.7;
         break;
@@ -179,10 +180,10 @@ export class Cheer {
   }
 
   /** Somebody within earshot says something. @param {AbyssState} abyss */
-  chat({ foes, friends, hero, disco }) {
+  chat({ foes, friends, hero, disco, cake }) {
     const friend = friends[Math.floor(this.random() * friends.length)];
 
-    if (friend && disco === 0 && this.random() < 0.5) {
+    if (friend && disco === 0 && !cake && this.random() < 0.5) {
       this.say(`friend ${friend.species}`, this.one(SMALL_TALK[friend.species]));
       return;
     }
@@ -191,7 +192,7 @@ export class Cheer {
 
     if (near.length > 0) {
       const { id } = near[Math.min(near.length - 1, Math.floor(this.random() * near.length))];
-      this.say(`foe ${id}`, this.one(disco > 0 ? DANCERS : CROWD));
+      this.say(`foe ${id}`, this.one(disco > 0 ? DANCERS : cake ? GUESTS : CROWD));
     }
   }
 }

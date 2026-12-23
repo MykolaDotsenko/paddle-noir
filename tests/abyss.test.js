@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { ABYSS_CONFIG, GAME_CONFIG } from '../src/config.js';
-import { CABINET_REACH, chooseCard, DISCO_SECONDS, HERO_RADIUS, needAt } from '../src/domain/abyss.js';
+import { CABINET_REACH, CAKE_SECONDS, chooseCard, DISCO_SECONDS, HERO_RADIUS, needAt } from '../src/domain/abyss.js';
+import { REST } from '../src/domain/abyss-space.js';
 import { createInitialState, GAME_PHASE, getWinner } from '../src/domain/game.js';
 import { abyss, descent, find, floor, foe, glint, named, only, RULES, run, STEP, walking } from './support/abyss-depths.js';
 
@@ -26,8 +27,8 @@ test('a descent starts on the first floor, in its middle, with one arm, and the 
     assert.deepEqual([start.hero.x, start.hero.y], [first.width / 2, first.height / 2]);
     assert.equal(start.hatch.open, false);
     assert.ok(Math.hypot(start.hatch.x - start.hero.x, start.hatch.y - start.hero.y) > 400);
-    assert.equal(start.cabinets.length, first.cabinets);
-    assert.equal(start.posts.length, first.posts + first.cabinets, 'a cabinet is in the way too');
+    assert.deepEqual(start.cabinets.map(({ holds }) => holds), first.cabinets);
+    assert.equal(start.posts.length, first.posts + first.cabinets.length, 'a cabinet is in the way too');
     assert.ok(start.posts.every(({ x, y, r }) => Math.hypot(x - start.hero.x, y - start.hero.y) > 100 + r), 'nothing stands on the hero');
     assert.ok(start.posts.every(({ x, y }) => Math.hypot(x - start.hatch.x, y - start.hatch.y) > 60), 'or on the way down');
   }
@@ -192,6 +193,48 @@ test('a machine that knows a song has every foe dance to it: nobody comes on, hu
   const after = run(party.state, config, DISCO_SECONDS);
   assert.equal(named(after.events, 'disco-end').length, 1);
   assert.ok(named(after.events, 'hero-hit').length > 0, 'back to work');
+});
+
+test('there is cake: everybody goes for it, whatever they were about, and nobody minds the hero until it is gone', () => {
+  const machine = { x: 500 + CABINET_REACH - 10, y: 500, lit: 0.99, holds: 'cake' };
+  const kinds = ['skitter', 'gloop', 'coilback', 'emberling', 'wardstone'];
+  const crowd = kinds.map((kind, index) => foe(kind, { x: 300 + index * 110, y: 760, speed: 120, stage: kind === 'emberling' ? 2 : 0, actIn: 0.2 }));
+  const strays = [foe('tokenjaw', { x: 420, y: 420, speed: 100 }), foe('fangle', { x: 700, y: 300, speed: 100, face: 0 })];
+  const { config, state } = descent({ abyss: { cabinets: [machine], foes: [...crowd, ...strays, foe('gloop', { x: 505, y: 505, speed: 0 })], fire: [{ id: 5, x: 900, y: 900, vx: 0, vy: 0, radius: 7, power: 5, life: 9 }] } });
+  const { state: on, events } = run(state, config, 0.1);
+  assert.equal(named(events, 'find-spawn').length, 0);
+  const at = only(events, 'cake');
+  assert.deepEqual([on.abyss.cake.x, on.abyss.cake.y, on.abyss.fire.length], [at.x, at.y, 0]);
+
+  const feast = run(on, config, 4);
+  assert.equal(feast.state.abyss.hero.hp, on.abyss.hero.hp);
+  assert.equal(named(feast.events, 'foe-shot').length, 0);
+  for (const { id, kind } of crowd) {
+    const { x, y, r } = feast.state.abyss.foes.find((one) => one.id === id);
+    assert.ok(Math.hypot(x - at.x, y - at.y) < r + 110, `${kind} is there`);
+  }
+  const jaw = feast.state.abyss.foes.find(({ kind }) => kind === 'tokenjaw');
+  assert.ok(Math.hypot(jaw.x - at.x, jaw.y - at.y) > 200, 'who is on the run stays on the run');
+
+  const after = run(feast.state, config, CAKE_SECONDS);
+  assert.equal(only(after.events, 'cake-end').x, at.x);
+  assert.equal(after.state.abyss.cake, null);
+  assert.ok(named(after.events, 'hero-hit').length > 0);
+});
+
+test('a hero who has had their naps sets out healthier and hits harder', () => {
+  const fresh = descent({ rest: 3 }).state.abyss.hero;
+  assert.equal(fresh.maxHp, descent().state.abyss.hero.maxHp + 3 * REST.health);
+  const left = (rest) => {
+    const { config, state } = descent({ rest, abyss: { arms: { spark: 1 }, foes: [foe('wardstone', { x: 640, y: 500, hp: 900 })] } });
+    return run(state, config, 1).state.abyss.foes[0].hp;
+  };
+  assert.ok(left(5) < left(0));
+});
+
+test('hearts fall sooner for a hero in need', () => {
+  const soon = (hp) => { const { config, state } = descent({ hero: { hp }, abyss: { heartIn: 100 } }); return run(state, config, 1).state.abyss.heartIn; };
+  assert.ok(soon(20) < soon(100) - 1);
 });
 
 test('with the Collector down there is nothing left to choose a card for', () => {

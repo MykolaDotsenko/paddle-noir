@@ -13,12 +13,12 @@ export const walking = (x = 0, y = 0) => ({ ...IDLE, move: { x, y } });
 /** A floor of the test's own: nothing on it and nobody coming, unless the test asks. */
 export const floor = (changes = {}) => ({
   name: 'Test', whisper: 'Hush', look: 'tokens', width: 1000, height: 1000, seconds: 60, crowd: [0, 0], armor: 1, fury: 1,
-  posts: 0, cabinets: 0, herds: [{ kind: 'glimmit', from: 0, weight: 1 }], arrivals: [], boss: false, ...changes,
+  posts: 0, cabinets: [], herds: [{ kind: 'glimmit', from: 0, weight: 1 }], arrivals: [], boss: false, ...changes,
 });
 
 /** Past its start, on the first floor, with the hero's arms put away. */
-export function descent({ floors = [floor(), floor({ name: 'Below' })], relics = {}, friend = null, seed = 7, abyss: placed = {}, hero = {} } = {}) {
-  const config = { ...ABYSS_CONFIG, abyss: { ...RULES, floors, loadout: { relics, friend } } };
+export function descent({ floors = [floor(), floor({ name: 'Below' })], relics = {}, friend = null, rest = 0, seed = 7, abyss: placed = {}, hero = {} } = {}) {
+  const config = { ...ABYSS_CONFIG, abyss: { ...RULES, floors, loadout: { relics, friend, rest } } };
   const started = startGame(createInitialState(config, seed), config);
   const state = {
     ...started,

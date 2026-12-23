@@ -727,6 +727,15 @@ export class SoundBoard {
       case 'disco-end':
         this.tone({ frequency: 620, endFrequency: 60, duration: 0.7, type: 'sawtooth', volume: 0.12 });
         break;
+      case 'cake':
+        // The first line of the song everybody knows, long in the public domain.
+        [NOTE.G5, NOTE.G5, 880, NOTE.G5, NOTE.C6, 987.77].forEach((frequency, index) => {
+          this.tone({ frequency, duration: 0.16, type: 'triangle', volume: 0.3, delay: [0, 0.14, 0.24, 0.44, 0.64, 0.84][index] });
+        });
+        break;
+      case 'cake-end':
+        this.tone({ frequency: 138, endFrequency: 58, duration: 0.32, type: 'sawtooth', volume: 0.2 });
+        break;
       case 'hatch-open':
         this.tone({ frequency: 60, endFrequency: 150, duration: 1, type: 'sawtooth', volume: 0.24 });
         this.arpeggio([NOTE.G5, NOTE.C6, NOTE.G6], 0.14, 'triangle', 0.3, 0.3, 0.3);

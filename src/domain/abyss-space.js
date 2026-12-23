@@ -97,8 +97,13 @@ export function relic({ rules }, id) {
   return level > 0 ? rules.relics.find((candidate) => candidate.id === id)?.amount[level - 1] ?? 0 : 0;
 }
 
+/** The most naps that still do any good. */
+export const MOST_REST = 5;
+/** What each is good for: a hero who has lost sets out again fresher, until they have won. */
+export const REST = Object.freeze({ health: 20, might: 0.1 });
+
 /** @param {Descent} descent @returns {number} what every hit of the hero's is multiplied by */
-export const mightOf = (descent) => 1 + gift(descent, 'might') + relic(descent, 'knuckle') / 100;
+export const mightOf = (descent) => 1 + gift(descent, 'might') + relic(descent, 'knuckle') / 100 + descent.rules.loadout.rest * REST.might;
 
 /** @param {Descent} descent @returns {number} what the time between strikes is multiplied by */
 export const hasteOf = (descent) => (1 - gift(descent, 'haste')) * (1 - relic(descent, 'coil') / 100);

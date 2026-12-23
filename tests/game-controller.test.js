@@ -1520,7 +1520,7 @@ test('a descent is made with the creature and the relics chosen in the den, and 
   const den = { ...EMPTY_DEN, starter: 'gloop', bonds: { gloop: 6 }, relics: { battery: 2 }, worn: ['battery'] };
   const { controller, input } = setup({ ...DESCENT, den });
 
-  assert.deepEqual(controller.config.abyss.loadout, { relics: { battery: 2 }, friend: { species: 'gloop', stage: 2, gilded: false } });
+  assert.deepEqual(controller.config.abyss.loadout, { relics: { battery: 2 }, friend: { species: 'gloop', stage: 2, gilded: false }, rest: 0 });
   assert.equal(controller.state.abyss.friends[0].species, 'gloop');
   assert.deepEqual(input.layouts, [{ players: 1, roam: true }]);
   assert.strictEqual(buildMatchConfig(MATCH_CATALOG, { mode: 'abyss', difficulty: 'easy', powerUps: true }), ABYSS_CONFIG);
@@ -1579,15 +1579,18 @@ test('the hero down ends the descent with its points, and a record is celebrated
   assert.equal(presentation.status, 'Down on floor 2 of 4 — 5000 points.');
   assert.deepEqual([presentation.abyss.best, presentation.abyss.newBest], [5000, true]);
   assert.equal(preferences.get().bestAbyss, 5000);
+  assert.equal(preferences.get().den.naps, 1);
+  assert.match(presentation.abyss.lastWord, /^A Gloop hugged you.* After this nap: \+20 health\.$/);
 
   view.handler(GAME_COMMAND.START);
+  assert.equal(controller.config.abyss.loadout.rest, 1, 'and sets out the fresher for it');
   assert.equal(lastOf(view.presentations).abyss.newBest, false);
   view.handler(GAME_COMMAND.TOGGLE_PAUSE);
   assert.equal(lastOf(view.presentations).status, 'Game paused.');
 });
 
 test('with the Collector down the picture slows, and the world is cleared', () => {
-  const { controller, scheduler, view, preferences } = goingDown();
+  const { controller, scheduler, view, preferences } = goingDown({ den: { ...EMPTY_DEN, naps: 4 } });
   const { state } = controller;
   inPlay(controller, { abyss: { ...state.abyss, floor: 3, hero: { ...state.abyss.hero, x: 500, y: 800, safe: 99 }, foes: [foeOf('collector', 500, 200, { r: 92, hp: 0 })] } });
 
@@ -1599,6 +1602,7 @@ test('with the Collector down the picture slows, and the world is cleared', () =
   assert.equal(presentation.winner, 'player');
   assert.match(presentation.status, /^The Collector is on holiday — \d+ points\.$/);
   assert.equal(preferences.get().deepest, 5, 'past the last floor there is');
+  assert.equal(preferences.get().den.naps, 0, 'nobody naps after that');
 });
 
 test('between two steps the Abyss is told how far on it is, and nothing else changes', () => {

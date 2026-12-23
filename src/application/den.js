@@ -1,4 +1,5 @@
 import { ASCENDED } from '../domain/abyss.js';
+import { MOST_REST } from '../domain/abyss-space.js';
 
 /**
  * The den of the Abyss game: everything the player has brought back up. The creatures that came
@@ -48,7 +49,7 @@ const DEEDS = Object.freeze({
 });
 
 /** @type {Readonly<DenChoices>} */
-export const EMPTY_DEN = Object.freeze({ starter: '', bonds: Object.freeze({}), stages: Object.freeze({}), gilded: Object.freeze([]), relics: Object.freeze({}), worn: Object.freeze([]) });
+export const EMPTY_DEN = Object.freeze({ starter: '', bonds: Object.freeze({}), stages: Object.freeze({}), gilded: Object.freeze([]), relics: Object.freeze({}), worn: Object.freeze([]), naps: 0 });
 
 /** @param {number} bonds @returns {number} */
 export const stageOf = (bonds) => 1 + BONDS.filter((step) => bonds >= step).length;
@@ -70,7 +71,19 @@ export function loadoutOfDen(rules, den) {
       .slice(0, MOST_WORN)
       .map(({ id }) => [id, Math.min(TOP_RELIC, den.relics[id])])),
     friend: species ? { species, stage: stageOf(den.bonds[species] ?? 0), gilded: den.gilded.includes(species) } : null,
+    rest: Math.min(MOST_REST, den.naps),
   };
+}
+
+/**
+ * A descent is over. Lost, it was a nap, and the hero sets out again fresher; won, they are wide awake.
+ *
+ * @param {DenChoices} den
+ * @param {boolean} won
+ * @returns {DenChoices}
+ */
+export function withNap(den, won) {
+  return { ...den, naps: won ? 0 : Math.min(MOST_REST, den.naps + 1) };
 }
 
 /**

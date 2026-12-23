@@ -9,7 +9,7 @@ import { Effects } from '../src/adapters/effects.js';
 import * as banter from '../src/application/abyss-banter.js';
 import { SPECIES } from '../src/application/den.js';
 import { ABYSS_CONFIG } from '../src/config.js';
-import { DISCO_SECONDS } from '../src/domain/abyss.js';
+import { CAKE_SECONDS, DISCO_SECONDS } from '../src/domain/abyss.js';
 import { createInitialState, GAME_PHASE, startGame } from '../src/domain/game.js';
 import { foe, friendOf } from './support/abyss-depths.js';
 import { callsNamed, createRecordingContext, fakeGlows } from './support/fake-canvas.js';
@@ -50,6 +50,7 @@ test('everybody has something to say, short enough for a bubble', () => {
 test('the last word says what went wrong, and always something that went right', () => {
   assert.match(banter.lastWord({ hurtBy: 'gloop', kills: 312 }, false), /^A Gloop hugged you.*312 went home early/);
   assert.match(banter.lastWord({ hurtBy: null, kills: 0 }, false), /lie-down.*Up you get!$/);
+  assert.match(banter.lastWord({ hurtBy: 'gloop', kills: 3 }, false, 2), /After this nap: \+40 health\.$/);
   assert.match(banter.lastWord({ hurtBy: 'collector', kills: 5000 }, true), /beach.*5000/);
 });
 
@@ -136,6 +137,11 @@ test('now and then somebody near says something, and never the same thing twice 
   alone.update(abyss, 30, false);
   assert.deepEqual(alone.bubbles, []);
 
+  alone.note([{ type: 'cake' }], abyss, TALKS);
+  alone.update(depths({ ...abyss, cake: { x: at.x, y: at.y, left: 5 } }), 1, true);
+  assert.ok(banter.GUESTS.includes(said(alone)[0]));
+  alone.bubbles = [];
+
   alone.note([{ type: 'disco' }], abyss, TALKS);
   alone.update(depths({ foes: abyss.foes, disco: 6 }), 1, true);
   assert.ok(banter.DANCERS.includes(said(alone)[0]));
@@ -166,6 +172,17 @@ test('while the song lasts there are hats, lights and a mirror ball; otherwise o
     assert.deepEqual([layers(work, 'party hat'), layers(work, 'bowler')], [0, 1]);
     assert.ok(callsNamed(party, 'fillRect').length > callsNamed(work, 'fillRect').length + 20, 'the mirrors');
   }
+});
+
+test('the cake is eaten slice by slice, and its candles go with it', () => {
+  const cakes = (left, reducedMotion = false) => draw(depths({ cake: { x: at.x, y: at.y - 80, left } }), new Cheer(), { reducedMotion });
+  const slice = (ctx) => callsNamed(ctx, 'drawImage').map(({ args }) => String(args[0].layer)).filter((layer) => layer.startsWith('cake'));
+  const seen = Array.from({ length: 70 }, (_, index) => slice(cakes(CAKE_SECONDS - index / 10, index % 2 === 0)));
+  assert.ok(seen.every(({ length }) => length === 1));
+  assert.equal(new Set(seen.flat()).size, 8);
+  const lit = (left) => callsNamed(cakes(left), 'drawImage').length;
+  assert.ok(lit(6) > lit(0.5));
+  assert.deepEqual(slice(draw(depths(), new Cheer())), []);
 });
 
 test('everybody hops on the beat, two a second', () => {

@@ -103,6 +103,7 @@ export const TRACK_IDS = Object.freeze(['neon', 'arena', 'anthem', 'contender', 
  * @property {readonly string[]} gilded the creatures that have come along gilded
  * @property {Readonly<Record<string, number>>} relics the level of each relic found, by id
  * @property {readonly string[]} worn those the player wears, the one worn longest first
+ * @property {number} naps descents lost in a row: the hero sets out the fresher for each
  *
  * @typedef {object} CardView A card as the player reads it.
  * @property {CardKind} kind

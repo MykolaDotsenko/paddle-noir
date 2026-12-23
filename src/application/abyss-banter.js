@@ -1,3 +1,5 @@
+import { REST } from '../domain/abyss-space.js';
+
 /**
  * What everybody in the Abyss game has to say. Nobody down there is wicked: they have worked
  * overtime for the Collector since 1987, and whoever the hero brings down gets to go home.
@@ -50,6 +52,8 @@ export const CROWD = Object.freeze([
 
 /** What they say on their way home. */
 export const GOODBYES = Object.freeze(['Weekend!', 'Freedom!', 'Finally!', 'Bye, boss!', 'I can see my house!', 'Best shift ever!', 'Mom! I am coming!', 'Up we go!', 'Thank you!']);
+
+export const GUESTS = Object.freeze(['CAKE!', 'They did not lie!', 'A corner piece, please!', 'Is there any left?', 'My diet starts Monday.', 'Who has the forks?']);
 
 export const DANCERS = Object.freeze(['This is my song!', 'Watch this!', 'Best. Shift. Ever.', 'I have two left feet. All six.', 'Do the robot!', 'Nobody tell the boss!']);
 
@@ -125,13 +129,15 @@ const LAST_STRAWS = Object.freeze({
  *
  * @param {Pick<AbyssState, 'hurtBy' | 'kills'>} abyss
  * @param {boolean} won
+ * @param {number} [naps] how rested the hero is for the next one
  * @returns {string}
  */
-export function lastWord({ hurtBy, kills }, won) {
+export function lastWord({ hurtBy, kills }, won, naps = 0) {
   if (won) {
     return `The Collector is off to the beach, and ${kills} of his staff have the week off.`;
   }
 
   const straw = hurtBy ? LAST_STRAWS[hurtBy] : 'You needed a lie-down.';
-  return kills > 0 ? `${straw} Still, ${kills} went home early thanks to you!` : `${straw} Up you get!`;
+  const nap = naps > 0 ? ` After this nap: +${naps * REST.health} health.` : '';
+  return `${straw} ${kills > 0 ? `Still, ${kills} went home early thanks to you!` : 'Up you get!'}${nap}`;
 }

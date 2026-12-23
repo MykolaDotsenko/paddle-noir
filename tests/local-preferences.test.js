@@ -24,7 +24,7 @@ const DEFAULTS = {
   bestWarp: 0,
   bestAbyss: 0,
   deepest: 0,
-  den: { starter: '', bonds: {}, stages: {}, gilded: [], relics: {}, worn: [] },
+  den: { starter: '', bonds: {}, stages: {}, gilded: [], relics: {}, worn: [], naps: 0 },
   tickets: 0,
   hangar: { craft: '', owned: {} },
   warpTimes: [],
@@ -71,7 +71,7 @@ test('restores stored choices', () => {
     bestWarp: 15400,
     bestAbyss: 48600,
     deepest: 3,
-    den: { starter: 'gloop', bonds: { gloop: 6, glimmit: 2 }, stages: { gloop: 3, glimmit: 1 }, gilded: ['gloop'], relics: { knuckle: 2, coin: 1 }, worn: ['knuckle'] },
+    den: { starter: 'gloop', bonds: { gloop: 6, glimmit: 2 }, stages: { gloop: 3, glimmit: 1 }, gilded: ['gloop'], relics: { knuckle: 2, coin: 1 }, worn: ['knuckle'], naps: 2 },
     tickets: 2480,
     hangar: { craft: 'manta', owned: { manta: { tune: { engine: 2, nitro: 0, grip: 1, armor: 0, guns: 3 }, paint: 'red', decal: 'flames', glow: 'pink' } } },
     warpTimes: [47.5, 0, 55.125],
@@ -192,7 +192,8 @@ test('a den that is not shaped like one is put right', () => {
     gilded: ['gloop', 'gloop', 7],
     relics: { coin: 40, key: 0 },
     worn: ['coin', 'key', 'coil', 'soles'],
-  }), { starter: 'gloop', bonds: { gloop: 3 }, stages: { gloop: 3 }, gilded: ['gloop'], relics: { coin: 5 }, worn: ['coin', 'key', 'coil'] });
+    naps: 40,
+  }), { starter: 'gloop', bonds: { gloop: 3 }, stages: { gloop: 3 }, gilded: ['gloop'], relics: { coin: 5 }, worn: ['coin', 'key', 'coil'], naps: 5 });
 });
 
 test('changes are merged and saved', () => {
