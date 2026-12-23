@@ -193,7 +193,8 @@ canvas:focus-visible {
 @container hud (max-width: 350px) {
   [data-mode="bricks"] .scoreboard__label,
   [data-mode="nova"] .scoreboard__label,
-  [data-mode="warp"] .scoreboard__label {
+  [data-mode="warp"] .scoreboard__label,
+  [data-mode="abyss"] .scoreboard__label {
     display: none;
   }
 }
@@ -304,7 +305,8 @@ canvas:focus-visible {
 /* In Bricks and Nova the score runs to five figures, so it is set smaller than a match's. */
 [data-mode="bricks"] .scoreboard__score,
 [data-mode="nova"] .scoreboard__score,
-[data-mode="warp"] .scoreboard__score {
+[data-mode="warp"] .scoreboard__score,
+[data-mode="abyss"] .scoreboard__score {
   min-width: 0;
   font-size: clamp(1.3rem, 3vh, 1.75rem);
 }
@@ -713,6 +715,131 @@ canvas:focus-visible {
 .rail .warp-steering-switch:focus-visible,
 .board .warp-turn:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
 
+/* The Abyss game's cards, one above the other, each a whole thumb high: they are read and taken
+   in a second or two, in the middle of a fight that waits. */
+.board .cards {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 2.6cqw;
+  padding: 3cqw;
+  border-radius: 20px;
+  background: radial-gradient(circle at 50% 50%, rgba(5, 6, 15, 0.84), rgba(5, 6, 15, 0.62));
+  animation: overlay-in 160ms ease-out both;
+}
+
+.board .cards[hidden] {
+  display: none;
+}
+
+.cards__head {
+  margin: 0 0 1cqw;
+  font-size: max(15px, 5cqw);
+  font-weight: 800;
+  color: var(--text);
+  text-shadow: 0 2px 8px #000;
+}
+
+.cards__level {
+  color: #8cf078;
+}
+
+.board .card {
+  --ink: 125, 220, 255;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 3.4cqw;
+  width: min(100%, 86cqw);
+  min-height: max(76px, 21cqw);
+  padding: 2.4cqw 3.6cqw;
+  border: 1.5px solid rgba(var(--ink), 0.6);
+  border-radius: 4cqw;
+  text-align: left;
+  color: var(--text);
+  background: linear-gradient(120deg, rgba(var(--ink), 0.22), rgba(16, 19, 42, 0.96) 46%);
+  box-shadow: 0 0 5cqw rgba(var(--ink), 0.16);
+  transition: transform 120ms ease, border-color 120ms ease;
+}
+
+.board .card[hidden] {
+  display: none;
+}
+
+.board .card[data-type="gift"] { --ink: 251, 191, 36; }
+.board .card[data-type="snack"] { --ink: 251, 146, 160; }
+
+.board .card[data-type="ascended"] {
+  --ink: 232, 163, 255;
+  box-shadow: 0 0 8cqw rgba(var(--ink), 0.5);
+}
+
+.board .card:hover {
+  border-color: rgb(var(--ink));
+}
+
+.board .card:active {
+  transform: scale(0.97);
+}
+
+.board .card:focus-visible {
+  outline: 3px solid var(--text);
+  outline-offset: 2px;
+}
+
+.board .card__sign {
+  width: 14cqw;
+  height: 14cqw;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(var(--ink), 0.24), rgba(5, 6, 15, 0.5) 72%);
+  touch-action: manipulation;
+}
+
+.card__text {
+  display: grid;
+  gap: 0.5cqw;
+}
+
+.card__tag {
+  font-size: max(10px, 2.8cqw);
+  font-weight: 900;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: rgb(var(--ink));
+}
+
+.card__title {
+  font-size: max(16px, 5cqw);
+  line-height: 1.1;
+}
+
+.card__words {
+  font-size: max(13px, 3.6cqw);
+  line-height: 1.25;
+}
+
+.card__partner {
+  font-size: max(11px, 3cqw);
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.card__partner:empty {
+  display: none;
+}
+
+/* Keys the Abyss game has over the others. */
+.help__walk {
+  display: none;
+}
+
+[data-mode="abyss"] .help__walk {
+  display: inline-block;
+}
+
 /* Reserve the original rail's 50px for the switch in all three Warp modes.
    No new row or extra vertical space is added on phones. On desktops the rail
    would normally be hidden, so explicitly show it only while flying Warp. */
@@ -1120,12 +1247,12 @@ kbd {
   box-shadow: 0 0 calc(4 * var(--u)) rgba(var(--player-rgb), 0.45);
 }
 
-/* The modes as cards, all alike: an icon over a name. The three kinds of match across the top,
-   and under them the career and the arcade's other games, Bricks, Nova and Warp. What each is
+/* The modes as cards, all alike: an icon over a name. The match and its career across the top,
+   and under them the arcade's other games, Bricks, Nova, Warp and the Abyss. What each is
    stays in its name for screen readers; the line under the menu tells the chosen one. */
 .modes {
   display: grid;
-  grid-template-columns: repeat(12, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: calc(2 * var(--u));
   /* On a tablet the type outgrows a fixed cap, so the cap grows with it. */
   width: min(100%, max(26rem, calc(76 * var(--u))));
@@ -1134,7 +1261,6 @@ kbd {
 .mode {
   display: flex;
   flex-direction: column;
-  grid-column: span 3;
   align-items: center;
   justify-content: center;
   gap: calc(0.8 * var(--u));
@@ -1148,10 +1274,6 @@ kbd {
   color: var(--muted);
   background: linear-gradient(180deg, rgba(22, 26, 56, 0.72), rgba(10, 12, 28, 0.72));
   transition: color 150ms ease, border-color 150ms ease, background 150ms ease, box-shadow 150ms ease, transform 120ms ease;
-}
-
-.mode--top {
-  grid-column: span 4;
 }
 
 .mode:hover {
@@ -2166,6 +2288,7 @@ kbd {
 .settings,
 .scores,
 .signal,
+.den,
 .sign,
 .hangar__bench {
   --ring: 7px;
@@ -2177,6 +2300,7 @@ kbd {
 .dialog .settings,
 .dialog .scores,
 .dialog .signal,
+.dialog .den,
 .dialog .sign,
 .dialog .hangar__bench {
   box-sizing: border-box;
@@ -2269,6 +2393,130 @@ kbd {
 }
 
 .signal li[data-recovered="false"] .signal__text {
+  color: var(--muted);
+}
+
+/* The Abyss game's den: the creatures that came along, one of them chosen to set out with, and
+   the relics, up to three worn. */
+.panel--den {
+  gap: 3cqw;
+  min-height: 0;
+  max-height: calc(min(88dvh, 46rem) - 12cqw - 2px);
+  grid-template-rows: auto auto minmax(0, 1fr) auto auto;
+}
+
+.panel--den .panel__title {
+  font-size: 9cqw;
+}
+
+.den {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.den[hidden] {
+  display: none;
+}
+
+.den__creatures {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 2cqw;
+}
+
+.den__creature {
+  display: grid;
+  justify-items: center;
+  gap: 0.4cqw;
+  min-width: 0;
+  padding: 1.4cqw 0 1.8cqw;
+  border: 1px solid var(--line);
+  border-radius: 3cqw;
+  color: var(--muted);
+  background: radial-gradient(circle at 50% 34%, rgba(52, 58, 108, 0.75), rgba(12, 14, 32, 0.8) 72%);
+}
+
+.board .den__creature canvas {
+  width: 100%;
+  max-width: 6.5rem;
+  aspect-ratio: 1;
+  border-radius: 0;
+  background: none;
+  touch-action: auto;
+}
+
+.den__creature strong {
+  max-width: 100%;
+  overflow: hidden;
+  font-size: max(10px, 2.9cqw);
+  letter-spacing: -0.02em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text);
+}
+
+.den__creature span {
+  font-size: max(10px, 2.5cqw);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+}
+
+.den__creature[data-known="false"] strong {
+  color: var(--muted);
+}
+
+.den__creature[data-gilded="true"] strong {
+  color: var(--amber);
+}
+
+.den__creature[aria-pressed="true"],
+.den__relic[aria-pressed="true"] {
+  border-color: rgba(var(--player-rgb), 0.85);
+  box-shadow: 0 0 12px rgba(var(--player-rgb), 0.3), inset 0 0 10px rgba(var(--player-rgb), 0.16);
+}
+
+.den__relics {
+  display: grid;
+  gap: 1.6cqw;
+}
+
+.den__relic {
+  --rarity: 190, 200, 220;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.4cqw 2cqw;
+  min-height: 44px;
+  padding: 1.8cqw 3cqw;
+  border: 1px solid var(--line);
+  border-left: 4px solid rgb(var(--rarity));
+  border-radius: 2.4cqw;
+  text-align: left;
+  color: var(--muted);
+  background: rgba(15, 18, 40, 0.7);
+}
+
+.den__relic[data-rarity="rare"] { --rarity: 96, 165, 250; }
+.den__relic[data-rarity="epic"] { --rarity: 216, 130, 254; }
+.den__relic[data-rarity="legendary"] { --rarity: 251, 191, 36; }
+
+.den__relic strong {
+  font-size: max(13px, 3.6cqw);
+  color: rgb(var(--rarity));
+}
+
+.den__relic span {
+  font-size: max(12px, 3.1cqw);
+}
+
+.den__relic:disabled {
+  opacity: 0.55;
+}
+
+.den__note {
+  min-height: 2.7em;
+  margin: 0;
+  font-size: max(12px, 3.4cqw);
+  line-height: 1.35;
   color: var(--muted);
 }
 
@@ -3150,6 +3398,19 @@ kbd {
   .warp-ending { padding: 1px 10px; font-size: 0.72rem; }
   .warp-ending__text { display: none; }
 
+  /* The cards of the Abyss game are read, not steered: they spread past the narrow board. */
+  .board .cards {
+    --across: min(64vw, 520px);
+    left: calc(50% - var(--across) / 2);
+    right: auto;
+    width: var(--across);
+    gap: 7px;
+    padding: 0 10px;
+  }
+  .cards__head { margin: 0; }
+  .board .card { width: 100%; min-height: 25vh; padding: 5px 16px; gap: 16px; border-radius: 14px; }
+  .board .card__sign { width: 48px; height: 48px; }
+
   .stage {
     display: grid;
     grid-template-columns: var(--hud-w) minmax(0, 1fr);
@@ -3197,7 +3458,8 @@ kbd {
   /* Five figures must fit the narrow column the HUD stands in here. */
   [data-mode="bricks"] .scoreboard__side--player .scoreboard__score,
   [data-mode="nova"] .scoreboard__side--player .scoreboard__score,
-  [data-mode="warp"] .scoreboard__side--player .scoreboard__score {
+  [data-mode="warp"] .scoreboard__side--player .scoreboard__score,
+  [data-mode="abyss"] .scoreboard__side--player .scoreboard__score {
     font-size: min(1.3rem, calc(var(--hud-w) * 0.3));
     letter-spacing: -0.02em;
   }
@@ -3476,8 +3738,70 @@ kbd {
 }
 
 /* A phone held sideways: the craft on show on the left with the benches' tabs under it, the
-   bench itself on the right, and the way out up beside the title. */
+   bench itself on the right, and the way out up beside the title. The den stands alike. */
 @media (orientation: landscape) and (max-height: 520px) and (pointer: coarse) {
+  .panel--den {
+    grid-template-columns: minmax(0, 0.75fr) minmax(0, 1.25fr);
+    grid-template-rows: auto auto minmax(0, 1fr) auto;
+    gap: 10px 18px;
+    max-height: calc(94dvh - 26px);
+  }
+
+  .panel--den .panel__title {
+    font-size: 24px;
+  }
+
+  .den__tabs button {
+    min-width: 0;
+    padding: 0 12px;
+    font-size: 13px;
+  }
+
+  .panel--den .den {
+    grid-area: 1 / 2 / -1 / 2;
+    align-self: center;
+    max-height: 100%;
+  }
+
+  /* The eight fit, give or take the panel's own padding: nothing to scroll. */
+  .panel--den [data-den-bench="creatures"] {
+    max-height: none;
+    overflow: visible;
+    -webkit-mask-image: none;
+    mask-image: none;
+  }
+
+  .den__creatures,
+  .den__relics {
+    gap: 8px;
+  }
+
+  .den__creature {
+    gap: 1px;
+    padding: 3px 0;
+    border-radius: 10px;
+  }
+
+  .board .den__creature canvas {
+    max-width: min(4.6rem, 17vh);
+  }
+
+  .den__creature strong,
+  .den__creature span {
+    font-size: clamp(11px, 3.3vh, 12px);
+  }
+
+  .den__relic {
+    padding: 6px 12px;
+    border-radius: 8px;
+  }
+
+  .den__relic strong,
+  .den__relic span,
+  .den__note {
+    font-size: 13px;
+  }
+
   .panel--hangar {
     grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
     grid-template-rows: auto minmax(0, 1fr) auto auto;

@@ -2,11 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { buildMatchConfig, GameController } from '../src/application/game-controller.js';
+import { EMPTY_DEN } from '../src/application/den.js';
 import { loadoutOf, ticketsFor } from '../src/application/hangar.js';
 import { NICKNAMES } from '../src/application/nicknames.js';
 import { GAME_COMMAND } from '../src/application/ports.js';
 import { HIGH_SCORES, MATCH_CATALOG, RIVALS } from '../src/catalog.js';
-import { BRICKS_CONFIG, DIFFICULTY_CONFIGS, GAME_CONFIG, NOVA_CONFIG, RUSH_CONFIG, TWO_PLAYER_CONFIG, WARP_CONFIG } from '../src/config.js';
+import { ABYSS_CONFIG, BRICKS_CONFIG, DIFFICULTY_CONFIGS, GAME_CONFIG, NOVA_CONFIG, RUSH_CONFIG, TWO_PLAYER_CONFIG, WARP_CONFIG } from '../src/config.js';
 import { GAME_PHASE } from '../src/domain/game.js';
 import { HANGAR } from '../src/hangar.js';
 
@@ -66,6 +67,9 @@ function createPreferences(initial = {}) {
     bestBricks: 0,
     bestNova: 0,
     bestWarp: 0,
+    bestAbyss: 0,
+    deepest: 0,
+    den: EMPTY_DEN,
     tickets: 0,
     hangar: { craft: '', owned: {} },
     warpTimes: [],
@@ -200,6 +204,7 @@ test('connecting draws the ready screen, sets up one player, and leaves the loop
     bricks: null,
     nova: null,
     warp: null,
+    abyss: null,
   });
   assert.equal(scheduler.pending.size, 0);
 });
@@ -1493,4 +1498,113 @@ test('in Warp the picture stops for the craft\'s own crash, not for every ring',
   scheduler.flush(1090);
   assert.ok(controller.state.warp.spin > 0, 'it crashed');
   assert.ok(controller.loop.holdSeconds > 0);
+});
+
+// The Abyss: a hero who walks, and what they bring back up.
+
+const DESCENT = { mode: 'abyss' };
+const foeOf = (kind, x, y, more = {}) => ({ id: 900, kind, x, y, px: x, py: y, vx: 0, vy: 0, face: 0, r: 20, hp: 50, maxHp: 50, speed: 0, power: 20, chill: 0, age: 0, stage: 0, actIn: 99, turns: 0, elite: false, gilded: false, small: false, ...more });
+const soulOf = (species, { x, y }) => ({ id: 901, kind: 'soul', x, y, species, gilded: false });
+
+/** A descent under way, with whatever the test puts into it. */
+function goingDown(preferences = {}, abyss = {}) {
+  const made = setup({ ...DESCENT, ...preferences });
+  made.view.handler(GAME_COMMAND.START);
+  const { state } = made.controller;
+  inPlay(made.controller, { abyss: { ...state.abyss, calm: 0, arms: {}, foes: [], ...abyss, hero: { ...state.abyss.hero, ...abyss.hero } } });
+  made.scheduler.flush(1000);
+  return { ...made, hero: made.controller.state.abyss.hero };
+}
+
+test('a descent is made with the creature and the relics chosen in the den, and the hero walks any way', () => {
+  const den = { ...EMPTY_DEN, starter: 'gloop', bonds: { gloop: 6 }, relics: { battery: 2 }, worn: ['battery'] };
+  const { controller, input } = setup({ ...DESCENT, den });
+
+  assert.deepEqual(controller.config.abyss.loadout, { relics: { battery: 2 }, friend: { species: 'gloop', stage: 2, gilded: false } });
+  assert.equal(controller.state.abyss.friends[0].species, 'gloop');
+  assert.deepEqual(input.layouts, [{ players: 1, roam: true }]);
+  assert.strictEqual(buildMatchConfig(MATCH_CATALOG, { mode: 'abyss', difficulty: 'easy', powerUps: true }), ABYSS_CONFIG);
+});
+
+test('the menu of the Abyss tells how deep it goes and what the den holds', () => {
+  const den = { ...EMPTY_DEN, starter: 'gloop', bonds: { gloop: 1, skitter: 2 }, relics: { coin: 1 } };
+  const presentation = lastOf(setup({ ...DESCENT, den, bestAbyss: 900, deepest: 2 }).view.presentations);
+  const { abyss } = presentation;
+
+  assert.equal(presentation.status, 'The Abyss: go down 4 floors, and see who sits at the bottom.');
+  assert.deepEqual([abyss.floor, abyss.floors, abyss.best, abyss.deepest, abyss.cards], [1, 4, 900, 2, null]);
+  assert.deepEqual([abyss.starter, abyss.known, abyss.creatures, abyss.relics], ['Gloop', 2, 8, 1]);
+  assert.equal(presentation.maxLives, 0, 'one life needs no counting');
+  assert.deepEqual(presentation.opponent, { label: 'Floor', name: 'The Abyss', proper: false });
+});
+
+test('cards are laid out once, taken by a command, and the game goes on', () => {
+  const { controller, scheduler, view } = goingDown({}, { owed: 1 });
+  scheduler.flush(1020);
+  const first = lastOf(view.presentations);
+  assert.equal(first.abyss.cards.length, 3);
+  assert.equal(first.status, 'Level 1. Choose a card.');
+  scheduler.flush(1040);
+  assert.strictEqual(lastOf(view.presentations).abyss.cards, first.abyss.cards, 'the same cards are the same object');
+
+  view.handler(GAME_COMMAND.CARD_2);
+  assert.equal(lastOf(view.presentations).abyss.cards, null);
+  assert.equal(lastOf(view.presentations).status, 'Floor 1, The Lost Tokens: level 1');
+  const { state } = controller;
+  view.handler(GAME_COMMAND.CARD_1);
+  assert.strictEqual(controller.state, state, 'with nothing on offer a card does nothing');
+});
+
+test('what the hero finds is the player\'s at once, whatever happens next', () => {
+  const { controller, scheduler, preferences, view, hero } = goingDown();
+  inPlay(controller, { abyss: { ...controller.state.abyss, finds: [soulOf('skitter', hero), { id: 902, kind: 'chest', x: hero.x, y: hero.y, species: null, gilded: false }] } });
+  scheduler.flush(1020);
+
+  const { den } = preferences.get();
+  assert.deepEqual([den.starter, den.bonds], ['skitter', { skitter: 1 }]);
+  assert.equal(Object.keys(den.relics).length, 1);
+  const { brought } = lastOf(view.presentations).abyss;
+  assert.deepEqual([brought.friends.map(({ name }) => name), brought.relics.length], [['Skitter'], 1]);
+});
+
+test('the hero down ends the descent with its points, and a record is celebrated', () => {
+  const { controller, scheduler, view, preferences, hero } = goingDown({ bestAbyss: 100 });
+  inPlay(controller, { abyss: { ...controller.state.abyss, floor: 1, points: 5000, hero: { ...hero, hp: 1, safe: 0 }, foes: [foeOf('gloop', hero.x, hero.y)] } });
+  scheduler.flush(1020);
+  assert.ok(controller.loop.holdSeconds > 0 || controller.state.phase === GAME_PHASE.GAME_OVER, 'the picture stops for the hit');
+  scheduler.flush(1300);
+
+  const presentation = lastOf(view.presentations);
+  assert.equal(presentation.winner, 'opponent');
+  assert.equal(presentation.status, 'Down on floor 2 of 4 — 5000 points.');
+  assert.deepEqual([presentation.abyss.best, presentation.abyss.newBest], [5000, true]);
+  assert.equal(preferences.get().bestAbyss, 5000);
+
+  view.handler(GAME_COMMAND.START);
+  assert.equal(lastOf(view.presentations).abyss.newBest, false);
+  view.handler(GAME_COMMAND.TOGGLE_PAUSE);
+  assert.equal(lastOf(view.presentations).status, 'Game paused.');
+});
+
+test('with the Collector down the picture slows, and the world is cleared', () => {
+  const { controller, scheduler, view, preferences } = goingDown();
+  const { state } = controller;
+  inPlay(controller, { abyss: { ...state.abyss, floor: 3, hero: { ...state.abyss.hero, x: 500, y: 800, safe: 99 }, foes: [foeOf('collector', 500, 200, { r: 92, hp: 0 })] } });
+
+  for (let now = 1020; now < 1500; now += 20) scheduler.flush(now);
+  assert.ok(controller.loop.timeScale < 1);
+  for (let now = 1500; now < 30000 && controller.state.phase === GAME_PHASE.RUNNING; now += 20) scheduler.flush(now);
+
+  const presentation = lastOf(view.presentations);
+  assert.equal(presentation.winner, 'player');
+  assert.match(presentation.status, /^The Collector is down — \d+ points\.$/);
+  assert.equal(preferences.get().deepest, 5, 'past the last floor there is');
+});
+
+test('between two steps the Abyss is told how far on it is, and nothing else changes', () => {
+  const { controller, scheduler, renderer } = goingDown();
+  scheduler.flush(1012);
+  const { state } = lastOf(renderer.frames);
+  assert.ok(state.abyss.blend >= 0 && state.abyss.blend <= 1);
+  assert.strictEqual(state.abyss.foes, controller.state.abyss.foes);
 });

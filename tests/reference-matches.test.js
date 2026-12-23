@@ -42,6 +42,12 @@ test('the reference matches cover real play: points, hits and long rallies', () 
       continue;
     }
 
+    if (scenario.name === 'abyss') {
+      assert.ok(summary.kills >= 500 && summary.floor >= 1, 'hordes go down, and so does the hero');
+      assert.ok(summary.events.card >= 10 && summary.events['friend-join'] >= 1 && summary.events['hero-hit'] >= 10, 'they grow, make friends and are hurt');
+      continue;
+    }
+
     assert.ok(summary.hits.player + summary.hits.opponent >= 15, `${scenario.name} has hits`);
     assert.ok(summary.longestRally >= 4, `${scenario.name} has rallies`);
 

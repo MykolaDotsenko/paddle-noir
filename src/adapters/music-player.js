@@ -18,6 +18,9 @@ const PREVIEW_RALLY = 6;
 const NOISE_SECONDS = 0.5;
 /** @type {readonly TrackId[]} */
 const WARP_ROCK = Object.freeze(['outlaw', 'redline', 'outlaw', 'redline', 'rift-rock', 'outlaw', 'redline', 'rift-rock']);
+/** The Abyss game's floors with the default track: a pulse to walk by, and the last one races. */
+/** @type {readonly TrackId[]} */
+const ABYSS_FLOORS = Object.freeze(['trance', 'arena', 'rave', 'rift-rock']);
 /** Peak gains of the synthesized drums. */
 const DRUM_GAIN = Object.freeze({ kick: 0.16, snare: 0.07, hat: 0.03 });
 
@@ -77,6 +80,8 @@ export class MusicPlayer {
     this.rallyBeforePreview = 0;
     /** @type {number | null} null outside Warp; otherwise the current course index */
     this.warpCourse = null;
+    /** @type {number | null} null outside the Abyss; otherwise the floor the hero is on */
+    this.abyssFloor = null;
   }
 
   get enabled() {
@@ -93,6 +98,7 @@ export class MusicPlayer {
    */
   handle(events, state) {
     this.warpCourse = state.warp ? (state.warp.race ?? 0) : null;
+    this.abyssFloor = state.abyss ? state.abyss.floor : null;
     for (const event of events) {
       switch (event.type) {
         case 'match-start':
@@ -125,7 +131,7 @@ export class MusicPlayer {
         // A race has no rallies: the chords come in as the lights go green, the lead for the
         // final stretch, and the chords alone again past the line.
         case 'serve':
-          if (state.warp) {
+          if (state.warp || state.abyss) {
             this.useTrack(this.raceTrack());
             this.setIntensity(3);
           }
@@ -135,6 +141,17 @@ export class MusicPlayer {
           break;
         case 'race-finish':
           this.setIntensity(3);
+          break;
+        // Down in the Abyss the chords are there from the start of a floor, and the lead comes in
+        // with whatever is worth hurrying for.
+        case 'floor':
+          this.useTrack(this.raceTrack());
+          this.setIntensity(3);
+          break;
+        case 'surge':
+        case 'hatch-open':
+        case 'foe-arrive':
+          this.setIntensity(6);
           break;
         default:
           break;
@@ -227,11 +244,14 @@ export class MusicPlayer {
     return true;
   }
 
-  /** Default Neon is a mode-aware pick; explicit non-default selections always win. */
+  /** Default Neon is a pick aware of the game; explicit non-default selections always win. */
   raceTrack() {
     const selected = this.preferences.get().track;
     if (this.warpCourse !== null && (!selected || selected === 'neon')) {
       return WARP_ROCK[this.warpCourse % WARP_ROCK.length];
+    }
+    if (this.abyssFloor !== null && (!selected || selected === 'neon')) {
+      return ABYSS_FLOORS[this.abyssFloor % ABYSS_FLOORS.length];
     }
     return selected;
   }

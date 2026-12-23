@@ -108,6 +108,33 @@ function patternFor(event) {
       return 45;
     case 'ammo':
       return 12;
+    // In the Abyss something goes down every moment: only what the hero feels is felt.
+    case 'hero-hit':
+      return 60;
+    case 'hero-block':
+      return 25;
+    case 'hero-rise':
+      return [60, 40, 120];
+    case 'foe-down':
+      return event.kind === 'collector' ? [40, 40, 80, 40, 120] : event.elite ? 30 : null;
+    case 'foe-rage':
+      return [30, 30, 60];
+    case 'omen-burst':
+      return 20;
+    case 'level':
+      return [12, 30, 20];
+    case 'card':
+      return event.level > 5 ? [20, 30, 20, 30, 80] : 12;
+    case 'bomb':
+      return 80;
+    case 'friend-join':
+    case 'friend-evolve':
+    case 'relic':
+      return [15, 30, 40];
+    case 'hatch-open':
+      return [20, 60, 20];
+    case 'floor-clear':
+      return [30, 50, 30];
     case 'race-finish':
       return event.qualified ? [30, 50, 30] : null;
     case 'game-over':

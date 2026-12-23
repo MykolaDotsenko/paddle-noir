@@ -474,3 +474,20 @@ test('explicit music picks override automatic Warp rock and new tracks can be pr
   player.handle(events('resumed'), racing);
   assert.equal(player.track.id, 'redline');
 });
+
+test('each floor of the Abyss has its music, whose chords are there from its start and whose lead comes with trouble', () => {
+  const { player } = setup({ track: 'neon' });
+  const down = (floor) => ({ phase: 'running', abyss: { floor } });
+  const heard = [0, 1, 2, 3].map((floor) => {
+    player.handle(events(floor === 0 ? 'match-start' : 'floor'), down(floor));
+    return player.track.id;
+  });
+  assert.equal(new Set(heard).size, 4);
+  assert.deepEqual([layerGain(player, 'chord'), layerGain(player, 'lead')], [1, 0]);
+  player.handle(events('surge'), down(3));
+  assert.equal(layerGain(player, 'lead'), 1);
+
+  const own = setup({ track: 'iron' }).player;
+  own.handle(events('match-start', 'floor'), down(2));
+  assert.equal(own.track.id, 'iron', 'the player\'s own pick stays');
+});

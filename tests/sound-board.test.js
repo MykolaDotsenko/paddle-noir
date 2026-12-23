@@ -664,3 +664,39 @@ test('however many rivals crash in one step, only one of them is heard', () => {
   assert.equal(count([wreck(1), wreck(2), wreck(3)]), one);
   assert.equal(count([wreck(1), { type: 'crash', z: 0, x: 0, kind: 'mine' }]) > one, true, 'the player\'s own always sounds');
 });
+
+test('the Abyss\'s events each have their sound, and what happens all the time rests between times', () => {
+  const { board, contexts } = setup();
+  const at = { x: 0, y: 0 };
+  const sounds = (...events) => {
+    const before = contexts[0]?.oscillators.length ?? 0;
+    if (contexts[0]) contexts[0].currentTime += 3;
+    board.handle(events);
+    return contexts[0].oscillators.slice(before).map((oscillator) => `${oscillator.type}@${Math.round(oscillator.frequency.events[0][1])}`).join(' ');
+  };
+  const down = (more) => ({ type: 'foe-down', id: 1, kind: 'glimmit', r: 12, elite: false, gilded: false, ...at, ...more });
+  const events = [
+    { type: 'glint', run: 1, ...at }, down(), down({ elite: true }), down({ kind: 'collector' }),
+    { type: 'foe-arrive', kind: 'skitter', name: 'Skitter', ...at }, { type: 'surge', name: 'Fangle' }, { type: 'foe-shot', kind: 'coilback', count: 1, ...at },
+    { type: 'omen', r: 60, ...at }, { type: 'omen-burst', r: 60, ...at }, { type: 'boss-act', act: 'drag', ...at }, { type: 'boss-act', act: 'fan', ...at }, { type: 'foe-rage', phase: 1, ...at },
+    { type: 'hero-hit', hp: 5, ...at }, { type: 'hero-block', ...at }, { type: 'hero-shield', ...at }, { type: 'hero-heal', amount: 30, ...at }, { type: 'hero-rise', ...at },
+    { type: 'arm', arm: 'arc', ascended: false, ...at }, { type: 'arm', arm: 'frost', ascended: false, ...at }, { type: 'arm', arm: 'spark', ascended: false, ...at }, { type: 'disc-bounce', left: 1, ...at },
+    { type: 'friend-act', species: 'glimmit', ...at }, { type: 'friend-act', species: 'emberling', ...at },
+    { type: 'level', level: 2, ...at }, { type: 'card', kind: 'spark', level: 2, ...at }, { type: 'card', kind: 'spark', level: 6, ...at },
+    { type: 'find-spawn', kind: 'soul', ...at }, { type: 'find', kind: 'heart', ...at }, { type: 'bomb', r: 400, ...at },
+    { type: 'friend-join', species: 'gloop', stage: 1, gilded: false, sent: false, ...at }, { type: 'friend-evolve', species: 'gloop', stage: 2, gilded: false, ...at },
+    { type: 'relic', id: 'coin', ...at }, { type: 'cabinet', ...at }, { type: 'hatch-open', ...at }, { type: 'floor-clear', floor: 0, bonus: 500, last: false },
+  ];
+  const heard = events.map((event) => sounds(event));
+
+  heard.forEach((sound, index) => assert.ok(sound.length > 0, events[index].type));
+  assert.deepEqual(heard.filter((sound, index) => heard.indexOf(sound) !== index), [], 'each its own');
+  for (const quiet of [{ type: 'hero-heal', amount: 1, ...at }, { type: 'find-spawn', kind: 'heart', ...at }, { type: 'foe-hit', id: 1, kind: 'gloop', r: 9, ...at }]) assert.equal(sounds(quiet), '');
+
+  assert.equal(sounds(down(), down(), down()), sounds(down()), 'a crowd falls with one sound');
+  board.handle([down()]);
+  const before = contexts[0].oscillators.length;
+  board.handle([down()]);
+  assert.equal(contexts[0].oscillators.length, before, 'and not again at once');
+  assert.ok(sounds(down(), down({ elite: true })).includes('sawtooth@180'), 'but a champion is heard among them');
+});

@@ -1,4 +1,5 @@
 import { MOUNTS, RACKS, RAISE } from './crafts.js';
+import { DEPTHS } from './depths.js';
 import { FLEET } from './fleet.js';
 
 /**
@@ -9,7 +10,8 @@ import { FLEET } from './fleet.js';
  * pictures, and everything is drawn plainly instead.
  *
  * @import { CraftKind } from '../../domain/types.js'
- * @import { FleetKind } from './fleet.js'
+ * @import { DepthKind } from './depths.js'
+ * @import { FleetKind, FleetModel } from './fleet.js'
  * @import { Light, Pose, Rgb } from './render.js'
  * @import { CraftOrder, FigureOrder, Order, Print, Subject } from './worker.js'
  *
@@ -20,8 +22,8 @@ import { FLEET } from './fleet.js';
  * @property {string} decal
  * @property {number} rockets
  *
- * @typedef {object} Figure something of the Nova game's to be pictured
- * @property {FleetKind} kind
+ * @typedef {object} Figure something of the Nova game's or of the Abyss's to be pictured
+ * @property {FleetKind | DepthKind} kind
  * @property {string} paint "r, g, b"
  * @property {string} glow "r, g, b"
  * @property {number} [kit] what it carries
@@ -55,6 +57,10 @@ const IN_HAND = 2;
  * fewer rockets; or everything that flies in two sectors.
  */
 const MOST_SESSIONS = 30;
+/** The Abyss's are many and small: everything on a floor, each step of its walk, and the three friends. */
+const MOST_CROWDED = 72;
+/** @type {Readonly<Record<FleetKind | DepthKind, FleetModel>>} */
+const MODELS = Object.freeze({ ...FLEET, ...DEPTHS });
 /** Skies, horizons and what stands beside the lanes: those of two courses. */
 const MOST_STILLS = 44;
 /** The hangar's five craft, and the last few paints tried on them. */
@@ -94,8 +100,8 @@ const ROLLS = Object.freeze({ near: rollsBy(0.07, 0.42, TURN / 24), far: rollsBy
 const round = (count) => Array.from({ length: count }, (_, index) => (index / count) * TURN);
 
 /** The angles each of the Nova game's figures is seen from, by how it turns. */
-/** @type {Readonly<Record<'ship' | 'roll' | 'yaw' | 'slow', readonly number[]>>} */
-const TURNS = Object.freeze({ ship: rollsBy(0.09, 0.45, TURN / 22), roll: [0, 0.13, -0.13, 0.26, -0.26, 0.39, -0.39], yaw: round(16), slow: round(10) });
+/** @type {Readonly<Record<FleetModel['turns'], readonly number[]>>} */
+const TURNS = Object.freeze({ ship: rollsBy(0.09, 0.45, TURN / 22), roll: [0, 0.13, -0.13, 0.26, -0.26, 0.39, -0.39], yaw: round(16), turn: round(12), slow: round(10), sway: [0, 0.2, -0.2, 0.4, -0.4], few: round(4), one: [0] });
 
 /** @param {number} angle @returns {number} the same angle, from half a turn one way to half the other */
 const wrapped = (angle) => angle - TURN * Math.round(angle / TURN);
@@ -125,9 +131,11 @@ export class CraftStudio {
     this.sitting = '';
     /** @type {Map<string, Shot>} the portraits taken, the earliest first */
     this.album = new Map();
-    /** @type {Map<string, { order: Subject, shot: Shot | null, sent: boolean }>} the least recently shown first */
+    /** @type {Map<string, { order: Subject, shot: Shot | null, sent: boolean, first: boolean }>} the least recently shown first */
     this.stills = new Map();
     this.orders = 0;
+    /** How many sessions are kept. */
+    this.room = MOST_SESSIONS;
     this.createWorker = createWorker;
     /** @type {Assistant | null} */
     this.worker = null;
@@ -195,13 +203,14 @@ export class CraftStudio {
       return null;
     }
 
-    const { raise, yaw, turns, span } = FLEET[kind];
+    this.room = kind in DEPTHS ? MOST_CROWDED : MOST_SESSIONS;
+    const { raise, yaw, turns, span } = MODELS[kind];
     const scale = this.fineness(size);
     const who = `${kind} ${paint} ${glow} ${scale.toFixed(1)}`;
 
     return this.turned(this.session(who, `${who} ${kit} ${sky.key}`, () => ({
       order: { what: 'figure', kind, kit, scale, light: sky.light, livery: { paint: parsed(paint), glow: parsed(glow), decal: 'none', span } },
-      pose: (/** @type {number} */ by) => (turns === 'yaw' || turns === 'slow' ? { raise, yaw: yaw + by } : { raise, yaw, roll: by }),
+      pose: (/** @type {number} */ by) => (turns === 'ship' || turns === 'roll' ? { raise, yaw, roll: by } : { raise, yaw: yaw + by }),
       rolls: TURNS[turns],
     })), turn);
   }
@@ -298,7 +307,7 @@ export class CraftStudio {
     this.sessions.set(key, session);
 
     for (const [oldest] of this.sessions) {
-      if (this.sessions.size <= MOST_SESSIONS) {
+      if (this.sessions.size <= this.room) {
         break;
       }
       this.sessions.delete(oldest);
@@ -380,14 +389,15 @@ export class CraftStudio {
    *
    * @param {string} key what it shows
    * @param {() => Subject} order
+   * @param {boolean} [first] whether it waits only for the first picture of each figure: somebody is looking at where it will be
    * @returns {Shot | null} null until it is there
    */
-  still(key, order) {
+  still(key, order, first = false) {
     if (!this.opens()) {
       return null;
     }
 
-    const known = this.stills.get(key) ?? { order: order(), shot: null, sent: false };
+    const known = this.stills.get(key) ?? { order: order(), shot: null, sent: false, first };
     // The most recently shown last.
     this.stills.delete(key);
     this.stills.set(key, known);
@@ -440,7 +450,7 @@ export class CraftStudio {
     }
   }
 
-  /** @returns {[Session, number] | { order: Subject, shot: Shot | null, sent: boolean } | null} the picture most wanted, or null if there is every one */
+  /** @returns {[Session, number] | { order: Subject, shot: Shot | null, sent: boolean, first: boolean } | null} the picture most wanted, or null if there is every one */
   next() {
     const sessions = [...this.sessions.values()].reverse();
     /** @param {Session} session @param {number} index */
@@ -449,6 +459,12 @@ export class CraftStudio {
     for (const session of sessions) {
       if (session.shots.size === 0 && missing(session, 0)) {
         return [session, 0];
+      }
+    }
+
+    for (const still of this.stills.values()) {
+      if (still.first && !still.sent) {
+        return still;
       }
     }
 

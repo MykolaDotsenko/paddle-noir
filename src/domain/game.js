@@ -9,6 +9,7 @@ import {
   movePaddle,
   reflectFromSideWalls,
 } from './physics.js';
+import { advanceAbyss, initialAbyssState } from './abyss.js';
 import {
   afterMiss,
   ballsInPlay,
@@ -84,8 +85,8 @@ export function createInitialState(config, seed = 1) {
     phase: GAME_PHASE.READY,
     player: { x: config.width / 2, vx: 0 },
     opponent: { x: config.width / 2, vx: 0 },
-    // In Nova and Warp there is no ball: it waits, still, at the center, where the countdown is drawn.
-    ball: config.bricks ? brickServeBall(config, 0, 0) : config.nova || config.warp ? { x: config.width / 2, y: config.height / 2, vx: 0, vy: 0, spin: 0 } : createServeBall(config, 1, 1),
+    // In Nova, Warp and the Abyss there is no ball: it waits, still, at the center, where the countdown is drawn.
+    ball: config.bricks ? brickServeBall(config, 0, 0) : config.nova || config.warp || config.abyss ? { x: config.width / 2, y: config.height / 2, vx: 0, vy: 0, spin: 0 } : createServeBall(config, 1, 1),
     score: { player: 0, opponent: 0 },
     hits: { player: 0, opponent: 0 },
     lives: config.rules.kind === 'match' ? 0 : config.rules.lives,
@@ -100,6 +101,7 @@ export function createInitialState(config, seed = 1) {
     bricks: initialBricksState(config),
     nova: initialNovaState(config),
     warp: initialWarpState(config),
+    abyss: initialAbyssState(config, powerUps.seed),
     events: NO_EVENTS,
   };
 }
@@ -174,9 +176,9 @@ export function getWinner(state) {
     return null;
   }
 
-  // A Bricks, Nova or Warp game is not won on points: the player wins by clearing the last
-  // wall, or the last sector, or by going through the last race.
-  if (state.bricks || state.nova || state.warp) {
+  // A Bricks, Nova, Warp or Abyss game is not won on points: the player wins by clearing the last
+  // wall, the last sector or the last floor, or by going through the last race.
+  if (state.bricks || state.nova || state.warp || state.abyss) {
     return state.lastPoint;
   }
 
@@ -858,6 +860,35 @@ function advanceWarpGame(state, deltaSeconds, config, events, { action = false, 
 }
 
 /**
+ * One step of an Abyss game. After the countdown the hero goes down, floor by floor, and the game
+ * ends when they fall, or once the last floor is theirs.
+ *
+ * @param {GameState} state
+ * @param {number} deltaSeconds
+ * @param {GameConfig} config
+ * @param {GameEvent[]} events
+ * @param {InputSnapshot} input
+ * @returns {GameState}
+ */
+function advanceAbyssGame(state, deltaSeconds, config, events, input) {
+  if (state.serveCountdown > 0) {
+    return waitForServe(state, deltaSeconds, config, events);
+  }
+
+  const gone = advanceAbyss(state, deltaSeconds, config, events, input);
+
+  if (gone.lives === 0) {
+    return endMatch(gone, 'opponent', events, null);
+  }
+
+  if (events.some((event) => event.type === 'floor-clear' && event.last)) {
+    return endMatch(gone, 'player', events, null);
+  }
+
+  return withEvents(gone, events);
+}
+
+/**
  * Advances the simulation by one fixed step. Does nothing unless the match is running.
  * The returned state lists the events of this step, such as hits, bounces and points.
  *
@@ -874,6 +905,11 @@ export function advanceGame(state, deltaSeconds, input, config) {
 
   /** @type {GameEvent[]} */
   const events = [];
+
+  if (state.abyss) {
+    return advanceAbyssGame(state, deltaSeconds, config, events, input);
+  }
+
   let nextState = steerPaddle(state, 'player', input.pointerX, input.horizontalAxis, deltaSeconds, config);
 
   if (nextState.nova) {

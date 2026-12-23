@@ -7,6 +7,8 @@ import { finisherApplies, FINISHER_SECONDS } from './finisher.js';
 /**
  * @import { GamePhase, Side } from '../domain/types.js'
  * @import {
+ *   AbyssView,
+ *   CardView,
  *   CareerView,
  *   CommandHandler,
  *   Difficulty,
@@ -25,9 +27,9 @@ import { finisherApplies, FINISHER_SECONDS } from './finisher.js';
 /** @type {readonly string[]} */
 const COMMANDS = Object.values(GAME_COMMAND);
 const DIFFICULTY_LABELS = Object.freeze({ easy: 'Easy', normal: 'Normal', hard: 'Hard' });
-const PLAYER_LABELS = Object.freeze({ solo: 'You', rush: 'Hits', duo: 'P1', career: 'You', bricks: 'Score', nova: 'Score', warp: 'Score' });
+const PLAYER_LABELS = Object.freeze({ solo: 'You', rush: 'Hits', duo: 'P1', career: 'You', bricks: 'Score', nova: 'Score', warp: 'Score', abyss: 'Score' });
 /** The modes in which the scoreboard names the player, by their initials once they have signed. */
-const NAMES_PLAYER = Object.freeze({ solo: true, rush: false, duo: false, career: true, bricks: false, nova: false, warp: false });
+const NAMES_PLAYER = Object.freeze({ solo: true, rush: false, duo: false, career: true, bricks: false, nova: false, warp: false, abyss: false });
 const TOGGLE_SETTINGS = /** @type {const} */ (['sound', 'music', 'vibration', 'powerUps', 'supers', 'jokes']);
 /** Where the arcade's "Continue?" countdown starts, a second a step, after a loss. */
 const CONTINUE_FROM = 9;
@@ -36,6 +38,8 @@ const CONTINUE_FROM = 9;
  * waits for nothing, and is gone half-way through it, so the court is clear well before the serve.
  */
 const VERSUS_SECONDS = 1.5;
+/** A card that has just come up under a busy thumb is not taken by it. */
+const CARD_GUARD_MS = 380;
 
 /**
  * @typedef {typeof TOGGLE_SETTINGS[number]} ToggleSetting
@@ -66,8 +70,9 @@ export class DomGameView {
    * @param {readonly { id: TrackId, label: string }[]} options.tracks the music tracks, in the order the track button cycles
    * @param {(track: TrackId) => void} options.previewTrack plays a short sample of the chosen track
    * @param {{ setTimeout: typeof setTimeout, clearTimeout: typeof clearTimeout }} options.timers
+   * @param {(canvas: HTMLCanvasElement, kind: string) => void} [options.sign] draws the sign of an Abyss card
    */
-  constructor({ root, board, preferences, canVibrate, device, tracks, previewTrack, timers }) {
+  constructor({ root, board, preferences, canVibrate, device, tracks, previewTrack, timers, sign }) {
     this.root = root;
     this.board = board;
     this.preferences = preferences;
@@ -76,6 +81,7 @@ export class DomGameView {
     this.tracks = tracks;
     this.previewTrack = previewTrack;
     this.timers = timers;
+    this.drawSign = sign;
     /**
      * While the finisher plays, the result screen waits; a tap or key brings it at once.
      * @type {ReturnType<typeof setTimeout> | null}
@@ -112,6 +118,12 @@ export class DomGameView {
     this.storyEnding = /** @type {HTMLElement | null} */ (this.root.querySelector('[data-warp-ending]'));
     this.lives = this.find('[data-lives]');
     this.matchPoint = this.find('[data-match-point]');
+    /** The Abyss game's three cards, only in layouts that have the game. */
+    this.cards = /** @type {HTMLElement | null} */ (this.root.querySelector('[data-cards]'));
+    /** @type {ReturnType<typeof setTimeout> | null} until when the cards may not be taken yet */
+    this.cardTimer = null;
+    /** @type {readonly CardView[] | null} */
+    this.shownCards = null;
     this.continueLine = this.find('[data-continue]');
     this.versus = this.find('[data-versus]');
     /** @type {Presentation | null} */
@@ -162,6 +174,10 @@ export class DomGameView {
       }
 
       const send = () => {
+        if (this.cardTimer !== null && command.startsWith('card-')) {
+          return;
+        }
+
         // Bring the whole court into view, since scrolling locks while a match runs.
         this.root.scrollIntoView?.({ block: 'nearest' });
         // Hand focus back to the board. A focused button would otherwise swallow Space
@@ -335,6 +351,7 @@ export class DomGameView {
     this.cancelResultDelay();
     this.stopContinue();
     this.hideVersus();
+    this.showCards(null);
   }
 
   /**
@@ -596,7 +613,11 @@ export class DomGameView {
     const score = `${result.score.player}:${result.score.opponent}`;
     let text = `I ${won ? 'won' : 'lost'} ${score} on ${DIFFICULTY_LABELS[result.difficulty]} in Paddle Noir. Longest rally: ${result.longestRally}.`;
 
-    if (result.warp) {
+    if (result.abyss) {
+      text = won
+        ? `I went all the way down the Abyss in Paddle Noir and took down the Collector: ${countPoints(result.abyss.points)}. Beat that!`
+        : `I made ${countPoints(result.abyss.points)} in the Abyss of Paddle Noir, down to floor ${result.abyss.floor} of ${result.abyss.floors}. Beat that!`;
+    } else if (result.warp) {
       text = won
         ? `I won all ${result.warp.races} races of the Warp cup in Paddle Noir: ${countPoints(result.warp.points)}. Beat that!`
         : `I made ${countPoints(result.warp.points)} in the Warp cup of Paddle Noir, up to race ${result.warp.race} of ${result.warp.races}. Beat that!`;
@@ -655,8 +676,8 @@ export class DomGameView {
       if (value !== previousValue) {
         this.scores[side].textContent = String(value);
 
-        // A point in a match is an occasion; in Bricks, Nova and Warp the points tick up all the time.
-        if (previous && previousValue !== null && value > previousValue && !((presentation.bricks || presentation.nova || presentation.warp) && side === 'player')) {
+        // A point in a match is an occasion; in Bricks, Nova, Warp and the Abyss the points tick up all the time.
+        if (previous && previousValue !== null && value > previousValue && !((presentation.bricks || presentation.nova || presentation.warp || presentation.abyss) && side === 'player')) {
           restartAnimation(this.scores[side], 'is-popping');
         }
       }
@@ -682,6 +703,7 @@ export class DomGameView {
       || presentation.bricks?.best !== previous?.bricks?.best
       || presentation.nova?.best !== previous?.nova?.best
       || presentation.warp?.best !== previous?.warp?.best
+      || presentation.abyss?.best !== previous?.abyss?.best
       || presentation.mode !== previous?.mode
       || presentation.rules !== previous?.rules
       || careerChanged
@@ -695,6 +717,16 @@ export class DomGameView {
 
     if (presentation.warp && (presentation.warp.signal !== previous?.warp?.signal || presentation.warp.chapters !== previous?.warp?.chapters)) {
       this.showSignalCard(presentation.warp);
+    }
+
+    const cards = presentation.phase === GAME_PHASE.RUNNING ? presentation.abyss?.cards ?? null : null;
+
+    if (cards !== this.shownCards) {
+      this.showCards(cards, presentation.abyss?.level);
+    }
+
+    if (presentation.abyss && (presentation.phase !== previous?.phase || presentation.mode !== previous?.mode || presentation.abyss.starter !== previous?.abyss?.starter || presentation.abyss.relics !== previous?.abyss?.relics)) {
+      this.showDenCard(presentation.abyss);
     }
 
     if (presentation.stats !== previous?.stats || presentation.mode !== previous?.mode || careerChanged) {
@@ -731,7 +763,8 @@ export class DomGameView {
     const steeringVisible = presentation.mode === 'warp' && presentation.phase === GAME_PHASE.RUNNING;
     if (this.steeringSwitch) this.steeringSwitch.hidden = !steeringVisible;
     for (const button of this.steeringButtons) button.hidden = !steeringVisible || steering !== 'buttons';
-    if ((!steeringVisible || steering !== 'stick') && this.flightStickIndicator) this.flightStickIndicator.hidden = true;
+    const walking = presentation.mode === 'abyss' && presentation.phase === GAME_PHASE.RUNNING && !cards;
+    if ((!steeringVisible || steering !== 'stick') && !walking && this.flightStickIndicator) this.flightStickIndicator.hidden = true;
 
     // The bridge's buttons: this runs every frame, so each is written only when what it
     // shows has changed, its recharge in twentieths of a fill along its foot.
@@ -793,7 +826,7 @@ export class DomGameView {
     return finisherApplies({
       winner,
       twoPlayers: mode === 'duo',
-      rush: mode === 'rush' || mode === 'bricks' || mode === 'nova' || mode === 'warp',
+      rush: mode === 'rush' || mode === 'bricks' || mode === 'nova' || mode === 'warp' || mode === 'abyss',
       jokes: this.preferences.get().jokes === true,
     });
   }
@@ -879,7 +912,7 @@ export class DomGameView {
     // Hide steering immediately on pause, not after the next simulation frame.
     if (phase !== GAME_PHASE.RUNNING || mode !== 'warp') {
       if (this.steeringSwitch) this.steeringSwitch.hidden = true;
-      if (this.flightStickIndicator) this.flightStickIndicator.hidden = true;
+      if (this.flightStickIndicator && (phase !== GAME_PHASE.RUNNING || mode !== 'abyss')) this.flightStickIndicator.hidden = true;
       for (const button of this.steeringButtons) button.hidden = true;
     }
     this.pauseButton.toggleAttribute('disabled', !inMatch);
@@ -935,10 +968,17 @@ export class DomGameView {
    *
    * @param {Presentation} presentation
    */
-  showMenuMeta({ mode, rules, bestRally, bestRush, career, bricks, nova, warp }) {
+  showMenuMeta({ mode, rules, bestRally, bestRush, career, bricks, nova, warp, abyss }) {
     const goal = rules.kind === 'match' ? `First to ${rules.winningScore}` : `${rules.lives} lives`;
 
     for (const element of this.findAll('[data-menu-meta]')) {
+      if (abyss) {
+        const best = element.ownerDocument.createElement('strong');
+        best.textContent = String(abyss.best);
+        element.replaceChildren(`${abyss.floors} floors · Best `, best, abyss.best === 1 ? ' point' : ' points');
+        continue;
+      }
+
       if (warp) {
         const best = element.ownerDocument.createElement('strong');
         best.textContent = String(warp.best);
@@ -1046,6 +1086,72 @@ export class DomGameView {
   }
 
   /**
+   * The den's card in the Abyss menu: who sets out with the hero, and how much of what lives and
+   * lies down there the player has brought up.
+   *
+   * @param {AbyssView} abyss
+   */
+  showDenCard({ starter, known, creatures, relics }) {
+    const name = this.root.querySelector('[data-den-starter]');
+    const count = this.root.querySelector('[data-den-count]');
+
+    if (name) name.textContent = starter || 'Nobody yet';
+    if (count) count.textContent = `${known}/${creatures} creatures · ${relics} ${relics === 1 ? 'relic' : 'relics'}`;
+  }
+
+  /**
+   * The cards to choose from as the hero grows, while the game holds its breath; null puts
+   * them away.
+   *
+   * @param {readonly CardView[] | null} cards
+   * @param {number} [level]
+   */
+  showCards(cards, level = 1) {
+    this.shownCards = cards;
+
+    if (this.cardTimer !== null) {
+      this.timers.clearTimeout(this.cardTimer);
+      this.cardTimer = null;
+    }
+
+    if (!this.cards) {
+      return;
+    }
+
+    this.cards.hidden = cards === null;
+
+    if (!cards) {
+      return;
+    }
+
+    this.find('[data-cards-level]').textContent = `Level ${level}`;
+    this.findAll('[data-card]').forEach((button, index) => {
+      const card = cards[index];
+      button.hidden = !card;
+
+      if (!card) {
+        return;
+      }
+
+      button.dataset.type = card.ascended ? 'ascended' : card.type;
+      /** @param {string} part @param {string} text */
+      const write = (part, text) => {
+        const element = button.querySelector(`[data-card-${part}]`);
+        if (element) element.textContent = text;
+      };
+      write('title', card.title);
+      write('tag', card.tag);
+      write('text', card.text);
+      write('partner', card.partner);
+      const canvas = /** @type {HTMLCanvasElement | null} */ (button.querySelector('canvas'));
+      if (canvas) this.drawSign?.(canvas, card.kind);
+    });
+    this.cardTimer = this.timers.setTimeout(() => {
+      this.cardTimer = null;
+    }, CARD_GUARD_MS);
+  }
+
+  /**
    * Solo win statistics. A streak earns a flame, which is decoration: screen readers skip it.
    *
    * @param {Presentation} presentation
@@ -1080,11 +1186,11 @@ export class DomGameView {
 
   /** @param {Presentation} presentation */
   showResult(presentation) {
-    const { winner, score, hits, longestRally, newBest, newBestRush, mode, difficulty, opponent, career, highScores, bricks, nova, warp } = presentation;
+    const { winner, score, hits, longestRally, newBest, newBestRush, mode, difficulty, opponent, career, highScores, bricks, nova, warp, abyss } = presentation;
     const title = this.find('[data-over-title]');
     const rush = mode === 'rush';
     const setting = career ? `Career ${career.index + 1}/${career.count}`
-      : warp ? 'Warp' : nova ? 'Nova' : bricks ? 'Bricks' : rush ? 'Rush' : mode === 'duo' ? 'Two players' : DIFFICULTY_LABELS[difficulty];
+      : abyss ? 'The Abyss' : warp ? 'Warp' : nova ? 'Nova' : bricks ? 'Bricks' : rush ? 'Rush' : mode === 'duo' ? 'Two players' : DIFFICULTY_LABELS[difficulty];
     // Beating the final boss keeps the last arcade open.
     const champion = career !== null && winner === 'player' && isFinalRival(career);
     const stars = this.find('[data-over-stars]');
@@ -1093,12 +1199,13 @@ export class DomGameView {
     title.textContent = rush ? 'Run over'
       // Between two people, whoever reads it knows which of them it means.
       : mode === 'duo' ? (winner === 'player' ? 'Player 1 wins' : 'Player 2 wins')
+      : abyss ? (winner === 'player' ? 'World cleared' : 'Overrun')
       : warp ? (winner === 'player' ? 'Cup won' : 'Out of credits')
       : nova ? (winner === 'player' ? 'Galaxy saved' : 'Ship lost')
       : bricks ? (winner === 'player' ? 'All clear' : 'Game over')
         : champion ? 'Champion' : winner === 'player' ? 'Victory' : 'Defeat';
     title.dataset.winner = rush ? 'opponent' : (winner ?? '');
-    this.find('[data-over-score]').textContent = warp ? String(warp.points) : nova ? String(nova.points) : bricks ? String(bricks.points)
+    this.find('[data-over-score]').textContent = abyss ? String(abyss.points) : warp ? String(warp.points) : nova ? String(nova.points) : bricks ? String(bricks.points)
       : rush ? countHits(hits.player) : `${score.player} : ${score.opponent}`;
     this.find('[data-over-rally]').textContent = String(longestRally);
     this.find('[data-over-difficulty]').textContent = opponent.proper ? `${setting} · vs ${opponent.name}` : setting;
@@ -1107,12 +1214,13 @@ export class DomGameView {
     this.find('[data-over-best-bricks]').hidden = !bricks?.newBest;
     this.find('[data-over-best-nova]').hidden = !nova?.newBest;
     this.find('[data-over-best-warp]').hidden = !warp?.newBest;
+    this.find('[data-over-best-abyss]').hidden = !abyss?.newBest;
     this.find('[data-over-champion]').hidden = !champion;
     this.find('[data-over-scores]').hidden = !highScores;
     // A run is told by its hits and its place on the table, a Bricks game by the wall it
     // reached; the longest rally belongs to a match.
-    this.find('[data-over-meta]').hidden = Boolean(highScores) || Boolean(bricks) || Boolean(nova) || Boolean(warp);
-    this.find('[data-over-wall]').hidden = !bricks && !nova && !warp;
+    this.find('[data-over-meta]').hidden = Boolean(highScores) || Boolean(bricks) || Boolean(nova) || Boolean(warp) || Boolean(abyss);
+    this.find('[data-over-wall]').hidden = !bricks && !nova && !warp && !abyss;
     this.find('[data-over-tickets]').hidden = !warp || warp.earned === 0;
 
     if (this.storyEnding) {
@@ -1142,6 +1250,16 @@ export class DomGameView {
       // What the cabinet paid out for the cup, to spend in the hangar.
       earned.textContent = `+${warp.earned}`;
       tickets.replaceChildren(earned, warp.earned === 1 ? ' ticket for the hangar' : ' tickets for the hangar');
+    }
+
+    const brought = abyss ? broughtLine(abyss) : '';
+    this.find('[data-over-brought]').hidden = brought === '';
+    this.find('[data-over-brought]').textContent = brought;
+
+    if (abyss) {
+      this.find('[data-over-wall]').textContent = winner === 'player'
+        ? `points · level ${abyss.level} · ${abyss.kills} foes down`
+        : `points · floor ${abyss.floor} of ${abyss.floors} · ${abyss.name}`;
     }
 
     if (nova) {
@@ -1289,7 +1407,7 @@ export class DomGameView {
    * @param {Presentation} presentation
    */
   startContinue({ mode, winner }) {
-    const lost = mode === 'rush' || ((mode === 'solo' || mode === 'career' || mode === 'bricks' || mode === 'nova' || mode === 'warp') && winner === 'opponent');
+    const lost = mode === 'rush' || ((mode === 'solo' || mode === 'career' || mode === 'bricks' || mode === 'nova' || mode === 'warp' || mode === 'abyss') && winner === 'opponent');
 
     this.stopContinue();
     this.continueLine.hidden = !lost || this.preferences.get().jokes !== true;
@@ -1394,14 +1512,37 @@ function countPoints(points) {
 }
 
 /**
+ * What a descent brought up, to keep: each creature once, with how many times it came along,
+ * and the relics.
+ *
+ * @param {AbyssView} abyss
+ * @returns {string} '' for nothing
+ */
+function broughtLine({ brought }) {
+  /** @type {Map<string, number>} */
+  const counts = new Map();
+
+  for (const { name } of [...brought.friends, ...brought.relics]) {
+    counts.set(name, (counts.get(name) ?? 0) + 1);
+  }
+
+  const names = [...counts].map(([name, count]) => (count > 1 ? `${name} ×${count}` : name));
+  return names.length > 0 ? `Yours to keep: ${names.join(', ')}` : '';
+}
+
+/**
  * The two numbers of the scoreboard: the score of a match, the hits of a Rush run, in Bricks
- * the points and the wall being played, in Nova the points and the sector, and in Warp the points
- * and the race.
+ * the points and the wall being played, in Nova the points and the sector, in Warp the points
+ * and the race, and in the Abyss the points and the floor.
  *
  * @param {Presentation} presentation
  * @returns {Record<Side, number>}
  */
-function scoreboardNumbers({ mode, score, hits, bricks, nova, warp }) {
+function scoreboardNumbers({ mode, score, hits, bricks, nova, warp, abyss }) {
+  if (abyss) {
+    return { player: abyss.points, opponent: abyss.floor };
+  }
+
   if (warp) {
     return { player: warp.points, opponent: warp.race };
   }

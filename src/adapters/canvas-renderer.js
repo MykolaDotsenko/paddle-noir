@@ -1,4 +1,10 @@
 import { GAME_PHASE } from '../domain/game.js';
+import { drawAbyss } from './canvas/abyss.js';
+import { playAbyssEvents } from './canvas/abyss-effects.js';
+import { drawSign } from './canvas/abyss-signs.js';
+import { portraitOf } from './canvas/abyss-beings.js';
+import { WORLDS } from './canvas/abyss-style.js';
+import { DepthView } from './canvas/abyss-view.js';
 import { BallTrail } from './canvas/ball-trail.js';
 import { GlowSprites, paintCourt, paintGrid } from './canvas/court.js';
 import { playEvents } from './canvas/event-effects.js';
@@ -19,7 +25,7 @@ import { CraftStudio } from './model/studio.js';
 
 /**
  * @import { Assistant } from './model/studio.js'
- * @import { GameConfig, GameEvent, GameState, Loadout } from '../domain/types.js'
+ * @import { GameConfig, GameEvent, GameState, Loadout, Species } from '../domain/types.js'
  * @import { FeedbackPort, FrameScheduler, HighScore, RendererPort } from '../application/ports.js'
  */
 
@@ -84,6 +90,8 @@ export class CanvasRenderer {
     this.glows.studio = this.studio;
     /** How the Nova game's ship leans and how far it has flown, for the picture alone. */
     this.novaView = new NovaView();
+    /** Where on its floor the Abyss game is looked at. */
+    this.depthView = new DepthView();
     this.scale = 1;
     /** @type {GameState | null} */
     this.lastState = null;
@@ -136,8 +144,6 @@ export class CanvasRenderer {
     this.stopWatchingPixelRatio = () => query.removeEventListener('change', handleChange);
   }
 
-  // Match the backing store to the displayed size in device pixels so the board stays sharp.
-  // Drawing code keeps using board coordinates through the context transform.
   /**
    * The hangar's picture of a craft, on a canvas of the hangar's own.
    *
@@ -148,6 +154,50 @@ export class CanvasRenderer {
     drawCraftPortrait(canvas, loadout, this.studio);
   }
 
+  /**
+   * The den's picture of a creature, on a canvas of the den's own: all dark until it is known.
+   *
+   * @param {HTMLCanvasElement} canvas
+   * @param {{ species: Species, stage: number, gilded: boolean, known: boolean }} creature
+   * @returns {boolean} whether it is there; until then, ask again
+   */
+  creature(canvas, { species, stage, gilded, known }) {
+    const { model, paint, glow, kit } = portraitOf(species, stage, gilded);
+    const scale = canvas.width / 58;
+    const shot = this.studio.still(`den ${species} ${kit} ${paint} ${scale.toFixed(2)}`, () => ({
+      what: 'figure', kind: model, kit, scale, light: WORLDS.tokens.light, pose: { raise: 0.62, yaw: Math.PI - 0.42 },
+      livery: { paint: rgbOf(paint), glow: rgbOf(glow), decal: 'none', span: 12 },
+    }), true);
+    const ctx = /** @type {CanvasRenderingContext2D} */ (canvas.getContext('2d'));
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    if (!shot) {
+      return !this.studio.opens();
+    }
+
+    const { width, height } = shot.canvas;
+    const fit = Math.min(1, canvas.width / width, canvas.height / height);
+    ctx.drawImage(shot.canvas, (canvas.width - width * fit) / 2, (canvas.height - height * fit) / 2, width * fit, height * fit);
+
+    if (!known) {
+      ctx.globalCompositeOperation = 'source-atop';
+      ctx.fillStyle = 'rgb(84, 82, 128)';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.globalCompositeOperation = 'source-over';
+    }
+
+    return true;
+  }
+
+  /** The sign on one of the Abyss game's cards. @param {HTMLCanvasElement} canvas @param {string} kind */
+  sign(canvas, kind) {
+    const ctx = /** @type {CanvasRenderingContext2D} */ (canvas.getContext('2d'));
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    drawSign(ctx, kind, canvas.width / 2, canvas.height / 2, canvas.width * 0.38);
+  }
+
+  // Match the backing store to the displayed size in device pixels so the board stays sharp.
+  // Drawing code keeps using board coordinates through the context transform.
   resize() {
     const { width, height } = this.config;
     const displayWidth = this.canvas.clientWidth || width;
@@ -246,6 +296,14 @@ export class CanvasRenderer {
     if (events.some((event) => event.type === 'match-start')) {
       this.trail.clear();
       this.novaView = new NovaView();
+      this.depthView = new DepthView();
+    }
+
+    if (this.config.abyss) {
+      this.depthView.note(events, this.config);
+      playAbyssEvents(this.effects, events, { config: this.config, state, random: this.random });
+      this.ensureEffectsLoop();
+      return;
     }
 
     const { jokes, bestRush = 0 } = this.preferences.get();
@@ -348,6 +406,16 @@ export class CanvasRenderer {
       // under it would be two passes over every pixel for nothing.
       ctx.translate(shake.x, shake.y);
       this.drawWarpFrame(state, now);
+      return;
+    }
+
+    if (state.abyss) {
+      ctx.translate(shake.x, shake.y);
+      this.depthView.update(state, config, state.phase === GAME_PHASE.PAUSED ? 0 : deltaSeconds, this.scale);
+      drawAbyss(ctx, state, config, now, { glows, effects, view: this.depthView });
+      drawServeCountdown(ctx, state, config);
+      drawLabels(ctx, effects.labels, config.width);
+      this.drawFlash();
       return;
     }
 
@@ -479,3 +547,6 @@ export class CanvasRenderer {
     }
   }
 }
+
+/** @param {string} rgb "r, g, b" */
+const rgbOf = (rgb) => /** @type {[number, number, number]} */ (/** @type {unknown} */ (rgb.split(',').map(Number)));

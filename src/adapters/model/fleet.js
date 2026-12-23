@@ -15,8 +15,9 @@ import { MATERIAL } from './render.js';
  * @typedef {object} FleetModel
  * @property {number} raise how far above it the eye is, in radians
  * @property {number} yaw which way its nose is: 0 up the board, half a turn down it
- * @property {'ship' | 'roll' | 'yaw' | 'slow'} turns how it turns as it flies: it banks and rolls right
- *   over, only banks, spins or is aimed, or turns so slowly that a few pictures of it will do
+ * @property {'ship' | 'roll' | 'yaw' | 'turn' | 'slow' | 'sway' | 'few' | 'one'} turns how it turns as it
+ *   goes: it banks and rolls right over, only banks, looks any way, is one of a crowd that does,
+ *   turns so slowly that a few pictures of it will do, only sways, stands one of a few ways, or one
  * @property {number} span half its width, in its own units
  * @property {(model: ModelBuilder, kit: number) => void} build
  */

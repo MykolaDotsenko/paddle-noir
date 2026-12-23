@@ -24,6 +24,11 @@ export function interpolateState(previous, current, alpha) {
     return current;
   }
 
+  if (current.abyss) {
+    // Everything down there remembers where it was a step ago: it is told how far on it is.
+    return { ...current, abyss: { ...current.abyss, blend: alpha } };
+  }
+
   return {
     ...current,
     player: { ...current.player, x: lerp(previous.player.x, current.player.x, alpha) },

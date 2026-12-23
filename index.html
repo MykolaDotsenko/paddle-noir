@@ -167,6 +167,41 @@
               <span class="warp-flight-stick__thumb" data-flight-knob></span>
             </div>
 
+            <!-- The Abyss game: three cards each time the hero grows, while everything waits. -->
+            <div class="cards" data-cards role="group" aria-label="Choose a card" hidden>
+              <p class="cards__head"><span class="cards__level" data-cards-level>Level 2</span> Choose one</p>
+                <button type="button" class="card" data-card data-command="card-1">
+                  <canvas class="card__sign" width="96" height="96" aria-hidden="true"></canvas>
+                  <span class="card__text">
+                    <span class="card__tag" data-card-tag>New</span>
+                    <strong class="card__title" data-card-title>Spark</strong>
+                    <span class="card__words" data-card-text></span>
+                    <span class="card__partner" data-card-partner></span>
+                  </span>
+                  <kbd class="card__key on-desk" aria-hidden="true">1</kbd>
+                </button>
+                <button type="button" class="card" data-card data-command="card-2">
+                  <canvas class="card__sign" width="96" height="96" aria-hidden="true"></canvas>
+                  <span class="card__text">
+                    <span class="card__tag" data-card-tag>New</span>
+                    <strong class="card__title" data-card-title>Spark</strong>
+                    <span class="card__words" data-card-text></span>
+                    <span class="card__partner" data-card-partner></span>
+                  </span>
+                  <kbd class="card__key on-desk" aria-hidden="true">2</kbd>
+                </button>
+                <button type="button" class="card" data-card data-command="card-3">
+                  <canvas class="card__sign" width="96" height="96" aria-hidden="true"></canvas>
+                  <span class="card__text">
+                    <span class="card__tag" data-card-tag>New</span>
+                    <strong class="card__title" data-card-title>Spark</strong>
+                    <span class="card__words" data-card-text></span>
+                    <span class="card__partner" data-card-partner></span>
+                  </span>
+                  <kbd class="card__key on-desk" aria-hidden="true">3</kbd>
+                </button>
+            </div>
+
             <!-- Optional Warp chapter objective and brief non-blocking radio traffic.
                  The notices live high above the ship, never over flight controls. -->
             <div class="warp-mission" data-warp-mission hidden aria-label="Current story mission">
@@ -241,17 +276,17 @@
                 </div>
                 <div class="panel__main">
                   <div class="modes" role="group" aria-label="Mode">
-                    <button type="button" class="mode mode--top" data-mode="solo" aria-pressed="true">
+                    <button type="button" class="mode" data-mode="solo" aria-pressed="true">
                       <svg class="mode__icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="4.5" y="17" width="15" height="3.6" rx="1.8"/><circle class="mode__ball" cx="12" cy="9" r="2.8"/></svg>
                       <strong class="mode__name">Solo</strong>
                       <small class="mode__note visually-hidden">Quick match</small>
                     </button>
-                    <button type="button" class="mode mode--top" data-mode="rush" aria-pressed="false">
+                    <button type="button" class="mode" data-mode="rush" aria-pressed="false">
                       <svg class="mode__icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M13.5 2.5L5.5 13.5h6l-1 8 8-11h-6z"/></svg>
                       <strong class="mode__name">Rush</strong>
                       <small class="mode__note visually-hidden">Survival</small>
                     </button>
-                    <button type="button" class="mode mode--top" data-mode="duo" aria-pressed="false">
+                    <button type="button" class="mode" data-mode="duo" aria-pressed="false">
                       <svg class="mode__icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="4.5" y="3.4" width="15" height="3.6" rx="1.8"/><rect x="4.5" y="17" width="15" height="3.6" rx="1.8"/><circle class="mode__ball" cx="12" cy="12" r="2.6"/></svg>
                       <strong class="mode__name">2P</strong>
                       <small class="mode__note visually-hidden">Local duel</small>
@@ -275,6 +310,11 @@
                       <svg class="mode__icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 21L10 4M21 21L14 4M12 6.5v2M12 11.5v2.5"/><path class="mode__ball" d="M12 15.5l4.5 5-4.5-1.6-4.5 1.6z"/></svg>
                       <strong class="mode__name">Warp</strong>
                       <small class="mode__note visually-hidden">Racing cup</small>
+                    </button>
+                    <button type="button" class="mode" data-mode="abyss" aria-pressed="false">
+                      <svg class="mode__icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 7h5v4.5h4.7V16h4.7v4.5h4.6"/><circle class="mode__ball" cx="15.5" cy="6" r="1.7"/><circle class="mode__ball" cx="20" cy="6" r="1.7"/></svg>
+                      <strong class="mode__name">Abyss</strong>
+                      <small class="mode__note visually-hidden">Descent with creatures</small>
                     </button>
                   </div>
                   <div class="panel__choice">
@@ -324,6 +364,15 @@
                         </span>
                       </button>
                     </div>
+                    <button type="button" class="scores-card" data-for="abyss" data-show-den hidden>
+                      <svg class="scores-card__icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 11.6c-3 0-5.6 2.9-5.6 5.5 0 1.8 1.3 2.9 3 2.9 1 0 1.7-.5 2.6-.5s1.6.5 2.6.5c1.7 0 3-1.1 3-2.9 0-2.6-2.6-5.5-5.6-5.500z"/><circle cx="4.8" cy="10.6" r="1.7"/><circle cx="9" cy="6.2" r="1.8"/><circle cx="15" cy="6.2" r="1.8"/><circle cx="19.2" cy="10.6" r="1.7"/></svg>
+                      <span class="scores-card__text">
+                        <span class="scores-card__title">The den</span>
+                        <strong class="scores-card__place" data-den-starter>Nobody yet</strong>
+                        <span class="scores-card__next" data-den-count>0/8 creatures · 0 relics</span>
+                      </span>
+                      <span class="scores-card__more" aria-hidden="true">›</span>
+                    </button>
                     <p class="mode-story" data-for="duo" hidden>Player 1 plays the bottom half of the screen, Player 2 the top.</p>
                     <p class="mode-story" data-for="bricks" hidden>Bring down eight walls, and catch what falls out of them.</p>
                     <p class="mode-story" data-for="nova" hidden>Fly a starship, build it up between sectors, and sink the Dreadnought.</p>
@@ -362,6 +411,10 @@
                   <li data-for="warp" hidden><span class="tutorial__icon" aria-hidden="true">◎</span><span><strong>Fight for your place.</strong> Guns fire at rivals ahead by themselves. The side panels add nitro, gun overdrive, rockets, a shield and your craft's warp.</span></li>
                   <li data-for="warp" hidden><span class="tutorial__icon" aria-hidden="true">⟳</span><span><strong>Roll</strong> as a rocket or a turret's shot reaches you and it flies back: steer the same way twice<span class="on-touch">, or flick down</span><span class="on-desk">, or press <kbd>S</kbd></span>. A rocket with nobody ahead drops as a mine.</span></li>
                   <li data-for="warp" hidden><span class="tutorial__icon" aria-hidden="true">✦</span><span><strong>Steer</strong> with the two big buttons, a floating stick or classic drag: tap <strong>STEER</strong> to switch.<span class="on-desk"> Keys: <kbd>←</kbd> <kbd>→</kbd> to steer, <kbd>N</kbd> <kbd>G</kbd> <kbd>R</kbd> <kbd>F</kbd> <kbd>E</kbd> for the panels.</span></span></li>
+                  <li data-for="abyss" hidden><span class="tutorial__icon" aria-hidden="true">✥</span><span><strong>Just walk.</strong> You strike by yourself.<span class="on-touch"> Put a finger down anywhere and drag it the way you want to go.</span><span class="on-desk"> <kbd>←</kbd> <kbd>↑</kbd> <kbd>↓</kbd> <kbd>→</kbd> or <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd>, or drag with the mouse.</span></span></li>
+                  <li data-for="abyss" hidden><span class="tutorial__icon" aria-hidden="true">◆</span><span><strong>Gather green glints to grow.</strong> Each level is a card of three<span class="on-desk"> (<kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd>)</span>. An arm at level 5 with its partner gift ascends.</span></li>
+                  <li data-for="abyss" hidden><span class="tutorial__icon" aria-hidden="true">♥</span><span><strong>Make friends.</strong> Champions leave a soul: touch it and that creature fights for you. Two of a kind evolve. Stand by dark machines to wake them.</span></li>
+                  <li data-for="abyss" hidden><span class="tutorial__icon" aria-hidden="true">▼</span><span><strong>Live until the hatch opens</strong>, then follow the arrow down. The Collector waits at the bottom. Creatures and relics stay yours, even if you fall.</span></li>
                   <li data-for="bricks" hidden><span class="tutorial__icon" aria-hidden="true">▦</span><span><strong>Break every wall.</strong> Catch what falls with your paddle. A super goes through bricks, or takes a whole row.</span></li>
                 </ol>
                 <button type="button" class="cta" data-dismiss-tutorial autofocus>Got it</button>
@@ -375,6 +428,24 @@
                 <ol class="signal" data-signal-entries></ol>
                 <p class="signal__reward" data-signal-reward>Recover any 5 for the Signal decal in the hangar.</p>
                 <button type="button" class="cta" data-dismiss-signal autofocus>Close</button>
+              </div>
+            </dialog>
+
+            <dialog class="dialog" data-overlay="den" aria-labelledby="den-title">
+              <div class="panel panel--den">
+                <h2 class="panel__title" id="den-title">The den</h2>
+                <div class="segmented den__tabs" role="group" aria-label="What you brought up">
+                  <button type="button" data-den-tab="creatures" aria-pressed="true">Creatures</button>
+                  <button type="button" data-den-tab="relics" aria-pressed="false">Relics</button>
+                </div>
+                <div class="den" data-den-bench="creatures">
+                  <div class="den__creatures" role="group" aria-label="Who sets out with you" data-den-creatures></div>
+                </div>
+                <div class="den" data-den-bench="relics" hidden>
+                  <div class="den__relics" role="group" aria-label="Relics to wear" data-den-relics></div>
+                </div>
+                <p class="den__note" data-den-note aria-live="polite"></p>
+                <button type="button" class="cta" data-dismiss-den autofocus>Done</button>
               </div>
             </dialog>
 
@@ -546,6 +617,7 @@
                 <p class="panel__meta" data-over-meta>Longest rally <strong data-over-rally>0</strong></p>
                 <p class="panel__meta" data-over-wall hidden></p>
                 <p class="panel__meta panel__meta--tickets" data-over-tickets hidden></p>
+                <p class="panel__meta panel__meta--brought" data-over-brought hidden></p>
                 <p class="warp-ending" data-warp-ending hidden><strong class="warp-ending__title" data-warp-ending-title></strong> <span class="warp-ending__text" data-warp-ending-text></span></p>
                 <button type="button" class="standing" data-over-scores data-show-scores hidden>
                   <span class="standing__rows" data-standing-rows></span>
@@ -559,6 +631,7 @@
                   <p class="badge" data-over-best-bricks hidden>New Bricks record!</p>
                   <p class="badge" data-over-best-nova hidden>New Nova record!</p>
                   <p class="badge" data-over-best-warp hidden>New Warp record!</p>
+                  <p class="badge" data-over-best-abyss hidden>New Abyss record!</p>
                   <p class="badge" data-over-champion hidden>The arcade stays open!</p>
                   <p class="continue" data-continue aria-hidden="true" hidden></p>
                 </div>
@@ -586,7 +659,7 @@
         </div>
 
         <p id="controls-help" class="help">
-          <span class="help__keys">Move <kbd>←</kbd> <kbd>→</kbd> or <kbd>A</kbd> <kbd>D</kbd> · <kbd>Space</kbd> start / pause · <kbd>Esc</kbd> pause</span>
+          <span class="help__keys">Move <kbd>←</kbd> <kbd class="help__walk">↑</kbd> <kbd class="help__walk">↓</kbd> <kbd>→</kbd> or <kbd class="help__walk">W</kbd> <kbd>A</kbd> <kbd class="help__walk">S</kbd> <kbd>D</kbd> · <kbd>Space</kbd> start / pause · <kbd>Esc</kbd> pause</span>
           <span class="help__duo"><span class="on-desk"> · </span>Player 2: <span class="on-desk"><kbd>J</kbd> <kbd>L</kbd> or </span>the top half of the screen</span>
         </p>
         <p class="visually-hidden" data-game-status aria-live="polite">First to 7. Start when ready.</p>

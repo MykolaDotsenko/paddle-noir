@@ -1,5 +1,6 @@
 import { BRICK_LEVELS } from './levels.js';
 import { WARP_COURSES } from './courses.js';
+import { ABYSS } from './depths.js';
 import { NOVA_SECTORS } from './sectors.js';
 
 /**
@@ -77,6 +78,7 @@ export const GAME_CONFIG = Object.freeze({
   bricks: null,
   nova: null,
   warp: null,
+  abyss: null,
 });
 
 /**
@@ -90,6 +92,7 @@ export const GAME_CONFIG = Object.freeze({
  * @property {GameConfig['bricks']} [bricks]
  * @property {GameConfig['nova']} [nova]
  * @property {GameConfig['warp']} [warp]
+ * @property {GameConfig['abyss']} [abyss]
  */
 
 /**
@@ -109,6 +112,7 @@ export function tuned(base, tuning) {
     bricks: tuning.bricks === undefined ? base.bricks : tuning.bricks && Object.freeze({ ...tuning.bricks }),
     nova: tuning.nova === undefined ? base.nova : tuning.nova && Object.freeze({ ...tuning.nova }),
     warp: tuning.warp === undefined ? base.warp : tuning.warp && Object.freeze({ ...tuning.warp }),
+    abyss: tuning.abyss === undefined ? base.abyss : tuning.abyss && Object.freeze({ ...tuning.abyss }),
   });
 }
 
@@ -392,4 +396,14 @@ export const WARP_CONFIG = Object.freeze({
   }),
   // The craft steers across the whole lane with the paddle's whole reach.
   paddle: Object.freeze({ ...GAME_CONFIG.paddle, width: 80 }),
+});
+
+// The Abyss: the hero walks any way the player steers them, and fights by themselves. There is one
+// life to a descent; what is found on it is kept. Tuned by descending with human-like bots.
+export const ABYSS_CONFIG = Object.freeze({
+  ...tuned(GAME_CONFIG, {
+    rules: Object.freeze({ kind: 'abyss', lives: 1 }),
+    powerUps: { enabled: false },
+    abyss: ABYSS,
+  }),
 });
