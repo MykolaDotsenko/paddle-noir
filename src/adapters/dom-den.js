@@ -1,3 +1,4 @@
+import { CUDDLES } from '../application/abyss-banter.js';
 import { chooseStarter, denView, MOST_WORN, SPECIES, TOP_RELIC, wearRelic } from '../application/den.js';
 
 /**
@@ -14,8 +15,8 @@ const RETRY_MS = 120;
 
 /**
  * The den of the Abyss game: a dialog that opens from the menu and holds everything the player
- * ever brought up. A creature tapped sets out with the hero from then on; a relic tapped is put
- * on, or taken off.
+ * ever brought up. A creature tapped sets out with the hero from then on, and tapped again is
+ * petted; a relic tapped is put on, or taken off.
  */
 export class DomDen {
   /**
@@ -190,8 +191,23 @@ export class DomDen {
     title.textContent = name;
     marks.textContent = known ? '★'.repeat(stage) + '☆'.repeat(3 - stage) : '· · ·';
     button.replaceChildren(canvas, title, marks);
-    button.addEventListener('click', () => this.save(chooseStarter(this.preferences.get().den, species)));
+    button.addEventListener('click', () => {
+      if (chosen) {
+        this.pet(button, species);
+      } else {
+        this.save(chooseStarter(this.preferences.get().den, species));
+      }
+    });
     return button;
+  }
+
+  /** It hops, it loves it, and it says so. @param {HTMLElement} button @param {Species} species */
+  pet(button, species) {
+    button.removeAttribute('data-petted');
+    // Read, so that the hop starts over if it is still at it.
+    void button.offsetWidth;
+    button.setAttribute('data-petted', '');
+    this.find('[data-den-note]').textContent = CUDDLES[species];
   }
 
   /** @param {RelicView} relic @returns {HTMLElement} */
@@ -234,8 +250,8 @@ function creatureNote(creatures) {
     return `${SPECIES.length} creatures live down there. Beat a champion and touch its soul to win one over.`;
   }
 
-  const further = chosen.next > 0 ? ` Win over ${chosen.next} more and it sets out evolved.` : '';
-  return `${chosen.name} sets out with you. ${chosen.deed}.${further}`;
+  const further = chosen.next > 0 ? ` ${chosen.next} more and it evolves.` : '';
+  return `${chosen.name} sets out with you. ${chosen.deed}.${further} Tap again to pet it.`;
 }
 
 /** @param {readonly RelicView[]} relics */

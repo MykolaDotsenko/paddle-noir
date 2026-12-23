@@ -60,10 +60,12 @@ See [ARCHITECTURE.md](./ARCHITECTURE.md) for the design rationale and trade-offs
 │   ├── adapters
 │   │   ├── canvas
 │   │   │   ├── abyss-beings.js
+│   │   │   ├── abyss-cheer.js
 │   │   │   ├── abyss-effects.js
 │   │   │   ├── abyss-fire.js
 │   │   │   ├── abyss-floor.js
 │   │   │   ├── abyss-hud.js
+│   │   │   ├── abyss-party.js
 │   │   │   ├── abyss-signs.js
 │   │   │   ├── abyss-style.js
 │   │   │   ├── abyss-view.js
@@ -113,6 +115,7 @@ See [ARCHITECTURE.md](./ARCHITECTURE.md) for the design rationale and trade-offs
 │   │   ├── sound-board.js
 │   │   └── wake-lock.js
 │   ├── application
+│   │   ├── abyss-banter.js     what everybody in the Abyss has to say
 │   │   ├── career.js
 │   │   ├── den.js              the creatures and relics brought up from the Abyss
 │   │   ├── game-controller.js
@@ -209,7 +212,7 @@ Playwright runs the real application in desktop and mobile Chromium. It reads th
 - the menu stands still through all eight modes, its court, cards and Play button in the same place to the pixel, and no ball shines through it
 - Rush shows lives as hearts and ends when they run out; two players get their own halves of the board
 - Rush shows the high-score table the arcade left; three letters sign it, by touch or by keyboard, and are remembered; a run short of the best shows the standing and how far the next row is; and a real run, played by following the ball, beats the table's last row, is named for it during the run and on the result screen, and takes its place on the table
-- in the Abyss a stick comes up under the finger, the game waits while a card is chosen, by touch or by key, a hero who stands still is overrun and the record kept, and the den remembers who sets out and what is worn
+- in the Abyss a stick comes up under the finger, the game waits while a card is chosen, by touch or by key, a hero who stands still is overrun and the record kept, and the den remembers who sets out and what is worn, and lets them be petted
 - mode, difficulty, power-up, super and sound choices survive a reload; the Supers switch says where it applies, and the super meter shows in the corner of the court only while supers are on
 - a lost match ends on the result screen, with full effects and no page errors, and Play again starts a new one
 - the computer's nickname follows the Fun switch; a won match ends with a Pongality before the result screen, which a tap or a key brings at once without starting the next match

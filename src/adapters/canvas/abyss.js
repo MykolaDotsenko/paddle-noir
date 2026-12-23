@@ -1,9 +1,10 @@
 import { GAME_PHASE } from '../../domain/game.js';
-import { drawBeings, prepareBeings } from './abyss-beings.js';
+import { drawBeings, drawFigure, prepareBeings } from './abyss-beings.js';
+import { drawBubbles, drawDanceFloor, drawLeavers, drawMirrorBall } from './abyss-party.js';
 import { drawFinds, drawFire, drawPerils } from './abyss-fire.js';
 import { drawFittings, drawGloom, drawGround, drawWalls, prepareGround } from './abyss-floor.js';
 import { drawAbyssHud } from './abyss-hud.js';
-import { WORLDS } from './abyss-style.js';
+import { BEINGS, GILT, WORLDS } from './abyss-style.js';
 import { placeAt } from './abyss-view.js';
 import { drawBlasts } from './nova.js';
 
@@ -71,10 +72,18 @@ export function drawAbyss(ctx, state, config, now, { glows, effects, view }) {
   drawGround(ctx, floor, world, glows, view, config);
   drawGloom(ctx, world, glows, hero, view, config);
   drawWalls(ctx, floor, world, view, config);
+  drawDanceFloor(ctx, abyss, glows, view, config, still);
   drawFittings(ctx, abyss, floor, world, glows, beat);
   drawPerils(ctx, abyss, glows, beat);
   drawFinds(ctx, abyss, config, world, glows, { view, now: beat });
   drawBeings(ctx, abyss, config, world, glows, { view, glints: effects.glints, still, now });
+  drawLeavers(ctx, view.cheer.leavers, glows, ({ kind, gilded, size }, { x, y, alpha }) => {
+    const { paint, glow, size: whole } = BEINGS[kind];
+    const how = { x, y, turn: kind === 'collector' ? 0 : Math.PI, wide: size, tall: size, alpha };
+    return (gilded && drawFigure(ctx, glows, world, { model: kind, paint: GILT, glow, size: whole }, how)) || drawFigure(ctx, glows, world, { model: kind, paint, glow, size: whole }, how);
+  });
+  // Under what is thrown: no joke hides a shot.
+  drawBubbles(ctx, abyss, config, view);
   drawFire(ctx, abyss, config, glows, { at: hero, now: beat });
   drawBlasts(ctx, effects.blasts, glows);
   effects.draw(ctx);
@@ -87,6 +96,8 @@ export function drawAbyss(ctx, state, config, now, { glows, effects, view }) {
   if (!still) {
     drawMotes(ctx, world, view, config, now);
   }
+
+  drawMirrorBall(ctx, abyss, view, config, still);
 
   ctx.restore();
 

@@ -611,8 +611,8 @@ export class SoundBoard {
           this.tone({ frequency: 180, endFrequency: 32, duration: 0.6, type: 'sawtooth', volume: 0.36 });
           this.tone({ frequency: 700, endFrequency: 90, duration: 0.25, type: 'square', volume: 0.14 });
         } else if (rested('down', 0.05)) {
-          // A little higher or lower by whoever it was, so that a crowd does not drone.
-          this.tone({ frequency: 250 + ((event.x * 7) % 90), endFrequency: 70, duration: 0.09, type: 'triangle', volume: 0.15 });
+          // Off they go: up, and a little higher or lower by whoever it was, so that a crowd does not drone.
+          this.tone({ frequency: 210 + ((event.x * 7) % 90), endFrequency: 520 + ((event.x * 7) % 90) * 2, duration: 0.09, type: 'triangle', volume: 0.14 });
         }
         break;
       case 'foe-arrive':
@@ -718,6 +718,14 @@ export class SoundBoard {
         break;
       case 'cabinet':
         this.arpeggio([NOTE.C6, NOTE.C5, NOTE.G5, NOTE.C6], 0.06, 'square', 0.16, 0.05);
+        break;
+      case 'disco':
+        // The needle comes down, and off it goes.
+        this.tone({ frequency: 240, endFrequency: 1500, duration: 0.22, type: 'sawtooth', volume: 0.12 });
+        this.arpeggio([NOTE.C5, NOTE.E5, NOTE.G5, NOTE.C6, NOTE.G5, NOTE.C6, NOTE.E6], 0.09, 'square', 0.16, 0.4, 0.2);
+        break;
+      case 'disco-end':
+        this.tone({ frequency: 620, endFrequency: 60, duration: 0.7, type: 'sawtooth', volume: 0.12 });
         break;
       case 'hatch-open':
         this.tone({ frequency: 60, endFrequency: 150, duration: 1, type: 'sawtooth', volume: 0.24 });

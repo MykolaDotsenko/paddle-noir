@@ -18,6 +18,7 @@ import { interpolateState } from './interpolation.js';
 import { nicknameFor } from './nicknames.js';
 import { GAME_COMMAND, WARP_STEERING_MODES } from './ports.js';
 import { chooseCard } from '../domain/abyss.js';
+import { lastWord } from './abyss-banter.js';
 import { activateWarpControl, warpControlStatus } from '../domain/warp.js';
 import { WARP_STORY, warpStoryEnding, warpStoryView } from '../domain/warp-story.js';
 
@@ -808,6 +809,7 @@ export class GameController {
       newBest: this.newBestAbyss,
       level: abyss.level,
       kills: abyss.kills,
+      lastWord: this.state.phase === GAME_PHASE.GAME_OVER ? lastWord(abyss, getWinner(this.state) === 'player') : '',
       deepest,
       cards: this.cardsMemo.cards,
       starter: creatures.find(({ chosen }) => chosen)?.name ?? '',
@@ -1099,7 +1101,7 @@ export class GameController {
 
     if (phase === GAME_PHASE.GAME_OVER) {
       return getWinner(this.state) === 'player'
-        ? `The Collector is down — ${points} points.`
+        ? `The Collector is on holiday — ${points} points.`
         : `Down on floor ${floor} of ${floors} — ${points} points.`;
     }
 

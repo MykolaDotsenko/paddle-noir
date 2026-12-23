@@ -21,7 +21,7 @@ import { THEME } from './canvas/theme.js';
 import { CAMEO_SECONDS, CameoCue } from './cameo.js';
 import { Effects } from './effects.js';
 import { FramePace } from './frame-pace.js';
-import { CraftStudio } from './model/studio.js';
+import { CraftStudio, URGENCY } from './model/studio.js';
 
 /**
  * @import { Assistant } from './model/studio.js'
@@ -91,7 +91,7 @@ export class CanvasRenderer {
     /** How the Nova game's ship leans and how far it has flown, for the picture alone. */
     this.novaView = new NovaView();
     /** Where on its floor the Abyss game is looked at. */
-    this.depthView = new DepthView();
+    this.depthView = new DepthView(random);
     this.scale = 1;
     /** @type {GameState | null} */
     this.lastState = null;
@@ -167,7 +167,7 @@ export class CanvasRenderer {
     const shot = this.studio.still(`den ${species} ${kit} ${paint} ${scale.toFixed(2)}`, () => ({
       what: 'figure', kind: model, kit, scale, light: WORLDS.tokens.light, pose: { raise: 0.62, yaw: Math.PI - 0.42 },
       livery: { paint: rgbOf(paint), glow: rgbOf(glow), decal: 'none', span: 12 },
-    }), true);
+    }), URGENCY.now);
     const ctx = /** @type {CanvasRenderingContext2D} */ (canvas.getContext('2d'));
     ctx.clearRect(0, 0, canvas.width, canvas.height);
 
@@ -296,11 +296,12 @@ export class CanvasRenderer {
     if (events.some((event) => event.type === 'match-start')) {
       this.trail.clear();
       this.novaView = new NovaView();
-      this.depthView = new DepthView();
+      this.depthView = new DepthView(this.random);
     }
 
     if (this.config.abyss) {
       this.depthView.note(events, this.config);
+      this.depthView.cheer.note(events, state?.abyss, { jokes: this.preferences.get().jokes === true, still: this.effects.reducedMotion });
       playAbyssEvents(this.effects, events, { config: this.config, state, random: this.random });
       this.ensureEffectsLoop();
       return;
@@ -412,6 +413,8 @@ export class CanvasRenderer {
     if (state.abyss) {
       ctx.translate(shake.x, shake.y);
       this.depthView.update(state, config, state.phase === GAME_PHASE.PAUSED ? 0 : deltaSeconds, this.scale);
+      // Nobody talks over the player choosing a card.
+      this.depthView.cheer.update(state.abyss, state.phase === GAME_PHASE.PAUSED || state.abyss.offer ? 0 : deltaSeconds, this.preferences.get().jokes === true && state.phase === GAME_PHASE.RUNNING);
       drawAbyss(ctx, state, config, now, { glows, effects, view: this.depthView });
       drawServeCountdown(ctx, state, config);
       drawLabels(ctx, effects.labels, config.width);

@@ -99,7 +99,7 @@ export function drawAbyssHud(ctx, abyss, floor, config, { view, now, pop, still,
     plate(ctx, abyss.hatch.open ? 'HATCH OPEN' : clock(Math.ceil(left)), width / 2, 32, { size: 19, color: abyss.hatch.open ? `rgb(${HERO_RGB})` : 'rgb(226, 222, 244)', wide: 74 });
   }
 
-  plate(ctx, `${abyss.kills} ✖`, width - 40, 30, { size: 15, color: 'rgb(226, 222, 244)', wide: 60 });
+  plate(ctx, `${abyss.kills} ♥`, width - 40, 30, { size: 15, color: 'rgb(255, 170, 196)', wide: 60 });
 
   const from = { x: hero.x - view.x, y: hero.y - view.y };
   /** @param {{ x: number, y: number }} place */

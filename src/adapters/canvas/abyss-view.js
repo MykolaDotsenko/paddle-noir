@@ -1,3 +1,5 @@
+import { Cheer } from './abyss-cheer.js';
+
 /**
  * What only the picture of the Abyss game needs to remember from one frame to the next: where
  * the board looks, and the banner of a floor just entered. The game never reads it.
@@ -15,7 +17,10 @@ export const BANNER_SECONDS = 3.6;
 export const placeAt = ({ x, px, y, py }, blend) => ({ x: px + (x - px) * blend, y: py + (y - py) * blend });
 
 export class DepthView {
-  constructor() {
+  /** @param {() => number} [random] */
+  constructor(random) {
+    /** Who is on their way home, and who is talking. */
+    this.cheer = new Cheer(random);
     /** What the board shows of the floor: its top left corner. */
     this.x = 0;
     this.y = 0;

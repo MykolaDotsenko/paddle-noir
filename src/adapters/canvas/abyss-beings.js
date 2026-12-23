@@ -1,5 +1,6 @@
 import { droneSpots, temperOf } from '../../domain/abyss.js';
 import { BEINGS, GILT, HERO_RGB, SIGN_RGB, THREAT_RGB } from './abyss-style.js';
+import { danceStep, drawHat } from './abyss-party.js';
 import { placeAt } from './abyss-view.js';
 
 /**
@@ -7,7 +8,7 @@ import { placeAt } from './abyss-view.js';
  * the models from the studio, each turned the way it looks and in the step it is in, on its
  * shadow. Where there is no studio, a lit ball with eyes stands in.
  *
- * @import { AbyssState, FloorLayout, Foe, Friend, GameConfig, Species } from '../../domain/types.js'
+ * @import { AbyssState, FloorLayout, Foe, FoeKind, Friend, GameConfig, Species } from '../../domain/types.js'
  * @import { DepthKind } from '../model/depths.js'
  * @import { GlowSprites } from './court.js'
  * @import { World } from './abyss-style.js'
@@ -26,6 +27,9 @@ const PACE = Object.freeze({ glimmit: 9, skitter: 12, fangle: 11, coilback: 5, e
 /** What hovers, and how far up and down it sways. */
 /** @type {Readonly<Record<string, number>>} */
 const SWAY = Object.freeze({ glimmit: 3.4, fangle: 4 });
+/** How high the top of each one's head is, in heights of its middle: where a hat goes. */
+/** @type {Readonly<Record<FoeKind, number>>} */
+const CROWN = Object.freeze({ glimmit: 1.36, skitter: 1.8, gloop: 1.86, fangle: 1.2, coilback: 2.28, emberling: 1.95, wardstone: 1.62, tokenjaw: 1.62, collector: 1.6 });
 /** Foes hurt and tough enough show how much they have left. */
 const GAUGED = 40;
 
@@ -116,9 +120,9 @@ function drawShade(ctx, glows, x, y, r) {
  * @param {World} world
  * @param {Foe} foe
  * @param {{ x: number, y: number }} at
- * @param {{ base: number, still: boolean, glint: number, hero: { x: number, y: number } }} how
+ * @param {{ base: number, still: boolean, glint: number, hero: { x: number, y: number }, disco: boolean, clock: number }} how
  */
-function drawFoe(ctx, glows, world, foe, { x, y }, { base, still, glint, hero }) {
+function drawFoe(ctx, glows, world, foe, { x, y }, { base, still, glint, hero, disco, clock }) {
   const { kind, elite, gilded, small, id, age } = foe;
   const being = BEINGS[kind];
   const phase = age + id * 0.37;
@@ -131,7 +135,11 @@ function drawFoe(ctx, glows, world, foe, { x, y }, { base, still, glint, hero })
 
   let [wide, tall, lift, alpha] = [1, 1, 0, Math.min(1, age * 4)];
 
-  if (!still) {
+  const dance = disco && !still ? danceStep(clock, id) : null;
+
+  if (dance) {
+    [wide, tall, lift] = [dance.wide, dance.tall, dance.lift];
+  } else if (!still) {
     if (kind === 'gloop') {
       // It squashes as it goes.
       const squash = Math.sin(phase * 5.4) * 0.09;
@@ -150,7 +158,7 @@ function drawFoe(ctx, glows, world, foe, { x, y }, { base, still, glint, hero })
   }
 
   const kindled = kind === 'emberling' && foe.stage > 0;
-  const primed = kind === 'coilback' && foe.actIn < 0.5 && Math.hypot(hero.x - x, hero.y - y) < 420;
+  const primed = kind === 'coilback' && !disco && foe.actIn < 0.5 && Math.hypot(hero.x - x, hero.y - y) < 420;
 
   if (elite || gilded || kindled || primed) {
     const rgb = gilded ? GILT : elite && !kindled ? THREAT_RGB : being.glow;
@@ -166,13 +174,17 @@ function drawFoe(ctx, glows, world, foe, { x, y }, { base, still, glint, hero })
   const kit = being.walks ? STEPS[Math.floor(phase * PACE[kind]) % 4] : 0;
   const look = { model: kind, paint: being.paint, glow: being.glow, size: being.size };
   const grown = elite ? foe.r / base : 1;
-  const how = { x, y: y + 2 - lift, kit, turn: foe.face + Math.PI / 2, wide, tall, alpha, glint };
+  const how = { x, y: y + 2 - lift, kit, turn: dance ? Math.PI + dance.twist : foe.face + Math.PI / 2, wide, tall, alpha, glint };
   // A champion looks like any other of its kind until its own pictures are there.
   const drawn = drawFigure(ctx, glows, world, { ...look, paint, size: being.size * grown }, how)
     || ((elite || gilded) && drawFigure(ctx, glows, world, look, { ...how, wide: wide * grown, tall: tall * grown }));
 
   if (!drawn) {
     drawBall(ctx, being.glow, x, y, foe.r);
+  }
+
+  if (elite || disco) {
+    drawHat(ctx, glows, disco ? 'party' : 'bowler', x, y - lift - being.high * CROWN[kind] * (foe.r / base) * tall, (disco ? 17 : 21) * (elite ? 1.7 : 1), id);
   }
 
   if (foe.chill > 0) {
@@ -334,7 +346,7 @@ export function drawBeings(ctx, abyss, config, world, glows, { view, glints, sti
 
     if (seen(place.x, place.y, foe.r + 40)) {
       drawShade(ctx, glows, place.x, place.y + 3, foe.kind === 'collector' ? foe.r * 1.2 : foe.r);
-      standing.push({ y: place.y, draw: () => drawFoe(ctx, glows, world, foe, place, { base: breeds[foe.kind].r, still, glint: glints.get(foe.id) ?? 0, hero: at }) });
+      standing.push({ y: place.y, draw: () => drawFoe(ctx, glows, world, foe, place, { base: breeds[foe.kind].r, still, glint: glints.get(foe.id) ?? 0, hero: at, disco: abyss.disco > 0, clock }) });
     }
   }
 

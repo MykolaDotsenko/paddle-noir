@@ -35,7 +35,7 @@ import { frameOf, render } from './render.js';
  * @typedef {{ what: 'sky', world: World, view: View, scale: number }} SkyOrder
  * @typedef {{ what: 'skyline', world: World, scale: number }} SkylineOrder
  * @typedef {{ what: 'deep', kind: DeepKind, scale: number }} DeepOrder the space round a sector of the Nova game
- * @typedef {{ what: 'ground', look: FloorLook, scale: number }} GroundOrder a stretch of an Abyss floor, to be laid end to end
+ * @typedef {{ what: 'ground', look: FloorLook, scale: number, strip?: number }} GroundOrder a strip of a stretch of an Abyss floor, to be laid end to end
  * @typedef {{ what: 'blast', seed: number, scale: number }} BlastOrder a fireball, every frame of it
  *
  * @typedef {object} FigureOrder something that flies in the Nova game, or lives in the Abyss
@@ -96,7 +96,7 @@ export function develop(subject) {
     case 'deep':
       return { x: 0, y: 0, ...paintDeep(subject.kind, subject.scale) };
     case 'ground':
-      return { x: 0, y: 0, ...paintGround(subject.look, subject.scale) };
+      return { x: 0, y: 0, ...paintGround(subject.look, subject.scale, subject.strip) };
     case 'blast':
       return { x: 0, y: 0, ...paintBlast(subject.seed, subject.scale) };
     case 'craft':

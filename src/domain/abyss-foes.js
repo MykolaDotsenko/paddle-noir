@@ -124,7 +124,7 @@ function send(descent, { what, kind, count = 1 }) {
     const { x, y } = beyond(descent);
     const foe = bear(descent, kind, x, y, { elite: what === 'champion' });
     foe.actIn = what === 'runner' ? RUNNER_SECONDS : foe.actIn;
-    events.push({ type: 'foe-arrive', kind, name, x: foe.x, y: foe.y });
+    events.push({ type: 'foe-arrive', id: foe.id, kind, name, x: foe.x, y: foe.y });
     return;
   }
 
@@ -201,7 +201,7 @@ export function seatBoss(descent) {
   const { width } = floorOf(descent);
   const boss = bear(descent, 'collector', width / 2, 300, { gilded: false });
   boss.actIn = 2.6;
-  descent.events.push({ type: 'foe-arrive', kind: 'collector', name: descent.rules.breeds.collector.name, x: boss.x, y: boss.y });
+  descent.events.push({ type: 'foe-arrive', id: boss.id, kind: 'collector', name: descent.rules.breeds.collector.name, x: boss.x, y: boss.y });
 }
 
 /**
@@ -437,9 +437,10 @@ export function moveFoes(descent) {
   const { hero } = space;
   const thorns = relic(descent, 'thorns');
   const wear = Math.exp(-DRAG * dt);
+  const dancing = space.disco > 0;
 
   for (const foe of space.foes) {
-    const pace = foe.kind === 'collector' ? collect(descent, foe) : behave(descent, foe);
+    const pace = foe.kind === 'collector' ? collect(descent, foe) : dancing ? 0 : behave(descent, foe);
     const step = foe.speed * pace * (foe.chill > 0 ? 0.45 : 1) * dt;
     foe.age += dt;
     foe.chill = Math.max(0, foe.chill - dt);
@@ -464,8 +465,13 @@ export function moveFoes(descent) {
 
   spread(descent);
 
+  if (dancing) {
+    // Nobody means any harm on a dance floor.
+    return;
+  }
+
   for (const foe of space.foes) {
-    if ((foe.x - hero.x) ** 2 + (foe.y - hero.y) ** 2 < (foe.r * 0.82 + HERO_RADIUS) ** 2 && foe.hp > 0 && hurt(descent, foe.power) && thorns > 0) {
+    if ((foe.x - hero.x) ** 2 + (foe.y - hero.y) ** 2 < (foe.r * 0.82 + HERO_RADIUS) ** 2 && foe.hp > 0 && hurt(descent, foe.power, foe.kind) && thorns > 0) {
       strike(descent, foe, thorns, { from: hero, push: 260 });
     }
   }
@@ -521,14 +527,16 @@ function spread({ space, cells }) {
 export function moveFire(descent) {
   const { space, dt, events } = descent;
   const { hero } = space;
-  const { width, height } = floorOf(descent);
+  const { width, height, boss } = floorOf(descent);
+  // Only these two throw anything.
+  const by = boss ? 'collector' : 'coilback';
 
   space.fire = space.fire.filter((shot) => {
     shot.x += shot.vx * dt;
     shot.y += shot.vy * dt;
     shot.life -= dt;
 
-    if ((shot.x - hero.x) ** 2 + (shot.y - hero.y) ** 2 < (shot.radius + HERO_RADIUS) ** 2 && hurt(descent, shot.power)) {
+    if ((shot.x - hero.x) ** 2 + (shot.y - hero.y) ** 2 < (shot.radius + HERO_RADIUS) ** 2 && hurt(descent, shot.power, by)) {
       return false;
     }
 
@@ -545,7 +553,7 @@ export function moveFire(descent) {
     events.push({ type: 'omen-burst', x: omen.x, y: omen.y, r: omen.r });
 
     if ((omen.x - hero.x) ** 2 + (omen.y - hero.y) ** 2 < (omen.r + HERO_RADIUS * 0.5) ** 2) {
-      hurt(descent, omen.power);
+      hurt(descent, omen.power, by);
     }
 
     return false;
@@ -586,7 +594,8 @@ export function clearFallen(descent) {
     space.kills += 1;
     space.points += Math.round(breed.worth * (elite ? 10 : foe.small ? 0.4 : 1) * (1 + space.floor * 0.5));
     events.push({ type: 'foe-down', id: foe.id, kind, x, y, r, elite, gilded });
-    shed(descent, x, y, breed.glints * (elite ? 9 : 1), r);
+    // Whoever goes home dancing tips double.
+    shed(descent, x, y, breed.glints * (elite ? 9 : 1) * (space.disco > 0 ? 2 : 1), r);
 
     if (kind === 'collector') {
       leave(descent, 'chest', x, y + 30);

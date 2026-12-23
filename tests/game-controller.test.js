@@ -1597,7 +1597,7 @@ test('with the Collector down the picture slows, and the world is cleared', () =
 
   const presentation = lastOf(view.presentations);
   assert.equal(presentation.winner, 'player');
-  assert.match(presentation.status, /^The Collector is down — \d+ points\.$/);
+  assert.match(presentation.status, /^The Collector is on holiday — \d+ points\.$/);
   assert.equal(preferences.get().deepest, 5, 'past the last floor there is');
 });
 

@@ -2396,6 +2396,41 @@ kbd {
   color: var(--muted);
 }
 
+/* Petted: a hop, a wiggle, and a heart that floats off. */
+.den__creature {
+  position: relative;
+}
+
+.den__creature[data-petted] canvas {
+  animation: den-hop 0.7s ease-out;
+}
+
+.den__creature[data-petted]::after {
+  content: '♥';
+  position: absolute;
+  top: 26%;
+  left: 62%;
+  line-height: 1;
+  font-size: max(24px, 8cqw);
+  color: rgb(255, 122, 164);
+  pointer-events: none;
+  animation: den-heart 1.3s ease-out forwards;
+}
+
+@keyframes den-hop {
+  0%, 100% { transform: none; }
+  20% { transform: translateY(-14%) scale(0.94, 1.08); }
+  45% { transform: translateY(0) scale(1.1, 0.88); }
+  65% { transform: translateY(-6%) rotate(7deg); }
+  82% { transform: rotate(-5deg); }
+}
+
+@keyframes den-heart {
+  from { opacity: 0; transform: translate(-50%, 0) scale(0.4); }
+  20%, 60% { opacity: 1; }
+  to { opacity: 0; transform: translate(-50%, -110%) scale(1.25); }
+}
+
 /* The Abyss game's den: the creatures that came along, one of them chosen to set out with, and
    the relics, up to three worn. */
 .panel--den {

@@ -615,7 +615,7 @@ export class DomGameView {
 
     if (result.abyss) {
       text = won
-        ? `I went all the way down the Abyss in Paddle Noir and took down the Collector: ${countPoints(result.abyss.points)}. Beat that!`
+        ? `I went all the way down the Abyss in Paddle Noir and sent the Collector on holiday: ${countPoints(result.abyss.points)}. Beat that!`
         : `I made ${countPoints(result.abyss.points)} in the Abyss of Paddle Noir, down to floor ${result.abyss.floor} of ${result.abyss.floors}. Beat that!`;
     } else if (result.warp) {
       text = won
@@ -1199,7 +1199,7 @@ export class DomGameView {
     title.textContent = rush ? 'Run over'
       // Between two people, whoever reads it knows which of them it means.
       : mode === 'duo' ? (winner === 'player' ? 'Player 1 wins' : 'Player 2 wins')
-      : abyss ? (winner === 'player' ? 'World cleared' : 'Overrun')
+      : abyss ? (winner === 'player' ? 'World cleared' : 'Nap time!')
       : warp ? (winner === 'player' ? 'Cup won' : 'Out of credits')
       : nova ? (winner === 'player' ? 'Galaxy saved' : 'Ship lost')
       : bricks ? (winner === 'player' ? 'All clear' : 'Game over')
@@ -1255,10 +1255,12 @@ export class DomGameView {
     const brought = abyss ? broughtLine(abyss) : '';
     this.find('[data-over-brought]').hidden = brought === '';
     this.find('[data-over-brought]').textContent = brought;
+    this.find('[data-over-last-word]').hidden = !abyss?.lastWord;
+    this.find('[data-over-last-word]').textContent = abyss?.lastWord ?? '';
 
     if (abyss) {
       this.find('[data-over-wall]').textContent = winner === 'player'
-        ? `points · level ${abyss.level} · ${abyss.kills} foes down`
+        ? `points · level ${abyss.level} · ${abyss.kills} sent home`
         : `points · floor ${abyss.floor} of ${abyss.floors} · ${abyss.name}`;
     }
 

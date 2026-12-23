@@ -355,7 +355,7 @@
  * @property {number} x
  * @property {number} y
  * @property {number} lit from 0 to 1
- * @property {FindKind} holds
+ * @property {FindKind | 'disco'} holds something to pick up, or a song for everybody to dance to
  *
  * @typedef {object} AbyssState The floor the hero is on in the Abyss game, and the descent it is part of.
  * @property {number} floor from 0
@@ -363,6 +363,8 @@
  * @property {number} clock seconds the whole descent has taken
  * @property {number} calm seconds before the floor stirs
  * @property {number} glory seconds since a boss went down that it still savors
+ * @property {number} disco seconds left of the song a cabinet plays, while every foe but the boss dances
+ * @property {FoeKind | null} hurtBy who hurt the hero last
  * @property {Hero} hero
  * @property {readonly Foe[]} foes
  * @property {readonly Friend[]} friends
@@ -628,7 +630,7 @@
  *   | { type: 'race-finish', race: number, place: number, points: number, qualified: boolean, last: boolean, margin: number }
  *   | { type: 'floor', floor: number, name: string, whisper: string }
  *   | { type: 'surge', name: string }
- *   | { type: 'foe-arrive', kind: FoeKind, name: string, x: number, y: number }
+ *   | { type: 'foe-arrive', id: number, kind: FoeKind, name: string, x: number, y: number }
  *   | { type: 'foe-hit', id: number, kind: FoeKind, x: number, y: number, r: number }
  *   | { type: 'foe-down', id: number, kind: FoeKind, x: number, y: number, r: number, elite: boolean, gilded: boolean }
  *   | { type: 'foe-gone', kind: FoeKind, x: number, y: number }
@@ -655,6 +657,8 @@
  *   | { type: 'friend-evolve', species: Species, stage: number, gilded: boolean, x: number, y: number }
  *   | { type: 'relic', id: string, x: number, y: number }
  *   | { type: 'cabinet', x: number, y: number }
+ *   | { type: 'disco', x: number, y: number }
+ *   | { type: 'disco-end' }
  *   | { type: 'hatch-open', x: number, y: number }
  *   | { type: 'floor-clear', floor: number, bonus: number, last: boolean }
  *   | { type: 'game-over', winner: Side, super?: SuperKind }} GameEvent

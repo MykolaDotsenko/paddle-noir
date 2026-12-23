@@ -67,6 +67,11 @@ const MOST_STILLS = 44;
 const MOST_PORTRAITS = 12;
 /** How much smaller than a portrait the sketch before it is: a seventh of the work. */
 const SKETCH = 0.38;
+/**
+ * When a still is taken: whenever there is time; as soon as every figure has its first picture;
+ * or ahead of everything, because somebody is looking at where it will be.
+ */
+export const URGENCY = Object.freeze({ whenever: 0, soon: 1, now: 2 });
 /** Pictures of a craft are scaled in steps this large, so a board resized a little keeps them. */
 const SCALE_STEP = 0.1;
 
@@ -131,7 +136,7 @@ export class CraftStudio {
     this.sitting = '';
     /** @type {Map<string, Shot>} the portraits taken, the earliest first */
     this.album = new Map();
-    /** @type {Map<string, { order: Subject, shot: Shot | null, sent: boolean, first: boolean }>} the least recently shown first */
+    /** @type {Map<string, { order: Subject, shot: Shot | null, sent: boolean, urgency: number }>} the least recently shown first */
     this.stills = new Map();
     this.orders = 0;
     /** How many sessions are kept. */
@@ -389,15 +394,15 @@ export class CraftStudio {
    *
    * @param {string} key what it shows
    * @param {() => Subject} order
-   * @param {boolean} [first] whether it waits only for the first picture of each figure: somebody is looking at where it will be
+   * @param {number} [urgency] one of `URGENCY`
    * @returns {Shot | null} null until it is there
    */
-  still(key, order, first = false) {
+  still(key, order, urgency = URGENCY.whenever) {
     if (!this.opens()) {
       return null;
     }
 
-    const known = this.stills.get(key) ?? { order: order(), shot: null, sent: false, first };
+    const known = this.stills.get(key) ?? { order: order(), shot: null, sent: false, urgency };
     // The most recently shown last.
     this.stills.delete(key);
     this.stills.set(key, known);
@@ -450,11 +455,18 @@ export class CraftStudio {
     }
   }
 
-  /** @returns {[Session, number] | { order: Subject, shot: Shot | null, sent: boolean, first: boolean } | null} the picture most wanted, or null if there is every one */
+  /** @returns {[Session, number] | { order: Subject, shot: Shot | null, sent: boolean, urgency: number } | null} the picture most wanted, or null if there is every one */
   next() {
     const sessions = [...this.sessions.values()].reverse();
     /** @param {Session} session @param {number} index */
     const missing = (session, index) => !session.shots.has(index) && !session.taking.has(index);
+    /** @param {number} urgency at least this */
+    const still = (urgency) => [...this.stills.values()].find((one) => !one.sent && one.urgency >= urgency);
+    const portrait = still(URGENCY.now);
+
+    if (portrait) {
+      return portrait;
+    }
 
     for (const session of sessions) {
       if (session.shots.size === 0 && missing(session, 0)) {
@@ -462,10 +474,10 @@ export class CraftStudio {
       }
     }
 
-    for (const still of this.stills.values()) {
-      if (still.first && !still.sent) {
-        return still;
-      }
+    const soon = still(URGENCY.soon);
+
+    if (soon) {
+      return soon;
     }
 
     for (const session of sessions) {
@@ -474,10 +486,10 @@ export class CraftStudio {
       }
     }
 
-    for (const still of this.stills.values()) {
-      if (!still.sent) {
-        return still;
-      }
+    const other = still(URGENCY.whenever);
+
+    if (other) {
+      return other;
     }
 
     for (const session of sessions) {

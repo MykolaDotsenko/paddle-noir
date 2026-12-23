@@ -192,7 +192,7 @@ test('shots, fires, drones, coins, glints and finds are all drawn', () => {
 test('the display tells the level, the kills, how long until the hatch and what the hero has', () => {
   const state = game({ level: 4, kills: 57, time: 30, arms: { spark: 2, frost: 6 }, gifts: { might: 3 } });
   const shown = texts(draw(state));
-  assert.ok(shown.includes('LV 4') && shown.includes('57 ✖') && shown.includes('1:05'));
+  assert.ok(shown.includes('LV 4') && shown.includes('57 ♥') && shown.includes('1:05'));
   assert.ok(texts(draw(game({ hatch: { x: at.x, y: at.y - 100, open: true } }))).includes('HATCH OPEN'));
   assert.deepEqual(texts(draw(game({}, {}, GAME_PHASE.READY))), [], 'nothing behind the title screen');
 });

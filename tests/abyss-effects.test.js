@@ -37,7 +37,7 @@ test('a champion goes up in fire, and the Collector blast by blast', () => {
   assert.ok(champion.shakeAmount > 0.4);
 
   const boss = down({ kind: 'collector', r: 92 });
-  assert.deepEqual(words(play(boss)), ['THE COLLECTOR IS DOWN']);
+  assert.deepEqual(words(play(boss)), ['THE COLLECTOR IS DOWN', 'He was long overdue a holiday']);
   const effects = play(boss, { seconds: 0.4 });
   assert.ok(effects.blasts.length >= 3);
   assert.ok(play(boss, { seconds: 1.3 }).rings.length > 0, 'and the last fills the seat');
@@ -65,7 +65,7 @@ test('friends show what they do, each in its way', () => {
 
 test('what matters is called out, in its own words', () => {
   const calls = (event) => words(play(event)).join(' ');
-  assert.equal(calls({ type: 'foe-arrive', kind: 'skitter', name: 'Skitter' }), 'CHAMPION SKITTER');
+  assert.equal(calls({ type: 'foe-arrive', kind: 'skitter', name: 'Skitter' }), 'Shift manager. Bites. CHAMPION SKITTER');
   assert.match(calls({ type: 'foe-arrive', kind: 'tokenjaw', name: 'Tokenjaw' }), /THIEF/);
   assert.equal(calls({ type: 'foe-arrive', kind: 'collector', name: 'The Collector' }), '');
   assert.equal(calls({ type: 'surge', name: 'Fangle' }), 'FANGLE SURGE!');
@@ -80,7 +80,7 @@ test('what matters is called out, in its own words', () => {
   assert.equal(calls({ type: 'card', kind: 'might', level: 2 }), '');
   assert.equal(calls({ type: 'find', kind: 'heart' }), 'HEALED');
   assert.equal(calls({ type: 'find', kind: 'soul' }), '');
-  for (const type of ['hero-rise', 'cabinet', 'hatch-open']) assert.ok(calls({ type }).length > 5, type);
+  for (const type of ['hero-rise', 'cabinet', 'hatch-open', 'disco', 'disco-end']) assert.ok(calls({ type }).length > 5, type);
   assert.equal(calls({ type: 'level', level: 2 }), 'LEVEL UP!');
   assert.equal(calls([{ type: 'level', level: 2 }, { type: 'floor-clear', floor: 0, bonus: 1, last: false }]), '', 'nothing hangs over from a floor left');
 });

@@ -43,6 +43,18 @@ function blob(model, material, [x, y, z], [wide, high, long], fine = 9) {
 }
 
 /**
+ * A smile, on something round.
+ *
+ * @param {ModelBuilder} model
+ * @param {readonly [x: number, y: number][]} along from one corner of the mouth to the other
+ * @param {(y: number) => number} girth how far out it is at a height
+ */
+function smile(model, along, girth) {
+  const points = along.map(([x, y]) => /** @type {Point} */ ([x, y, Math.sqrt(girth(y) ** 2 - x * x)]));
+  points.slice(1).forEach((point, index) => limb(model, DARK, points[index], point, 0.95, 0.95));
+}
+
+/**
  * A limb from one point to another, round at both ends.
  *
  * @param {ModelBuilder} model
@@ -216,7 +228,7 @@ export const DEPTHS = Object.freeze({
     blob(model, GLOW, [-5, 17.2, -4], [2.4, 2, 2.4], 7);
     blob(model, GLOW, [7, 13.4, -5.4], [1.7, 1.6, 1.7], 6);
     eyes(model, [4.4, 14, 9], 2);
-    model.loft(DARK, [[12, 4.2, 1.1, 1.9, 8], [14, 3.4, 0.8, 1.5, 7.6]], { around: 14 });
+    smile(model, [[-5.4, 11.6], [-3.2, 9.8], [0, 9.1], [3.2, 9.8], [5.4, 11.6]], (y) => 17.7 - (y - 8.6) * 1.47);
     token(model, [-9, 13.4, 6.4], 3.2, 0.9);
     if (stage > 1) {
       token(model, [8.6, 17, 0], 3.4, 0.5);

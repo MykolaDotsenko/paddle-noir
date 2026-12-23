@@ -1,3 +1,4 @@
+import { JOBS } from '../../application/abyss-banter.js';
 import { BEINGS, GILT, GLINT_RGB, HERO_RGB, RARITY_RGB, SIGN_RGB, THREAT_RGB } from './abyss-style.js';
 import { THEME } from './theme.js';
 
@@ -35,6 +36,9 @@ export function playAbyssEvents(effects, events, { config, state, random }) {
   /** @param {{ x: number, y: number }} at @param {string} rgb @param {number} growth @param {number} [life] @param {number} [width] @param {number} [radius] */
   const ring = ({ x, y }, rgb, growth, life = 0.4, width = 3, radius = 6) => effects.ring({ x, y, color: `rgba(${rgb}, 0.9)`, radius, growth, life, width });
 
+  /** @param {string} text under what is called out @param {string} rgb @param {number} life */
+  const note = (text, rgb, life) => effects.label({ text, x: middle, y: CALLOUT + 30, color: solid(rgb), life, size: 17, stack: true, key: 'note' });
+
   for (const event of events) {
     switch (event.type) {
       case 'match-start':
@@ -53,6 +57,7 @@ export function playAbyssEvents(effects, events, { config, state, random }) {
         if (kind === 'collector') {
           fall(effects, event, random);
           call('THE COLLECTOR IS DOWN', '255, 214, 120', { size: 34, life: 2.6 });
+          note('He was long overdue a holiday', '255, 214, 120', 2.6);
           break;
         }
 
@@ -79,6 +84,7 @@ export function playAbyssEvents(effects, events, { config, state, random }) {
           effects.shake(0.9);
           ring(event, THREAT_RGB, 700, 0.9, 6, 60);
         } else {
+          note(JOBS[event.kind], '240, 226, 236', 2.2);
           call(event.kind === 'tokenjaw' ? 'TOKEN THIEF! CATCH IT!' : `CHAMPION ${event.name.toUpperCase()}`, event.kind === 'tokenjaw' ? '255, 200, 90' : THREAT_RGB, { size: 26, life: 1.8 });
         }
         break;
@@ -105,7 +111,7 @@ export function playAbyssEvents(effects, events, { config, state, random }) {
         effects.burst({ x: event.x, y: event.y - 40, color: solid(THREAT_RGB), count: 50, speed: 460, life: 0.8, size: 2.6 });
         effects.flashSparingly(solid(THREAT_RGB), 0.2);
         effects.shake(0.9);
-        call(event.phase === 1 ? '"PAY WHAT YOU OWE!"' : '"EVERYTHING IS MINE!"', '255, 150, 120', { size: 26, life: 1.8 });
+        call(event.phase === 1 ? '"THAT WAS MY GOOD SCREEN!"' : '"I WANT YOUR MANAGER!"', '255, 150, 120', { size: 26, life: 1.8 });
         break;
       case 'hero-hit':
         effects.burst({ x: event.x, y: event.y - 16, color: solid(THREAT_RGB), count: 16, speed: 260, life: 0.4, size: 2.2 });
@@ -201,6 +207,14 @@ export function playAbyssEvents(effects, events, { config, state, random }) {
       case 'cabinet':
         call('IT STILL WORKS!', '130, 230, 255', { size: 26, life: 1.2 });
         ring(event, '130, 230, 255', 420, 0.5, 5, 20);
+        break;
+      case 'disco':
+        call('DANCE BREAK!', '255, 150, 220', { size: 46, life: 2.4 });
+        note('Nobody can hurt you, and everybody tips double', '255, 206, 240', 3);
+        ring(event, '255, 150, 220', 620, 0.9, 8, 20);
+        break;
+      case 'disco-end':
+        call('BACK TO WORK...', '190, 190, 220', { size: 24, life: 1.2 });
         break;
       case 'hatch-open':
         call('THE HATCH IS OPEN', HERO_RGB, { size: 30, life: 2.2 });
