@@ -1468,9 +1468,55 @@ export function drawUnderglow(ctx, rgb, x, y, radius, strength) {
   ctx.restore();
 }
 
-/** How far a craft's shields reach from its middle, to a side and up. */
-const SHIELD_WIDE = 53;
-const SHIELD_HIGH = 34;
+/**
+ * @typedef {object} Bubble the shape of a shield, in the craft's own units
+ * @property {number} x its middle, from the craft's
+ * @property {number} y
+ * @property {number} wide half its width
+ * @property {number} tall half its height
+ * @property {number} tilt how far it leans, in radians
+ * @property {number} apart how far out the second ring is
+ */
+
+/** Round a craft seen from behind, as it races. @type {Bubble} */
+const RACE_BUBBLE = Object.freeze({ x: 0, y: -3, wide: 46, tall: 25, tilt: 0, apart: 6 });
+
+/** @param {number} x @param {number} y @param {number} wide @param {number} tall @param {number} tilt @returns {Bubble} */
+const round = (x, y, wide, tall, tilt) => Object.freeze({ x, y, wide, tall, tilt, apart: 2.6 });
+
+/** Round each craft as it stands in the hangar, rockets and all: the closest there is, leaning along its wings. */
+export const HANGAR_BUBBLES = Object.freeze({
+  jet: round(-2.8, 1.5, 49.2, 24, 0),
+  dart: round(-1, 0.2, 47.6, 23.2, 0),
+  wing: round(-5.3, 3.5, 45.4, 21.1, 0.16),
+  heavy: round(-2.2, 2.3, 40, 19.5, 0),
+  cross: round(0.2, 0.7, 47, 19.6, 0.28),
+  pod: round(2.5, -1.3, 39.5, 19.3, 0.08),
+  saucer: round(-0.8, 1.2, 38.4, 18.7, 0.08),
+  stealth: round(7.7, -0.3, 36, 17.6, 0.04),
+});
+
+/**
+ * How much smaller a craft in the hangar is shown for its shields to fit in the picture too.
+ *
+ * @param {CraftKind} kind
+ * @param {number} shields how many are up
+ * @param {number} across half the picture's width, in the craft's units
+ * @param {number} up half its height
+ * @returns {number} 1 where there is room already
+ */
+export function roomFor(kind, shields, across, up) {
+  if (shields <= 0) {
+    return 1;
+  }
+
+  const { x, y, wide, tall, tilt, apart } = HANGAR_BUBBLES[kind];
+  const more = shields > 1 ? apart : 0;
+  const [half, high] = [wide + more, tall + more];
+  const [cosine, sine] = [Math.cos(tilt), Math.sin(tilt)];
+  // A unit more for the line it is drawn with.
+  return Math.min(1, across / (Math.abs(x) + Math.hypot(half * cosine, high * sine) + 1), up / (Math.abs(y) + Math.hypot(half * sine, high * cosine) + 1));
+}
 
 /**
  * A shield round a craft: a bubble that shimmers, and a second ring while two are up.
@@ -1481,21 +1527,22 @@ const SHIELD_HIGH = 34;
  * @param {number} scale
  * @param {number} shields how many are up
  * @param {number} now milliseconds; 0 holds it still
+ * @param {Bubble} [bubble]
  */
-export function drawShield(ctx, x, y, scale, shields, now) {
+export function drawShield(ctx, x, y, scale, shields, now, bubble = RACE_BUBBLE) {
   const rgb = '96, 165, 250';
   const shimmer = now === 0 ? 0.5 : 0.5 + 0.25 * Math.sin(now / 160);
 
   ctx.save();
-  ctx.translate(x, y - 3 * scale);
+  ctx.translate(x + bubble.x * scale, y + bubble.y * scale);
   ctx.lineWidth = 1.6;
 
   for (let ring = 0; ring < Math.min(shields, 2); ring += 1) {
-    const wide = (46 + ring * 6) * scale;
-    const tall = (25 + ring * 5) * scale;
+    const wide = (bubble.wide + ring * bubble.apart) * scale;
+    const tall = (bubble.tall + (ring * bubble.apart * 5) / 6) * scale;
 
     ctx.beginPath();
-    ctx.ellipse(0, 0, wide, tall, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, 0, wide, tall, bubble.tilt, 0, Math.PI * 2);
 
     if (ring === 0) {
       // Thicker toward its rim, as a bubble is, and clear over the light on the canopy.
@@ -1515,7 +1562,7 @@ export function drawShield(ctx, x, y, scale, shields, now) {
 
   ctx.strokeStyle = `rgba(${LIGHT}, 0.55)`;
   ctx.beginPath();
-  ctx.ellipse(0, 0, 46 * scale, 25 * scale, 0, turn, turn + 0.5);
+  ctx.ellipse(0, 0, bubble.wide * scale, bubble.tall * scale, bubble.tilt, turn, turn + 0.5);
   ctx.stroke();
   ctx.restore();
 }
@@ -1577,10 +1624,11 @@ const HANGAR_POSE = Object.freeze({ raise: 0.44, roll: 0, yaw: 0.62 });
  */
 function drawSitting(ctx, { width, height }, loadout, shot, scale) {
   const mounts = MOUNTS[loadout.kind];
+  const shown = scale * roomFor(loadout.kind, loadout.shields, width / 2 / scale, height / 2 / scale);
 
   ctx.save();
   ctx.translate(width / 2, height * 0.5);
-  ctx.scale(scale / shot.scale, scale / shot.scale);
+  ctx.scale(shown / shot.scale, shown / shot.scale);
   ctx.drawImage(shot.canvas, -shot.x, -shot.y);
   ctx.scale(shot.scale, shot.scale);
 
@@ -1600,8 +1648,7 @@ function drawSitting(ctx, { width, height }, loadout, shot, scale) {
   ctx.restore();
 
   if (loadout.shields > 0) {
-    // All of the bubble fits in the picture.
-    drawShield(ctx, width / 2, height * 0.5, Math.min(scale, (width * 0.49) / SHIELD_WIDE, (height * 0.49) / SHIELD_HIGH), loadout.shields, 0);
+    drawShield(ctx, width / 2, height * 0.5, shown, loadout.shields, 0, HANGAR_BUBBLES[loadout.kind]);
   }
 }
 
