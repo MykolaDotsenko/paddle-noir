@@ -319,7 +319,9 @@ export function drawBeings(ctx, abyss, config, world, glows, { view, glints, sti
     standing.push({ y, draw: () => {
       if (!drawFigure(ctx, glows, world, { ...post, size }, { x, y: y + r * 0.3, turn: ((Math.round(x + y) % 4) * Math.PI) / 2, wide: share, tall: share })) {
         ctx.fillStyle = world.wall;
-        ctx.fillRect(x - r, y - r * 1.4, r * 2, r * 2);
+        ctx.beginPath();
+        ctx.ellipse(x, y - r * 0.1, r, r * 0.8, 0, 0, TURN);
+        ctx.fill();
       }
     } });
   }

@@ -38,7 +38,7 @@ import { FLEET } from './fleet.js';
  *
  * @typedef {object} Session the pictures of one craft, under one sky, at one size
  * @property {string} key
- * @property {string} who the craft and the size, whatever it carries and whatever sky it is under
+ * @property {string} who the craft, whatever its size, whatever it carries and whatever sky it is under
  * @property {Omit<CraftOrder, 'pose'> | Omit<FigureOrder, 'pose'>} order
  * @property {(roll: number) => Pose} pose
  * @property {readonly number[]} rolls
@@ -211,9 +211,9 @@ export class CraftStudio {
     this.room = kind in DEPTHS ? MOST_CROWDED : MOST_SESSIONS;
     const { raise, yaw, turns, span } = MODELS[kind];
     const scale = this.fineness(size);
-    const who = `${kind} ${paint} ${glow} ${scale.toFixed(1)}`;
+    const who = `${kind} ${paint} ${glow}`;
 
-    return this.turned(this.session(who, `${who} ${kit} ${sky.key}`, () => ({
+    return this.turned(this.session(who, `${who} ${scale.toFixed(1)} ${kit} ${sky.key}`, () => ({
       order: { what: 'figure', kind, kit, scale, light: sky.light, livery: { paint: parsed(paint), glow: parsed(glow), decal: 'none', span } },
       pose: (/** @type {number} */ by) => (turns === 'ship' || turns === 'roll' ? { raise, yaw, roll: by } : { raise, yaw: yaw + by }),
       rolls: TURNS[turns],
@@ -266,9 +266,9 @@ export class CraftStudio {
     const { kind, paint, glow, decal } = sitter;
     const rockets = Math.min(sitter.rockets, RACKS);
     const scale = this.fineness(size);
-    const who = `${kind} ${paint} ${glow} ${decal} ${scale.toFixed(1)} ${angles}`;
+    const who = `${kind} ${paint} ${glow} ${decal} ${angles}`;
 
-    return this.session(who, `${who} ${rockets} ${sky.key}`, () => ({
+    return this.session(who, `${who} ${scale.toFixed(1)} ${rockets} ${sky.key}`, () => ({
       order: { what: 'craft', kind, rockets, scale, light: sky.light, livery: { paint: parsed(paint), glow: parsed(glow), decal, span: MOUNTS[kind].tip[0] } },
       pose: (/** @type {number} */ roll) => ({ raise: RAISE, roll }),
       rolls: ROLLS[angles],
@@ -302,7 +302,8 @@ export class CraftStudio {
       taking: new Set(),
       asked: 0,
     };
-    // The session it moves on from, however little of it there is.
+    // The session it moves on from, however little of it there is: the board may only have become
+    // coarser, and a picture of any size will do until its own is there.
     const before = [...this.sessions].reverse().find(([, other]) => other.who === who && other.shots.size > 0);
 
     if (before) {

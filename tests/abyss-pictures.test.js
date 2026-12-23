@@ -110,6 +110,20 @@ test('a portrait somebody is looking at goes ahead of the ground and of every fi
   assert.equal(worker.orders.at(-1).what, 'blast');
 });
 
+test('a board that becomes coarser shows the pictures it has until there are new ones', () => {
+  const { made, develops } = studio();
+  const { paint, glow } = BEINGS.gloop;
+  const gloop = () => made.figure({ kind: 'gloop', paint, glow }, WORLDS.tokens, 1, 0);
+  made.scale = 1.5;
+  gloop();
+  develops(40);
+  assert.equal(gloop().scale, 1.5);
+  made.scale = 1;
+  assert.equal(gloop().scale, 1.5, 'the crowd does not turn into balls for a moment');
+  develops(40);
+  assert.equal(gloop().scale, 1);
+});
+
 test('the studio pictures the crowd from every side, and has the ground before anything else', () => {
   const { made, worker, develops } = studio();
   const world = WORLDS.tokens;

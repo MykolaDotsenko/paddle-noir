@@ -9,6 +9,7 @@ import { HERO_RGB } from './abyss-style.js';
  * dark that the hero's lamp opens.
  *
  * @import { AbyssState, FloorLayout, FloorLook, GameConfig } from '../../domain/types.js'
+ * @import { CraftStudio } from '../model/studio.js'
  * @import { GlowSprites } from './court.js'
  * @import { World } from './abyss-style.js'
  * @import { DepthView } from './abyss-view.js'
@@ -18,8 +19,26 @@ const WALL = 58;
 const TURN = Math.PI * 2;
 /** The ground lies in the dark: painting it any finer takes long and does not show. */
 const FINEST = 1.5;
-/** The rough one that is there at once: an eighth of the work or less. */
-const ROUGH = 0.4;
+/** The rough one that goes ahead of everybody standing on it: a twentieth of the work. */
+const ROUGH = 0.25;
+/** @type {WeakMap<CraftStudio, Map<FloorLook, number>>} how fine each studio's grounds are painted */
+const fineness = new WeakMap();
+
+/**
+ * How fine to paint a ground. A board that becomes coarser, to keep up, keeps the one it has:
+ * painting another is the last thing it has time for.
+ *
+ * @param {CraftStudio} studio
+ * @param {FloorLook} look
+ * @returns {number}
+ */
+function finenessOf(studio, look) {
+  const wanted = Math.round(Math.min(FINEST, studio.scale) * 20) / 20;
+  const known = fineness.get(studio) ?? new Map();
+  const scale = Math.max(wanted, known.get(look) ?? 0);
+  fineness.set(studio, known.set(look, scale));
+  return scale;
+}
 
 /**
  * @param {GlowSprites} glows
@@ -28,8 +47,8 @@ const ROUGH = 0.4;
  */
 function groundOf(glows, look) {
   const { studio } = glows;
-  const scale = Math.round(Math.min(FINEST, studio?.scale ?? 1) * 20) / 20;
-  const sketch = studio?.still(`ground ${look} sketch`, () => ({ what: 'ground', look, scale: ROUGH }), URGENCY.soon) ?? null;
+  const scale = studio ? finenessOf(studio, look) : 1;
+  const sketch = studio?.still(`ground ${look} sketch`, () => ({ what: 'ground', look, scale: ROUGH }), URGENCY.now) ?? null;
   const strips = Array.from({ length: GROUND_STRIPS }, (_, strip) => studio?.still(`ground ${look} ${scale} ${strip}`, () => ({ what: 'ground', look, scale, strip }), URGENCY.soon) ?? null);
 
   if (!strips.every(Boolean)) {

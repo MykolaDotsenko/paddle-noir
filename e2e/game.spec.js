@@ -1565,7 +1565,7 @@ test.describe('in the Abyss', () => {
     expect(final).toBeGreaterThan(100);
     await expect(page.locator('[data-over-wall]')).toHaveText(`points · floor 1 of ${floors.length} · ${floors[0].name}`);
     await expect(page.locator('[data-over-best-abyss]')).toBeVisible();
-    await expect(page.locator('[data-over-last-word]')).toHaveText(/Still, \d+ went home early thanks to you!$/);
+    await expect(page.locator('[data-over-last-word]')).toHaveText(/Still, \d+ went home early thanks to you! After this nap: \+20 health\.$/);
 
     await page.getByRole('button', { name: 'Menu' }).click();
     await page.reload();

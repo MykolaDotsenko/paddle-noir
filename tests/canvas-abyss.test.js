@@ -173,6 +173,19 @@ test('the pictures of the next floor are asked for once this one\'s are there', 
   assert.deepEqual([...new Set(grounds())].sort(), ['roots', 'tokens']);
 });
 
+test('the ground is painted once: a coarser board keeps it, a finer one has a finer one', () => {
+  const { glows, asked } = withStudio();
+  const scales = () => [...new Set(asked.filter(({ key, order }) => key?.startsWith('ground') && 'strip' in order).map(({ order }) => order.scale))];
+  glows.studio.scale = 1;
+  draw(game({ time: 3 }), { glows });
+  glows.studio.scale = 0.7;
+  draw(game({ time: 3 }), { glows });
+  assert.deepEqual(scales(), [1]);
+  glows.studio.scale = 1.3;
+  draw(game({ time: 3 }), { glows });
+  assert.deepEqual(scales(), [1, 1.3]);
+});
+
 // What flies and lies about.
 
 test('shots, fires, drones, coins, glints and finds are all drawn', () => {
