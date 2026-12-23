@@ -18,19 +18,22 @@ const WALL = 58;
 const TURN = Math.PI * 2;
 /** The ground lies in the dark: painting it any finer takes long and does not show. */
 const FINEST = 1.5;
+/** The rough one that is there at once: an eighth of the work or less. */
+const ROUGH = 0.4;
 
 /**
  * @param {GlowSprites} glows
  * @param {FloorLook} look
- * @returns {{ canvas: HTMLCanvasElement, scale: number } | null} once all of it is there
+ * @returns {{ canvas: HTMLCanvasElement, scale: number } | null} a rough one until all of it is there
  */
 function groundOf(glows, look) {
   const { studio } = glows;
   const scale = Math.round(Math.min(FINEST, studio?.scale ?? 1) * 20) / 20;
+  const sketch = studio?.still(`ground ${look} sketch`, () => ({ what: 'ground', look, scale: ROUGH }), URGENCY.soon) ?? null;
   const strips = Array.from({ length: GROUND_STRIPS }, (_, strip) => studio?.still(`ground ${look} ${scale} ${strip}`, () => ({ what: 'ground', look, scale, strip }), URGENCY.soon) ?? null);
 
   if (!strips.every(Boolean)) {
-    return null;
+    return sketch && { canvas: sketch.canvas, scale: ROUGH };
   }
 
   const side = Math.round(GROUND_SPAN * scale);

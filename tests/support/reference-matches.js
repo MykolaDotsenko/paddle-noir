@@ -124,7 +124,7 @@ export const SCENARIOS = Object.freeze([
   { name: 'warp', config: () => withSupers({ ...WARP_CONFIG, rules: { kind: 'warp', lives: 40 } }), seed: 2077, seconds: 240, device: 'pointer' },
   // The Abyss game, by a hero with health enough for this bot to reach the floors below: foes
   // come and go down, cards are taken, souls join and champions and thieves arrive.
-  { name: 'abyss', config: () => ({ ...ABYSS_CONFIG, abyss: { ...ABYSS_CONFIG.abyss, loadout: { relics: { battery: 200 }, friend: null } } }), seed: 1996, seconds: 260, device: 'pointer' },
+  { name: 'abyss', config: () => ({ ...ABYSS_CONFIG, abyss: { ...ABYSS_CONFIG.abyss, loadout: { relics: { battery: 200 }, friend: null, rest: 0 } } }), seed: 1996, seconds: 260, device: 'pointer' },
 ]);
 
 /**

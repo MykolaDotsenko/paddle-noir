@@ -1,4 +1,5 @@
 import { JOBS } from '../../application/abyss-banter.js';
+import { REST } from '../../domain/abyss-space.js';
 import { BEINGS, GILT, GLINT_RGB, HERO_RGB, RARITY_RGB, SIGN_RGB, THREAT_RGB } from './abyss-style.js';
 import { THEME } from './theme.js';
 
@@ -208,6 +209,14 @@ export function playAbyssEvents(effects, events, { config, state, random }) {
         call('IT STILL WORKS!', '130, 230, 255', { size: 26, life: 1.2 });
         ring(event, '130, 230, 255', 420, 0.5, 5, 20);
         break;
+      case 'serve': {
+        const { rest } = rules.loadout;
+        if (rest > 0) {
+          call('WELL RESTED!', '150, 235, 170', { size: 30, life: 2.4 });
+          note(`${rest === 1 ? 'One nap' : `${rest} naps`}: +${rest * REST.health} health, hit ${Math.round(rest * REST.might * 100)}% harder`, '214, 246, 220', 3);
+        }
+        break;
+      }
       case 'disco':
         call('DANCE BREAK!', '255, 150, 220', { size: 46, life: 2.4 });
         note('Nobody can hurt you, and everybody tips double', '255, 206, 240', 3);
@@ -215,6 +224,15 @@ export function playAbyssEvents(effects, events, { config, state, random }) {
         break;
       case 'disco-end':
         call('BACK TO WORK...', '190, 190, 220', { size: 24, life: 1.2 });
+        break;
+      case 'cake':
+        call('CAKE!', '255, 190, 210', { size: 50, life: 2.4 });
+        note('So there WAS cake. They only have eyes for it', '255, 224, 200', 3);
+        ring(event, '255, 190, 210', 420, 0.8, 7, 20);
+        break;
+      case 'cake-end':
+        effects.burst({ x: event.x, y: event.y - 10, color: 'rgb(255, 206, 170)', count: 18, speed: 170, life: 0.6, size: 3 });
+        call('Burp.', '255, 224, 200', { size: 26, life: 1.4 });
         break;
       case 'hatch-open':
         call('THE HATCH IS OPEN', HERO_RGB, { size: 30, life: 2.2 });

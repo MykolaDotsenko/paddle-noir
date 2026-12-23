@@ -18,7 +18,7 @@ export const ABYSS_FLOORS = Object.freeze([
     armor: 1,
     fury: 0.8,
     posts: 15,
-    cabinets: 2,
+    cabinets: ['disco', 'bomb'],
     herds: [
       { kind: 'glimmit', from: 0, weight: 6 },
       { kind: 'skitter', from: 16, weight: 4 },
@@ -42,7 +42,7 @@ export const ABYSS_FLOORS = Object.freeze([
     armor: 1.5,
     fury: 0.85,
     posts: 18,
-    cabinets: 2,
+    cabinets: ['cake', 'heart'],
     herds: [
       { kind: 'glimmit', from: 0, weight: 3 },
       { kind: 'skitter', from: 0, weight: 4 },
@@ -66,11 +66,11 @@ export const ABYSS_FLOORS = Object.freeze([
     width: 1400,
     height: 1600,
     seconds: 120,
-    crowd: [46, 180],
-    armor: 4.6,
-    fury: 1.1,
+    crowd: [28, 125],
+    armor: 3,
+    fury: 0.9,
     posts: 16,
-    cabinets: 2,
+    cabinets: ['heart', 'cake', 'disco'],
     herds: [
       { kind: 'skitter', from: 0, weight: 4 },
       { kind: 'gloop', from: 0, weight: 2 },
@@ -100,7 +100,7 @@ export const ABYSS_FLOORS = Object.freeze([
     armor: 4.6,
     fury: 1.35,
     posts: 0,
-    cabinets: 0,
+    cabinets: [],
     herds: [
       { kind: 'glimmit', from: 0, weight: 3 },
       { kind: 'skitter', from: 0, weight: 2 },
@@ -164,7 +164,7 @@ export const ABYSS_RELICS = Object.freeze([
 ]);
 
 /** @type {AbyssLoadout} */
-export const NO_LOADOUT = Object.freeze({ relics: Object.freeze({}), friend: null });
+export const NO_LOADOUT = Object.freeze({ relics: Object.freeze({}), friend: null, rest: 0 });
 
 /** @type {AbyssConfig} */
 export const ABYSS = Object.freeze({

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { chooseStarter, denView, describeCard, EMPTY_DEN, loadoutOfDen, MOST_WORN, SPECIES, stageOf, TOP_RELIC, wearRelic, withFriend, withRelic } from '../src/application/den.js';
+import { chooseStarter, denView, describeCard, EMPTY_DEN, loadoutOfDen, MOST_WORN, SPECIES, stageOf, TOP_RELIC, wearRelic, withFriend, withNap, withRelic } from '../src/application/den.js';
 import { ABYSS } from '../src/depths.js';
 import { ARM_KINDS, ASCENDED, GIFT_KINDS, TOP_LEVEL } from '../src/domain/abyss.js';
 
@@ -44,11 +44,11 @@ test('a relic is put on and taken off; with no room the one worn longest makes w
 });
 
 test('only what the player has and the game knows goes down with them', () => {
-  const den = { starter: 'gloop', bonds: { gloop: 5 }, stages: {}, gilded: ['gloop'], relics: { coil: 9, coin: 2, old: 3 }, worn: ['coil', 'old', 'key'] };
-  assert.deepEqual(loadoutOfDen(ABYSS, den), { relics: { coil: TOP_RELIC }, friend: { species: 'gloop', stage: 2, gilded: true } });
+  const den = { starter: 'gloop', bonds: { gloop: 5 }, stages: {}, gilded: ['gloop'], relics: { coil: 9, coin: 2, old: 3 }, worn: ['coil', 'old', 'key'], naps: 0 };
+  assert.deepEqual(loadoutOfDen(ABYSS, den), { relics: { coil: TOP_RELIC }, friend: { species: 'gloop', stage: 2, gilded: true }, rest: 0 });
   assert.deepEqual(loadoutOfDen(ABYSS, { ...den, starter: 'dragon' }).friend, null);
   assert.deepEqual(loadoutOfDen(ABYSS, { ...den, starter: 'skitter' }).friend, null);
-  assert.deepEqual(loadoutOfDen(ABYSS, EMPTY_DEN), { relics: {}, friend: null });
+  assert.deepEqual(loadoutOfDen(ABYSS, EMPTY_DEN), { relics: {}, friend: null, rest: 0 });
 });
 
 test('the den shows every creature and relic there is, those not yet met as a riddle', () => {
@@ -86,4 +86,11 @@ test('every card says what it is and what it does, in words that fit it', () => 
   assert.equal(read('spark', 'arm', 3).text, '+17% harder, faster');
   assert.match(read('frost', 'arm', 2).text, /wider$/);
   assert.equal(read('snack', 'snack', 1).title, 'Hot Snack');
+});
+
+test('every descent lost is a nap that does good, up to a point, and a win wakes the hero up', () => {
+  const lost = (times) => Array.from({ length: times }).reduce((den) => withNap(den, false), EMPTY_DEN);
+  assert.equal(loadoutOfDen(ABYSS, lost(2)).rest, 2);
+  assert.equal(loadoutOfDen(ABYSS, lost(9)).rest, 5);
+  assert.equal(withNap(lost(3), true).naps, 0);
 });

@@ -1,11 +1,11 @@
-import { DISCO_SECONDS } from '../../domain/abyss.js';
+import { CAKE_SECONDS, DISCO_SECONDS } from '../../domain/abyss.js';
 import { BEINGS, GILT } from './abyss-style.js';
 import { placeAt } from './abyss-view.js';
 import { FONT, roundedRect } from './theme.js';
 
 /**
  * How the bright side of the Abyss game looks: balloons that take everybody home, what is being
- * said, hats, and the dance floor a cabinet makes when it still knows a song.
+ * said, hats, the dance floor a cabinet makes when it still knows a song, and the cake.
  *
  * @import { AbyssState, GameConfig } from '../../domain/types.js'
  * @import { Leaver } from './abyss-cheer.js'
@@ -270,6 +270,129 @@ export function drawMirrorBall(ctx, { disco, clock }, view, { width }, still) {
   ctx.ellipse(x - r * 0.36, y - r * 0.42, 5, 3.4, -0.6, 0, TURN);
   ctx.fill();
   ctx.globalAlpha = 1;
+}
+
+/** How much of a cake is still there, as a share. @param {{ left: number }} cake */
+const leftOf = ({ left }) => Math.min(1, left / (CAKE_SECONDS - 0.8));
+
+/**
+ * The cake, a slice less every second, with its candles lit until the last one.
+ *
+ * @param {CanvasRenderingContext2D} ctx
+ * @param {{ x: number, y: number, left: number }} cake
+ * @param {GlowSprites} glows
+ * @param {number} clock seconds
+ * @param {boolean} still
+ */
+export function drawCake(ctx, cake, glows, clock, still) {
+  const slices = 8;
+  const eaten = Math.min(slices - 1, Math.floor((1 - leftOf(cake)) * slices));
+  // It pops up, a little too fast.
+  const age = CAKE_SECONDS - cake.left;
+  const swell = still ? 1 : Math.min(1, age * 5) * (1 + 0.16 * Math.exp(-age * 5) * Math.sin(age * 22));
+  const size = 112 * swell;
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.globalAlpha = 0.6;
+  ctx.drawImage(glows.get('255, 190, 120'), cake.x - 95, cake.y - 95, 190, 170);
+  ctx.globalAlpha = 1;
+  ctx.globalCompositeOperation = 'source-over';
+  const picture = glows.layer(`cake ${eaten}`, '', 184, 184, (paint) => paintCake(paint, slices, eaten));
+  ctx.drawImage(picture, cake.x - size / 2, cake.y - size * 0.62, size, size);
+
+  for (const [index, [dx, dy]] of CANDLES.entries()) {
+    if (index < CANDLES.length - eaten / 2) {
+      const flicker = still ? 0 : Math.sin(clock * 11 + index * 2) * 1.2;
+      ctx.drawImage(glows.get('255, 214, 120'), cake.x + (dx * size) / 184 - 8, cake.y - size * 0.62 + ((dy - 4) * size) / 184 - 9 - flicker, 16, 18 + flicker);
+    }
+  }
+}
+
+/** Where the candles' flames are on the cake's picture, from its middle and from its top. */
+const CANDLES = Object.freeze(/** @type {[number, number][]} */ ([[-20, 26], [0, 18], [20, 26], [0, 36]]));
+
+/**
+ * A cake of two tiers, seen from a little above.
+ *
+ * @param {CanvasRenderingContext2D} ctx
+ * @param {number} slices
+ * @param {number} eaten
+ */
+function paintCake(ctx, slices, eaten) {
+  /** @param {number} y @param {number} wide @param {number} high @param {string} side @param {string} top @param {number} gone from the front, in radians */
+  const tier = (y, wide, high, side, top, gone) => {
+    const flat = wide * 0.46;
+    const [from, to] = [Math.PI / 2 + gone / 2, Math.PI / 2 - gone / 2 + TURN];
+    /** @param {number} dy */
+    const outline = (dy) => {
+      ctx.beginPath();
+      if (gone > 0) ctx.moveTo(92, y + dy);
+      ctx.ellipse(92, y + dy, wide, flat, 0, from, to);
+      ctx.closePath();
+    };
+    // Its body, a slice at a time from the plate up: sponge, a line of jam, icing.
+    for (let dy = high; dy > 0; dy -= 1) {
+      const share = dy / high;
+      ctx.fillStyle = gone > 0 && Math.abs(share - 0.5) < 0.1 ? 'rgb(208, 44, 84)' : share < 0.24 ? top : side;
+      outline(dy);
+      ctx.fill();
+    }
+    ctx.fillStyle = top;
+    outline(0);
+    ctx.fill();
+    // Icing that runs over the edge, and cherries round the top.
+    for (let index = 0; index < 16; index += 1) {
+      const angle = (index / 16) * TURN;
+      const apart = Math.abs(((angle - Math.PI / 2 + Math.PI * 3) % TURN) - Math.PI);
+      if (apart < gone / 2 + 0.1 || Math.sin(angle) < -0.2) continue;
+      const [x, edge] = [92 + Math.cos(angle) * (wide - 1), y + Math.sin(angle) * (flat - 1)];
+      ctx.fillStyle = top;
+      ctx.beginPath();
+      ctx.ellipse(x, edge + high * 0.24, wide * 0.1, high * (0.2 + 0.14 * (index % 3)), 0, 0, TURN);
+      ctx.fill();
+    }
+    for (let index = 0; index < 10; index += 1) {
+      const angle = (index / 10) * TURN + 0.3;
+      const apart = Math.abs(((angle - Math.PI / 2 + Math.PI * 3) % TURN) - Math.PI);
+      if (apart < gone / 2 + 0.16) continue;
+      ctx.fillStyle = 'rgb(214, 34, 66)';
+      ctx.beginPath();
+      ctx.arc(92 + Math.cos(angle) * wide * 0.84, y + Math.sin(angle) * flat * 0.84 - 3, 4.6, 0, TURN);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(250, 226, 220, 0.9)';
+      ctx.beginPath();
+      ctx.arc(90.6 + Math.cos(angle) * wide * 0.84, y + Math.sin(angle) * flat * 0.84 - 4.6, 1.4, 0, TURN);
+      ctx.fill();
+    }
+  };
+
+  // The plate.
+  ctx.fillStyle = 'rgba(8, 4, 20, 0.45)';
+  ctx.beginPath();
+  ctx.ellipse(92, 146, 84, 34, 0, 0, TURN);
+  ctx.fill();
+  ctx.fillStyle = 'rgb(196, 204, 226)';
+  ctx.beginPath();
+  ctx.ellipse(92, 138, 82, 36, 0, 0, TURN);
+  ctx.fill();
+  ctx.fillStyle = 'rgb(226, 230, 244)';
+  ctx.beginPath();
+  ctx.ellipse(92, 135, 74, 31, 0, 0, TURN);
+  ctx.fill();
+
+  const gone = (eaten / slices) * TURN;
+  tier(98, 62, 36, 'rgb(236, 188, 120)', 'rgb(255, 170, 200)', gone);
+
+  // The upper tier goes first of all, once half of it is eaten.
+  if (eaten < slices / 2) {
+    tier(66, 38, 30, 'rgb(236, 188, 120)', 'rgb(244, 232, 214)', eaten > 1 ? gone * 1.4 : 0);
+    for (const [index, [dx, dy]] of CANDLES.entries()) {
+      ctx.fillStyle = `rgb(${BALLOONS[index]})`;
+      ctx.fillRect(89.5 + dx, dy, 5, 24);
+      ctx.fillStyle = 'rgba(250, 244, 226, 0.7)';
+      ctx.fillRect(89.5 + dx, dy + 6, 5, 3);
+      ctx.fillRect(89.5 + dx, dy + 14, 5, 3);
+    }
+  }
 }
 
 /**

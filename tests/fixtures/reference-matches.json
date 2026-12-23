@@ -335,9 +335,9 @@
     }
   },
   "abyss": {
-    "digest": "1336391e565a0cc16b4e53489d2fb30222273bd0bc6cbfede7be2970d761eeec",
+    "digest": "77584b62a701173e017899e639d67dd6206b83f149bf041ae45e39bc0e6a83ce",
     "summary": {
-      "steps": 30028,
+      "steps": 31200,
       "score": {
         "player": 0,
         "opponent": 0
@@ -347,37 +347,36 @@
         "opponent": 0
       },
       "longestRally": 0,
-      "phase": "game-over",
+      "phase": "running",
       "events": {
-        "arm": 624,
+        "arm": 668,
         "card": 14,
         "countdown": 3,
         "find": 13,
-        "find-spawn": 18,
+        "find-spawn": 19,
         "floor": 2,
         "floor-clear": 2,
         "foe-arrive": 4,
-        "foe-down": 1001,
+        "foe-down": 1063,
         "foe-gone": 1,
-        "foe-hit": 3634,
-        "foe-shot": 227,
-        "friend-act": 500,
+        "foe-hit": 3430,
+        "foe-shot": 231,
+        "friend-act": 528,
         "friend-evolve": 1,
         "friend-join": 4,
-        "game-over": 1,
-        "glint": 582,
+        "glint": 573,
         "hatch-open": 2,
         "hero-heal": 9,
-        "hero-hit": 39,
+        "hero-hit": 38,
         "level": 12,
         "relic": 2,
         "serve": 1,
         "surge": 5
       },
       "floor": 2,
-      "points": 24804,
+      "points": 26389,
       "level": 15,
-      "kills": 1001
+      "kills": 1063
     }
   }
 }

@@ -355,7 +355,10 @@
  * @property {number} x
  * @property {number} y
  * @property {number} lit from 0 to 1
- * @property {FindKind | 'disco'} holds something to pick up, or a song for everybody to dance to
+ * @property {CabinetHolds} holds
+ *
+ * @typedef {FindKind | 'disco' | 'cake'} CabinetHolds something to pick up, a song for everybody to
+ *   dance to, or the cake they were all told about
  *
  * @typedef {object} AbyssState The floor the hero is on in the Abyss game, and the descent it is part of.
  * @property {number} floor from 0
@@ -364,6 +367,7 @@
  * @property {number} calm seconds before the floor stirs
  * @property {number} glory seconds since a boss went down that it still savors
  * @property {number} disco seconds left of the song a cabinet plays, while every foe but the boss dances
+ * @property {{ x: number, y: number, left: number } | null} cake what every foe but the boss would rather have than the hero, and for how many seconds more
  * @property {FoeKind | null} hurtBy who hurt the hero last
  * @property {Hero} hero
  * @property {readonly Foe[]} foes
@@ -659,6 +663,8 @@
  *   | { type: 'cabinet', x: number, y: number }
  *   | { type: 'disco', x: number, y: number }
  *   | { type: 'disco-end' }
+ *   | { type: 'cake', x: number, y: number }
+ *   | { type: 'cake-end', x: number, y: number }
  *   | { type: 'hatch-open', x: number, y: number }
  *   | { type: 'floor-clear', floor: number, bonus: number, last: boolean }
  *   | { type: 'game-over', winner: Side, super?: SuperKind }} GameEvent
@@ -928,7 +934,7 @@
  * @property {number} armor what its foes' health is multiplied by
  * @property {number} fury what their touch is
  * @property {number} posts
- * @property {number} cabinets
+ * @property {readonly CabinetHolds[]} cabinets what each of its old machines holds
  * @property {readonly Herd[]} herds
  * @property {readonly Arrival[]} arrivals
  * @property {boolean} boss
@@ -962,6 +968,7 @@
  * @typedef {object} AbyssLoadout what the player takes down with them
  * @property {Readonly<Record<string, number>>} relics the levels of those they wear, by id
  * @property {{ species: Species, stage: number, gilded: boolean } | null} friend
+ * @property {number} rest how many naps they have had: descents lost in a row, up to `MOST_REST`
  *
  * @typedef {object} AbyssConfig How the Abyss game plays.
  * @property {readonly FloorLayout[]} floors

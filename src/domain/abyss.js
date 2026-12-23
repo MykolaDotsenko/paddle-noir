@@ -1,7 +1,7 @@
 import { dealCards, moveShots, strikeArms, takeCard } from './abyss-arms.js';
 import { clearFallen, HERO_RADIUS, moveFire, moveFoes, seatBoss, sendFoes, SOUL_EVERY, temperOf } from './abyss-foes.js';
 import { burnPuddles, join, moveFriends, NOSE } from './abyss-friends.js';
-import { chart, draw, floorOf, gift, heal, keepClear, leave, relic, strike, touching } from './abyss-space.js';
+import { chart, draw, floorOf, gift, heal, keepClear, leave, relic, REST, strike, touching } from './abyss-space.js';
 
 /**
  * The Abyss game: under the arcade is a buried world, and the hero goes down into it, floor by
@@ -15,7 +15,7 @@ import { chart, draw, floorOf, gift, heal, keepClear, leave, relic, strike, touc
  * beside them in `abyss-friends.js`. `game.js` runs the game around it.
  *
  * @import { Descent, Space } from './abyss-space.js'
- * @import { AbyssState, Cabinet, GameConfig, GameEvent, GameState, InputSnapshot, Post } from './types.js'
+ * @import { AbyssState, GameConfig, GameEvent, GameState, InputSnapshot, Post } from './types.js'
  */
 
 export { ARM_KINDS, ASCENDED, droneSpots, emberSpots, GIFT_KINDS, MOST_ARMS, TOP_LEVEL } from './abyss-arms.js';
@@ -38,10 +38,12 @@ const BOMB_REACH = 460;
 const BOMB_POWER = 160;
 const FLOOR_BONUS = 500;
 const GLORY = 3.4;
-/** What a cabinet may hold: something to pick up, or a song that everybody down there has to dance to. */
-const HOLDS = Object.freeze(/** @type {Cabinet['holds'][]} */ (['disco', 'bomb', 'lodestone', 'heart']));
-/** Four bars of it. */
+/** Four bars of the song some cabinets know. */
 export const DISCO_SECONDS = 8;
+/** A cake does not last long among so many. */
+export const CAKE_SECONDS = 7;
+/** Below this share of their health the hero is in need, and hearts fall sooner. */
+const IN_NEED = 0.4;
 
 /**
  * What growing from a level takes: little at first, so the first cards come quickly.
@@ -64,7 +66,7 @@ export function initialAbyssState(config, seed) {
     return null;
   }
 
-  const hp = HEALTH + relic({ rules }, 'battery');
+  const hp = HEALTH + relic({ rules }, 'battery') + rules.loadout.rest * REST.health;
 
   /** @type {AbyssState} */
   const abyss = {
@@ -74,6 +76,7 @@ export function initialAbyssState(config, seed) {
     calm: CALM,
     glory: 0,
     disco: 0,
+    cake: null,
     hurtBy: null,
     hero: { x: 0, y: 0, px: 0, py: 0, face: Math.PI / 2, walked: 0, moving: false, hp, maxHp: hp, safe: 0, shield: 0 },
     foes: [],
@@ -185,9 +188,7 @@ function layOut(descent) {
   space.hatch = { x: corner % 2 === 0 ? 170 : width - 170, y: corner < 2 ? 190 : height - 180, open: false };
   taken.push({ x: space.hatch.x, y: space.hatch.y, r: 90 });
 
-  space.cabinets = Array.from({ length: floor.cabinets }, (_, index) => /** @type {Cabinet} */ ({
-    ...place(80, 170), lit: 0, holds: HOLDS[(index * 2 + space.floor) % HOLDS.length],
-  }));
+  space.cabinets = floor.cabinets.map((holds) => ({ ...place(80, 170), lit: 0, holds }));
   space.posts = [
     // A cabinet is itself in the way.
     ...space.cabinets.map(({ x, y }) => ({ x, y, r: 21, look: -1 })),
@@ -205,7 +206,7 @@ function layOut(descent) {
     friend.px = friend.x;
     friend.py = friend.y;
   });
-  Object.assign(space, { time: 0, calm: CALM, disco: 0, foes: [], shots: [], fire: [], omens: [], puddles: [], glints: [], finds: [], sent: 0, spawnIn: 0 });
+  Object.assign(space, { time: 0, calm: CALM, disco: 0, cake: null, foes: [], shots: [], fire: [], omens: [], puddles: [], glints: [], finds: [], sent: 0, spawnIn: 0 });
   events.push({ type: 'floor', floor: space.floor, name: floor.name, whisper: floor.whisper });
 
   if (floor.boss) {
@@ -248,6 +249,15 @@ export function advanceAbyss(state, deltaSeconds, config, events, { move }) {
     events.push({ type: 'disco-end' });
   }
 
+  if (space.cake && space.disco === 0) {
+    const { x, y, left } = space.cake;
+    space.cake = left > deltaSeconds ? { x, y, left: left - deltaSeconds } : null;
+
+    if (!space.cake) {
+      events.push({ type: 'cake-end', x, y });
+    }
+  }
+
   walk(descent, move);
 
   if (space.calm > 0) {
@@ -255,7 +265,7 @@ export function advanceAbyss(state, deltaSeconds, config, events, { move }) {
   } else {
     space.time += deltaSeconds;
     space.soulIn = Math.max(0, space.soulIn - deltaSeconds);
-    space.heartIn = Math.max(0, space.heartIn - deltaSeconds);
+    space.heartIn = Math.max(0, space.heartIn - deltaSeconds * (hero.hp < hero.maxHp * IN_NEED ? 2.5 : 1));
 
     if (space.glory === 0 && !fallenBoss(descent)) {
       sendFoes(descent);
@@ -466,6 +476,11 @@ function wakeCabinets(descent) {
       space.disco = DISCO_SECONDS;
       space.fire = [];
       events.push({ type: 'disco', x: cabinet.x, y: cabinet.y });
+    } else if (cabinet.holds === 'cake') {
+      // On the floor before it, clear of the machine, with room for everybody.
+      space.cake = { x: cabinet.x, y: cabinet.y + 62, left: CAKE_SECONDS };
+      space.fire = [];
+      events.push({ type: 'cake', x: cabinet.x, y: cabinet.y + 62 });
     } else {
       leave(descent, cabinet.holds, cabinet.x, cabinet.y + 46);
     }

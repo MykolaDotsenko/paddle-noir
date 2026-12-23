@@ -13,6 +13,10 @@ const BEYOND = 500;
 /** One left this far behind comes back in from the front. */
 const LOST = 760;
 /** How fast a throw wears off, per second. */
+/** A front of fangles cannot stop, and a tokenjaw is on the run. */
+const UNTEMPTED = new Set(/** @type {FoeKind[]} */ (['fangle', 'tokenjaw']));
+/** How near a cake they get: a ring of them, with the cake in sight. */
+const CAKE_RADIUS = 42;
 const DRAG = 7;
 /** A gloop comes apart in two halves this much smaller. */
 const HALF = 0.66;
@@ -299,6 +303,23 @@ function behave(descent, foe) {
 }
 
 /**
+ * There is cake: nobody has eyes for anything else.
+ *
+ * @param {Foe} foe
+ * @param {{ x: number, y: number }} cake
+ * @returns {number} as `behave` does
+ */
+function feast(foe, cake) {
+  foe.face = Math.atan2(cake.y - foe.y, cake.x - foe.x);
+  // Whatever it was about to do can wait.
+  foe.stage = 0;
+  foe.actIn = Math.max(foe.actIn, 0.8);
+  const short = Math.hypot(cake.x - foe.x, cake.y - foe.y) - foe.r - CAKE_RADIUS;
+  // Those behind push, and nobody wants to end up in it.
+  return short > 0 ? 1.5 : short < -8 ? -1.5 : 0;
+}
+
+/**
  * The Collector: it drifts after the hero, and does one thing after another, faster and worse as
  * it loses its patience.
  *
@@ -438,9 +459,10 @@ export function moveFoes(descent) {
   const thorns = relic(descent, 'thorns');
   const wear = Math.exp(-DRAG * dt);
   const dancing = space.disco > 0;
+  const { cake } = space;
 
   for (const foe of space.foes) {
-    const pace = foe.kind === 'collector' ? collect(descent, foe) : dancing ? 0 : behave(descent, foe);
+    const pace = foe.kind === 'collector' ? collect(descent, foe) : dancing ? 0 : cake && !UNTEMPTED.has(foe.kind) ? feast(foe, cake) : behave(descent, foe);
     const step = foe.speed * pace * (foe.chill > 0 ? 0.45 : 1) * dt;
     foe.age += dt;
     foe.chill = Math.max(0, foe.chill - dt);
@@ -465,8 +487,8 @@ export function moveFoes(descent) {
 
   spread(descent);
 
-  if (dancing) {
-    // Nobody means any harm on a dance floor.
+  if (dancing || cake) {
+    // Nobody means any harm on a dance floor, or with cake about.
     return;
   }
 

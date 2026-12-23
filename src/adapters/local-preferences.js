@@ -170,7 +170,7 @@ const names = (value) => (Array.isArray(value) ? [...new Set(value.map(name).fil
 function sanitizeDen(value) {
   const den = /** @type {Record<string, unknown>} */ (value !== null && typeof value === 'object' ? value : {});
 
-  return { starter: name(den.starter), bonds: tally(den.bonds), stages: tally(den.stages, 3), gilded: names(den.gilded), relics: tally(den.relics, 5), worn: names(den.worn).slice(0, 3) };
+  return { starter: name(den.starter), bonds: tally(den.bonds), stages: tally(den.stages, 3), gilded: names(den.gilded), relics: tally(den.relics, 5), worn: names(den.worn).slice(0, 3), naps: Math.min(count(den.naps), 5) };
 }
 
 /**

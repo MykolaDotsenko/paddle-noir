@@ -1,6 +1,6 @@
 import { droneSpots, temperOf } from '../../domain/abyss.js';
 import { BEINGS, GILT, HERO_RGB, SIGN_RGB, THREAT_RGB } from './abyss-style.js';
-import { danceStep, drawHat } from './abyss-party.js';
+import { danceStep, drawCake, drawHat } from './abyss-party.js';
 import { placeAt } from './abyss-view.js';
 
 /**
@@ -339,6 +339,11 @@ export function drawBeings(ctx, abyss, config, world, glows, { view, glints, sti
         drawFigure(ctx, glows, world, { model: 'cabinet', paint: '70, 50, 140', glow: '130, 230, 255', size: 1.4 }, { x, y: y + 12, kit: awake ? 1 : 0 });
       } });
     }
+  }
+
+  if (abyss.cake) {
+    const { cake } = abyss;
+    standing.push({ y: cake.y, draw: () => drawCake(ctx, cake, glows, clock, still) });
   }
 
   for (const foe of abyss.foes) {

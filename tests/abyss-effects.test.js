@@ -80,8 +80,10 @@ test('what matters is called out, in its own words', () => {
   assert.equal(calls({ type: 'card', kind: 'might', level: 2 }), '');
   assert.equal(calls({ type: 'find', kind: 'heart' }), 'HEALED');
   assert.equal(calls({ type: 'find', kind: 'soul' }), '');
-  for (const type of ['hero-rise', 'cabinet', 'hatch-open', 'disco', 'disco-end']) assert.ok(calls({ type }).length > 5, type);
+  for (const type of ['hero-rise', 'cabinet', 'hatch-open', 'disco', 'disco-end', 'cake']) assert.ok(calls({ type }).length > 5, type);
   assert.equal(calls({ type: 'level', level: 2 }), 'LEVEL UP!');
+  assert.equal(calls({ type: 'cake-end' }), 'Burp.');
+  assert.equal(calls({ type: 'serve' }), '', 'nobody has had a nap yet');
   assert.equal(calls([{ type: 'level', level: 2 }, { type: 'floor-clear', floor: 0, bonus: 1, last: false }]), '', 'nothing hangs over from a floor left');
 });
 
