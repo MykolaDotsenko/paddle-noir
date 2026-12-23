@@ -1,6 +1,8 @@
 import { mixRgb, roundedRect, THEME } from './theme.js';
 import { MOUNTS, RAISE } from '../model/crafts.js';
+import { PLUME_FRAMES, PLUME_WIDE } from '../model/plume.js';
 import { placeOf } from '../model/render.js';
+import { URGENCY } from '../model/studio.js';
 import { drawAirframeDetails } from './warp-airframe-details.js';
 
 /**
@@ -330,6 +332,68 @@ function exhaust(ctx, { flame, nitro, glow: rgb, glows, now }, [x, y, wide], ric
       ctx.fill();
     }
   }
+}
+
+/** A frame of an engine's fire is shown this long, in milliseconds. */
+const PLUME_MS = 46;
+
+/**
+ * The fire out of an engine from its picture: the gas, torn and flickering, with shock diamonds
+ * in it at full thrust, and the light it throws on the nozzle it leaves. Painted over what is
+ * under it, as the drawn one is.
+ *
+ * @param {CanvasRenderingContext2D} ctx
+ * @param {CraftStyle} style
+ * @param {readonly [number, number, number]} engine
+ * @returns {boolean} whether there was a picture of it
+ */
+function plume(ctx, { flame, nitro, glow: rgb, glows, now }, [x, y, wide]) {
+  const burning = nitro || flame > 1;
+  const color = nitro ? NITRO : rgb;
+  const sheet = glows?.studio?.still(`plume ${color} ${burning}`, () => ({ what: 'plume', glow: /** @type {[number, number, number]} */ (color.split(',').map(Number)), burning, scale: 1 }), URGENCY.soon);
+
+  if (!glows || !sheet) {
+    return false;
+  }
+
+  const frame = now === 0 ? 0 : Math.floor(now / PLUME_MS + Math.abs(x) * 0.7 + (x > 0 ? 3 : 0)) % PLUME_FRAMES;
+  const cell = sheet.canvas.width / PLUME_FRAMES;
+  const length = wide * (2.2 + flame * (nitro ? 8 : 5.6)) * (now === 0 ? 1 : 1 + 0.05 * Math.sin(now / 31 + x * 1.7));
+  const half = wide * PLUME_WIDE * (burning ? 1 : 0.94);
+
+  ctx.drawImage(sheet.canvas, frame * cell, 0, cell, sheet.canvas.height, x - half, y - wide * 0.1, half * 2, length);
+  bloom(ctx, glows, color, x, y + wide * 0.2, wide * (burning ? 3.4 : 2.4), burning ? 0.5 : 0.34);
+  return true;
+}
+
+/**
+ * A soft light laid over what is there, never added to it, so that it cannot burn out to the
+ * white kept for the ball or brighten a sky into the color of a paddle's core.
+ *
+ * @param {CanvasRenderingContext2D} ctx
+ * @param {GlowSprites | null} glows
+ * @param {string} rgb
+ * @param {number} x
+ * @param {number} y
+ * @param {number} radius
+ * @param {number} strength 0 to 1
+ */
+function bloom(ctx, glows, rgb, x, y, radius, strength) {
+  if (glows) {
+    const before = ctx.globalAlpha;
+    ctx.globalAlpha = before * strength;
+    ctx.drawImage(glows.get(rgb), x - radius, y - radius, radius * 2, radius * 2);
+    ctx.globalAlpha = before;
+    return;
+  }
+
+  const light = ctx.createRadialGradient(x, y, 0, x, y, radius);
+  light.addColorStop(0, rgba(rgb, 0.95 * strength));
+  light.addColorStop(0.22, rgba(rgb, 0.5 * strength));
+  light.addColorStop(0.55, rgba(rgb, 0.14 * strength));
+  light.addColorStop(1, rgba(rgb, 0));
+  ctx.fillStyle = light;
+  ctx.fillRect(x - radius, y - radius, radius * 2, radius * 2);
 }
 
 /**
@@ -1216,15 +1280,32 @@ function poseModel(ctx, style) {
  */
 function lampOf(ctx, { kind, bank, cockpit }) {
   const mounts = MOUNTS[kind];
-  const [front, back] = (Math.cos(bank) >= 0 ? mounts.spine : mounts.keel).map((point) => placeOf({ raise: RAISE, roll: bank }, point));
 
-  ctx.strokeStyle = cockpit;
-  ctx.lineWidth = 2.6;
+  tubeLight(ctx, (Math.cos(bank) >= 0 ? mounts.spine : mounts.keel).map((point) => placeOf({ raise: RAISE, roll: bank }, point)), cockpit);
+}
+
+/**
+ * A tube of light let into a craft's back: the dark slot it is in, its glow, and the tube.
+ *
+ * @param {CanvasRenderingContext2D} ctx
+ * @param {{ x: number, y: number }[]} ends
+ * @param {string} color
+ */
+function tubeLight(ctx, [front, back], color) {
+  const before = ctx.globalAlpha;
   ctx.lineCap = 'round';
-  ctx.beginPath();
-  ctx.moveTo(front.x, front.y);
-  ctx.lineTo(back.x, back.y);
-  ctx.stroke();
+
+  for (const [wide, paint, strength] of /** @type {const} */ ([[4.4, color, 0.13], [3, color, 0.2], [2.3, `rgb(${DARK})`, 0.7], [1.5, color, 1]])) {
+    ctx.globalAlpha = before * strength;
+    ctx.strokeStyle = paint;
+    ctx.lineWidth = wide;
+    ctx.beginPath();
+    ctx.moveTo(front.x, front.y);
+    ctx.lineTo(back.x, back.y);
+    ctx.stroke();
+  }
+
+  ctx.globalAlpha = before;
 }
 
 /**
@@ -1286,7 +1367,11 @@ function drawModel(ctx, style, shot) {
 
   for (const [ex, ey, ez, wide] of mounts.engines) {
     const at = placeOf(pose, [ex, ey, ez]);
-    exhaust(ctx, style, [at.x, at.y, wide * at.near], fine && scale >= RICH_SCALE, false);
+    const engine = /** @type {const} */ ([at.x, at.y, wide * at.near]);
+
+    if (!fine || !plume(ctx, style, engine)) {
+      exhaust(ctx, style, engine, fine && scale >= RICH_SCALE, false);
+    }
   }
 
   lampOf(ctx, style);
@@ -1296,12 +1381,12 @@ function drawModel(ctx, style, shot) {
 
     for (const side of [-1, 1]) {
       const at = placeOf(pose, [side * mounts.tip[0], mounts.tip[1], mounts.tip[2]]);
-      navigationLight(ctx, side < 0 ? PORT : STARBOARD, at.x, at.y, blink === (side < 0 ? 0 : 1));
+      tipLight(ctx, style.glows, side < 0 ? PORT : STARBOARD, at.x, at.y, blink === (side < 0 ? 0 : 1));
     }
 
     if (now !== 0 && Math.cos(bank) >= 0 && (now + mounts.tip[0] * 37) % STROBE_MS < STROBE_ON_MS) {
       const at = placeOf(pose, mounts.tail);
-      navigationLight(ctx, STROBE, at.x, at.y, true);
+      tipLight(ctx, style.glows, STROBE, at.x, at.y, true);
     }
   }
 
@@ -1337,6 +1422,28 @@ function navigationLight(ctx, rgb, x, y, lit) {
 }
 
 /**
+ * A navigation light on a pictured craft: a lamp the size of a lamp, pale in its middle, in a
+ * haze of its own color while it is lit.
+ *
+ * @param {CanvasRenderingContext2D} ctx
+ * @param {GlowSprites | null} glows
+ * @param {string} rgb
+ * @param {number} x
+ * @param {number} y
+ * @param {boolean} lit
+ */
+function tipLight(ctx, glows, rgb, x, y, lit) {
+  if (lit) {
+    bloom(ctx, glows, rgb, x, y, 6.4, 0.8);
+  }
+
+  ctx.fillStyle = rgba(lit ? mixRgb(rgb, SHINE, 0.45) : mixRgb(rgb, DARK, 0.45), 1);
+  ctx.beginPath();
+  ctx.arc(x, y, 0.8, 0, TAU);
+  ctx.fill();
+}
+
+/**
  * The light a craft throws on the lane under it, in the color of its glow.
  *
  * @param {CanvasRenderingContext2D} ctx
@@ -1360,6 +1467,10 @@ export function drawUnderglow(ctx, rgb, x, y, radius, strength) {
   ctx.fillRect(x - radius, y - radius, radius * 2, radius * 2);
   ctx.restore();
 }
+
+/** How far a craft's shields reach from its middle, to a side and up. */
+const SHIELD_WIDE = 53;
+const SHIELD_HIGH = 34;
 
 /**
  * A shield round a craft: a bubble that shimmers, and a second ring while two are up.
@@ -1431,7 +1542,7 @@ export function drawCraftPortrait(canvas, loadout, studio = null) {
 
   // The studio keeps only the last sitting asked for, so an older one never comes in late. It
   // hands over a small sketch first, so the pad is never bare for long.
-  const scale = Math.min(canvas.width / 84, canvas.height / 42);
+  const scale = Math.min(canvas.width / 90, canvas.height / 44);
   const sits = studio?.sit(loadout, HANGAR_LIGHT, HANGAR_POSE, scale, (shot) => {
     drawStand(ctx, canvas, loadout);
     drawSitting(ctx, canvas, loadout, shot, scale);
@@ -1450,6 +1561,7 @@ const HANGAR_LIGHT = Object.freeze({
   rim: Object.freeze(/** @type {const} */ ([139, 92, 246])),
   sun: Object.freeze(/** @type {const} */ ([-0.45, 0.78, -0.44])),
   sunlight: Object.freeze(/** @type {const} */ ([255, 238, 214])),
+  lamps: 1.5,
 });
 /** From behind its quarter and above, its nose away to one side. */
 const HANGAR_POSE = Object.freeze({ raise: 0.44, roll: 0, yaw: 0.62 });
@@ -1474,34 +1586,22 @@ function drawSitting(ctx, { width, height }, loadout, shot, scale) {
 
   for (const [ex, ey, ez, wide] of mounts.engines) {
     const at = placeOf(HANGAR_POSE, [ex, ey, ez]);
-    const glowing = ctx.createRadialGradient(at.x, at.y, 0, at.x, at.y, wide * 1.7);
-    glowing.addColorStop(0, `rgba(${HOT}, 0.8)`);
-    glowing.addColorStop(0.35, `rgba(${loadout.glow}, 0.55)`);
-    glowing.addColorStop(1, `rgba(${loadout.glow}, 0)`);
-    ctx.fillStyle = glowing;
-    ctx.beginPath();
-    ctx.arc(at.x, at.y, wide * 1.7, 0, TAU);
-    ctx.fill();
+    // The nozzle glows in the picture; this is the light it throws.
+    bloom(ctx, null, loadout.glow, at.x, at.y, wide * 3, 0.42);
   }
 
-  const [front, back] = mounts.spine.map((point) => placeOf(HANGAR_POSE, point));
-  ctx.strokeStyle = THEME.side.player.core;
-  ctx.lineWidth = 1.6;
-  ctx.lineCap = 'round';
-  ctx.beginPath();
-  ctx.moveTo(front.x, front.y);
-  ctx.lineTo(back.x, back.y);
-  ctx.stroke();
+  tubeLight(ctx, mounts.spine.map((point) => placeOf(HANGAR_POSE, point)), THEME.side.player.core);
 
   for (const side of [-1, 1]) {
     const at = placeOf(HANGAR_POSE, [side * mounts.tip[0], mounts.tip[1], mounts.tip[2]]);
-    navigationLight(ctx, side < 0 ? PORT : STARBOARD, at.x, at.y, true);
+    tipLight(ctx, null, side < 0 ? PORT : STARBOARD, at.x, at.y, true);
   }
 
   ctx.restore();
 
   if (loadout.shields > 0) {
-    drawShield(ctx, width / 2, height * 0.5, scale * 0.94, loadout.shields, 0);
+    // All of the bubble fits in the picture.
+    drawShield(ctx, width / 2, height * 0.5, Math.min(scale, (width * 0.49) / SHIELD_WIDE, (height * 0.49) / SHIELD_HIGH), loadout.shields, 0);
   }
 }
 
@@ -1513,22 +1613,21 @@ function drawSitting(ctx, { width, height }, loadout, shot, scale) {
  * @param {Loadout} loadout
  */
 function drawStand(ctx, canvas, loadout) {
-
   const { width, height } = canvas;
   const x = width / 2;
   const scale = Math.min(width / 96, height / 54);
   const floor = height * 0.78;
-  const back = ctx.createRadialGradient(x, floor, 0, x, floor, width * 0.6);
 
   ctx.clearRect(0, 0, width, height);
-  back.addColorStop(0, `rgba(${loadout.glow}, 0.2)`);
-  back.addColorStop(1, `rgba(${loadout.glow}, 0)`);
-  ctx.fillStyle = back;
-  ctx.fillRect(0, 0, width, height);
 
-  // The floor: lines running away to a point behind the craft, and across.
-  ctx.strokeStyle = `rgba(${THEME.violet}, 0.28)`;
-  ctx.lineWidth = Math.max(1, scale * 0.25);
+  // The floor: lines running away to a point behind the craft, and across, lost in the dark
+  // well before the edges of the picture.
+  const lines = ctx.createRadialGradient(x, floor, 0, x, floor, width * 0.48);
+  lines.addColorStop(0, `rgba(${THEME.violet}, 0.42)`);
+  lines.addColorStop(0.55, `rgba(${THEME.violet}, 0.24)`);
+  lines.addColorStop(1, `rgba(${THEME.violet}, 0)`);
+  ctx.strokeStyle = lines;
+  ctx.lineWidth = Math.max(1, scale * 0.22);
   ctx.beginPath();
 
   for (let line = -6; line <= 6; line += 1) {

@@ -195,7 +195,7 @@ test('the studio keeps only so many crafts, and never has more than a few orders
   assert.ok(worker.orders.length <= 2);
 
   for (let at = 0; at < 80; at += 1) made.still(`thing ${at}`, () => small());
-  assert.ok(made.stills.size <= 44);
+  assert.ok(made.stills.size <= 58);
 });
 
 test('something with one side is ordered once and shown when it is there; a portrait goes ahead of all', () => {

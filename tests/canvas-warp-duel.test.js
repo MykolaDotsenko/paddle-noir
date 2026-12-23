@@ -9,6 +9,7 @@ import { drawWarpHud } from '../src/adapters/canvas/warp-hud.js';
 import { drawBackdropPicture, drawProp } from '../src/adapters/canvas/warp-props.js';
 import { LOOKS } from '../src/adapters/canvas/warp-scenery.js';
 import { Effects } from '../src/adapters/effects.js';
+import { MOUNTS } from '../src/adapters/model/crafts.js';
 import { WARP_CONFIG } from '../src/config.js';
 import { WARP_COURSES } from '../src/courses.js';
 import { createInitialState, GAME_PHASE } from '../src/domain/game.js';
@@ -61,6 +62,8 @@ const frame = (state, { now = 1000, still = false, studio = null } = {}) => {
 };
 const texts = (ctx) => callsNamed(ctx, 'fillText').map((call) => call.args[0]);
 const used = (ctx, color) => ctx.calls.filter(({ name, brush }) => ['fill', 'fillRect'].includes(name) && String(brush.fillStyle).includes(color)).length;
+// A tube of light at its brightest: its glow is the same color, thinned.
+const lit = (ctx, color) => callsNamed(ctx, 'stroke').filter(({ brush }) => brush.strokeStyle === color && brush.globalAlpha === 1).length;
 const lined = (ctx, color) => ctx.calls.filter(({ name, brush }) => name === 'stroke' && String(brush.strokeStyle).includes(color)).length;
 
 test('chips hang along the lane as gold coins, and are gone once flown past', () => {
@@ -170,13 +173,13 @@ test('with a studio a craft is its picture, with its light where a paddle\'s cor
     const style = /** @type {const} */ ({ kind, angles: 'near', paint: '34, 211, 238', decal: 'none', glow: '34, 211, 238', cockpit: CORE, x: 100, y: 200, scale: 1.45, bank, yaw: 0.2, pitch: 0.1, flame: 1.1, nitro: true, rockets: 1, now: 1300, glows: { ...fakeGlows, studio }, world: { key: 'sunset', light: /** @type {never} */ ({}) } });
     drawHull(ctx, style);
 
-    assert.deepEqual(studio.asked, [`${kind} near`]);
-    assert.equal(callsNamed(ctx, 'drawImage').filter((call) => call.args[0].width === 40).length, 1);
-    assert.equal(lined(ctx, CORE), 1, kind);
+    assert.deepEqual(studio.asked, [`${kind} near`, ...MOUNTS[kind].engines.map(() => 'plume')]);
+    assert.equal(callsNamed(ctx, 'drawImage').filter((call) => call.args[0].width === 40 && call.args.length === 5).length, 1);
+    assert.equal(lit(ctx, CORE), 1, kind);
 
     const lamp = createRecordingContext();
     drawLamp(lamp, style);
-    assert.equal(lined(lamp, CORE), 1, 'and it can be lit again alone');
+    assert.equal(lit(lamp, CORE), 1, 'and it can be lit again alone');
     assert.equal(callsNamed(lamp, 'drawImage').length, 0);
     assert.deepEqual(callsNamed(lamp, 'lineTo')[0].args, callsNamed(ctx, 'lineTo').at(-1).args);
   }
@@ -195,7 +198,7 @@ test('in the hangar the picture takes the drawing\'s place once it is taken', ()
   assert.equal(callsNamed(shown, 'clearRect').length, 1);
   studio.finish();
   assert.equal(callsNamed(shown, 'drawImage').length, 1);
-  assert.equal(lined(shown, CORE), 1);
+  assert.equal(lit(shown, CORE), 1);
 });
 
 test('skies and props are drawn from pictures, and say when there is none', () => {

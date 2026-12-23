@@ -12,11 +12,16 @@
  * @property {number} material
  * @property {number} crease the cosine under which two faces meeting is a sharp edge
  * @property {Point[]} corners three to a triangle
+ * @property {number[]} [heats] how hot it is at each of those, from 0 to 1
  *
  * @typedef {object} Mesh what `render` paints
  * @property {Float32Array} positions nine numbers a triangle
  * @property {Float32Array} normals nine numbers a triangle
  * @property {Uint8Array} materials one a triangle
+ * @property {Float32Array} heats how hot it is, from 0 to 1, three a triangle
+ * @property {{ digits: string, at: readonly [number, number], high: number }} [number] what is
+ *   painted on its wings: how far out and how far ahead its middle is, and half its height
+ * @property {'plain' | 'disc' | 'winged'} [scheme] how a deeper coat of its paint is laid on it
  *
  * @typedef {readonly [number, number, number, number, number?, number?]} Section a cross-section of
  *   a hull: how far ahead it is, half its width, how far it rises and falls from its middle, how
@@ -31,8 +36,16 @@ const CREASE = 0.76;
 /** @param {number} value @param {number} power */
 const curve = (value, power) => Math.sign(value) * Math.abs(value) ** power;
 
+/** An airfoil from its front edge to its back one: how far back, and how thick. */
+const AIRFOIL = Object.freeze({
+  plain: /** @type {const} */ ([[0, 0], [0.06, 0.62], [0.3, 1], [0.7, 0.62], [1, 0.06]]),
+  fine: /** @type {const} */ ([[0, 0], [0.012, 0.3], [0.045, 0.56], [0.13, 0.84], [0.3, 1], [0.52, 0.88], [0.78, 0.46], [1, 0.06]]),
+});
+
 export class ModelBuilder {
-  constructor() {
+  /** @param {{ fine?: boolean }} [make] whether it is made to be seen up close: rounder, its wings smoother */
+  constructor({ fine = false } = {}) {
+    this.fine = fine;
     /** @type {Part[]} */
     this.parts = [];
   }
@@ -48,6 +61,11 @@ export class ModelBuilder {
     return part;
   }
 
+  /** @param {number} around @returns {number} how many sides something round is given */
+  sides(around) {
+    return this.fine && around > 6 ? Math.round(around * 0.8) * 2 : around;
+  }
+
   /**
    * A hull through its cross-sections, from the nearest to the farthest, closed at both ends.
    *
@@ -55,7 +73,8 @@ export class ModelBuilder {
    * @param {readonly Section[]} sections
    * @param {{ around?: number, x?: number, crease?: number, open?: boolean }} [shape]
    */
-  loft(material, sections, { around = 20, x = 0, crease = CREASE, open = false } = {}) {
+  loft(material, sections, { around: sides = 20, x = 0, crease = CREASE, open = false } = {}) {
+    const around = this.sides(sides);
     const part = this.part(material, crease);
     const rings = sections.map(([z, half, up, down, middle = 0, square = 2]) => {
       /** @type {Point[]} */
@@ -104,7 +123,7 @@ export class ModelBuilder {
    *   is one on the other side too
    */
   blade(material, root, tip, { up = [0, 1, 0], mirror = true } = {}) {
-    const profile = /** @type {const} */ ([[0, 0], [0.06, 0.62], [0.3, 1], [0.7, 0.62], [1, 0.06]]);
+    const profile = this.fine ? AIRFOIL.fine : AIRFOIL.plain;
 
     for (const side of mirror ? [1, -1] : [1]) {
       const part = this.part(material);
@@ -139,9 +158,11 @@ export class ModelBuilder {
    * @param {number} material
    * @param {Point} at
    * @param {readonly (readonly [number, number])[]} radii how far ahead of `at`, and how wide
-   * @param {{ around?: number, squash?: number, crease?: number }} [shape]
+   * @param {{ around?: number, squash?: number, crease?: number, heats?: readonly number[] }} [shape]
+   *   `heats` is how hot each of its rings is
    */
-  tube(material, [x, y, z], radii, { around = 16, squash = 1, crease = CREASE } = {}) {
+  tube(material, [x, y, z], radii, { around: sides = 16, squash = 1, crease = CREASE, heats } = {}) {
+    const around = this.sides(sides);
     const part = this.part(material, crease);
     const rings = radii.map(([ahead, radius]) => {
       /** @type {Point[]} */
@@ -159,6 +180,39 @@ export class ModelBuilder {
       for (let step = 0; step < around; step += 1) {
         const next = (step + 1) % around;
         quad(part, rings[index - 1][step], rings[index - 1][next], rings[index][next], rings[index][step]);
+
+        if (heats) {
+          const [near, far] = [heats[index - 1], heats[index]];
+          (part.heats ??= []).push(near, near, far, near, far, far);
+        }
+      }
+    }
+
+    return this;
+  }
+
+  /**
+   * A part of a tube, from one angle round it to another: a petal of a nozzle.
+   *
+   * @param {number} material
+   * @param {Point} at
+   * @param {readonly (readonly [number, number])[]} radii how far ahead of `at`, and how far out
+   * @param {readonly [number, number]} angles
+   * @param {{ squash?: number, heats?: readonly number[] }} [shape]
+   */
+  petal(material, [x, y, z], radii, [from, to], { squash = 1, heats = [] } = {}) {
+    const part = this.part(material, 0.5);
+    part.heats = [];
+    /** @param {readonly [number, number]} ring @param {number} angle @returns {Point} */
+    const place = ([ahead, out], angle) => [x + Math.cos(angle) * out, y + Math.sin(angle) * out * squash, z + ahead];
+
+    for (let index = 1; index < radii.length; index += 1) {
+      const [near, far] = [heats[index - 1] ?? 0, heats[index] ?? 0];
+
+      for (let step = 0; step < 2; step += 1) {
+        const [a, b] = [from + ((to - from) * step) / 2, from + ((to - from) * (step + 1)) / 2];
+        quad(part, place(radii[index - 1], a), place(radii[index - 1], b), place(radii[index], b), place(radii[index], a));
+        part.heats.push(near, near, far, near, far, far);
       }
     }
 
@@ -227,6 +281,7 @@ export class ModelBuilder {
     const positions = new Float32Array(count * 3);
     const normals = new Float32Array(count * 3);
     const materials = new Uint8Array(count / 3);
+    const heats = new Float32Array(count);
     let corner = 0;
 
     for (const part of this.parts) {
@@ -264,6 +319,8 @@ export class ModelBuilder {
         positions.set(point, corner * 3);
         normals.set([nx / long, ny / long, nz / long], corner * 3);
 
+        heats[corner] = part.heats?.[index] ?? 0;
+
         if (corner % 3 === 0) {
           materials[corner / 3] = part.material;
         }
@@ -272,7 +329,7 @@ export class ModelBuilder {
       });
     }
 
-    return { positions, normals, materials };
+    return { positions, normals, materials, heats };
   }
 }
 
