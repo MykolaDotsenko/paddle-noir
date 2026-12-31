@@ -14,6 +14,7 @@ import { later, stepFor } from './stages.js';
  * @property {Camera} camera
  * @property {Materials} materials
  * @property {World} world
+ * @property {boolean} [still] whether the player has asked for less motion
  *
  * @typedef {object} Post
  * @property {(seconds: number, drive: Drive) => void} render
@@ -34,6 +35,9 @@ export const POST_STEPS = Object.freeze({
   0: straight,
   2: later(async () => (await import('./corners.js')).corners),
   3: later(async () => (await import('./wet.js')).wetStreet),
+  4: later(async () => (await import('./bloom.js')).glowing),
+  5: later(async () => (await import('./beams.js')).pouring),
+  6: later(async () => (await import('./film.js')).filmed),
 });
 
 /** @param {number} stage @param {View} view @returns {Post} */

@@ -45,6 +45,7 @@ function daylight(scene) {
 export const LIGHT_STEPS = Object.freeze({
   0: daylight,
   2: later(async () => (await import('./daylight.js')).daytime),
+  4: later(async () => (await import('./night.js')).nighttime),
 });
 
 /** @param {number} stage @param {Scene} scene @param {WebGLRenderer} renderer @returns {Light} */

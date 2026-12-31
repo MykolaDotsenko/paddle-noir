@@ -25,7 +25,7 @@ const MAP = Object.freeze({ across: 1024, along: 2048 });
  * @param {number} wide
  * @param {(direction: Vector3, u: number, v: number) => readonly [number, number, number]} shade
  */
-function panorama(wide, shade) {
+export function panorama(wide, shade) {
   const tall = wide / 2;
   const data = new Uint16Array(wide * tall * 4);
   const direction = new Vector3();

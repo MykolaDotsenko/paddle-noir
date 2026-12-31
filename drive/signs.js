@@ -53,11 +53,20 @@ export function layOut() {
   return cells;
 }
 
+/** What a sign shines in: the stronger of its two colors, as pure as a tube of gas has it. @param {{ board: number, ink: number }} sign */
+export function neonOf({ board, ink }) {
+  const [one, other] = [board, ink].map((color) => new Color(color).getHSL({ h: 0, s: 0, l: 0 }, SRGBColorSpace));
+  // A board nearly black or gray has its color in the letters.
+  const { h } = one.s * Math.min(one.l, 0.3) > 0.09 ? one : other;
+  return new Color().setHSL(h, 1, 0.5, SRGBColorSpace);
+}
+
 /**
  * @param {(width: number, height: number) => HTMLCanvasElement} canvas
+ * @param {boolean} [lit] the same words as they shine at night: tubes along the letters, and round an upright sign
  * @returns {CanvasTexture}
  */
-export function paintSigns(canvas) {
+export function paintSigns(canvas, lit = false) {
   const sheet = canvas(SHEET.wide, SHEET.tall);
   const context = sheet.getContext('2d');
 
@@ -70,16 +79,36 @@ export function paintSigns(canvas) {
   context.textBaseline = 'middle';
 
   for (const { word, board, ink, upright, x, y, wide, tall } of layOut().values()) {
-    context.fillStyle = css(board);
+    const neon = neonOf({ board, ink });
+    context.fillStyle = lit ? css(neon.clone().multiplyScalar(0.012).getHex()) : css(board);
     context.fillRect(x - EDGE, y - EDGE, wide + EDGE * 2, tall + EDGE * 2);
-    context.fillStyle = css(ink);
     context.font = `700 ${upright ? 69 : 63}px ${FONT}`;
 
-    if (upright) {
-      [...word].forEach((letter, at) => context.fillText(letter, x + wide / 2, y + (at + 0.54) * LETTER, LETTER * 0.86));
+    const write = (/** @type {'fillText' | 'strokeText'} */ how) => {
+      if (upright) {
+        [...word].forEach((letter, at) => context[how](letter, x + wide / 2, y + (at + 0.54) * LETTER, LETTER * 0.86));
+      } else {
+        context[how](word, x + wide / 2, y + tall * 0.54, wide * 0.92);
+      }
+    };
+
+    if (lit) {
+      // The glass is nearly white where the gas burns, and its color shows round it.
+      context.lineJoin = 'round';
+      context.strokeStyle = css(neon.getHex());
+      context.lineWidth = 5;
+      write('strokeText');
+
+      if (upright) {
+        context.strokeRect(x + 3, y + 3, wide - 6, tall - 6);
+      }
+
+      context.fillStyle = css(neon.clone().lerp(new Color(1, 1, 1), 0.22).getHex());
     } else {
-      context.fillText(word, x + wide / 2, y + tall * 0.54, wide * 0.92);
+      context.fillStyle = css(ink);
     }
+
+    write('fillText');
   }
 
   const texture = new CanvasTexture(sheet);

@@ -259,3 +259,31 @@ export function bridge() {
 
   return glue(pieces);
 }
+
+/**
+ * The flame out of an exhaust, a meter long toward +z: flats across it, one behind another, for
+ * who looks into it, and two along it for who looks from the side. `across` says how far from its
+ * middle a corner is, and how much the flat gives.
+ */
+export function flame() {
+  /** @type {[number[], number[]]} */
+  const [positions, across] = [[], []];
+  const flat = (/** @type {number[][]} */ corners, /** @type {number[][]} */ offs, /** @type {number} */ gives) => {
+    for (const at of [0, 1, 2, 0, 2, 3, 0, 2, 1, 0, 3, 2]) {
+      positions.push(...corners[at]);
+      across.push(...offs[at], gives);
+    }
+  };
+  const square = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
+
+  for (let at = 0; at < 6; at += 1) {
+    flat(square.map(([x, y]) => [x, y, at / 6]), square, 0.3);
+  }
+
+  flat(square.map(([x, z]) => [x, 0, (z + 1) / 2]), square.map(([x]) => [x, 0]), 0.6);
+  flat(square.map(([y, z]) => [0, y, (z + 1) / 2]), square.map(([y]) => [y, 0]), 0.6);
+  const geometry = new BufferGeometry();
+  geometry.setAttribute('position', new BufferAttribute(new Float32Array(positions), 3));
+  geometry.setAttribute('across', new BufferAttribute(new Float32Array(across), 3));
+  return geometry;
+}

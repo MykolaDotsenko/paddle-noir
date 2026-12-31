@@ -37,15 +37,15 @@ export const wetness = () => ({
   aroundAt: { value: Array.from({ length: 6 }, () => new Vector3()) },
 });
 
-/** @param {View} view @returns {Post} */
-export function wetStreet(view) {
+/** @param {View} view @param {(view: View) => Post} [draw] what draws the street itself, once all is there to be mirrored @returns {Post} */
+export function wetStreet(view, draw = corners) {
   const { renderer, scene, materials: { wet }, world } = view;
 
   if (!wet) {
     throw new Error('Nothing on the street is wet');
   }
 
-  const inner = corners(view);
+  const inner = draw(view);
   const road = mirror({ renderer, scene, camera: /** @type {PerspectiveCamera} */ (view.camera), wet });
   const street = around({ renderer, scene, wet });
   const size = { width: 1, height: 1, ratio: 1 };

@@ -46,21 +46,6 @@ test('it drives by keys and by finger', async ({ page, hasTouch }) => {
   expect(errors).toEqual([]);
 });
 
-// One stage to a test: each builds a whole street, which takes seconds where the processor does the drawing,
-// and from stage 2 on many of them.
-for (const stage of [1, 2, 3, 4, 5, 6]) {
-  test(`its digit brings up stage ${stage}`, async ({ page }) => {
-    test.slow(stage > 1);
-    const errors = listen(page);
-    await page.goto('/drive/');
-    await page.keyboard.press(`Digit${stage}`);
-    await expect(street(page)).toHaveAttribute('data-stage', String(stage), SLOWLY);
-    await expect(news(page)).toContainText(`Stage ${stage}`);
-    await expect(page.locator('[data-cost]')).toHaveText(/^\d+ draw calls/, SLOWLY);
-    expect(errors).toEqual([]);
-  });
-}
-
 test('a reload keeps the stage', async ({ page }) => {
   const errors = listen(page);
   await page.goto('/drive/');
@@ -70,36 +55,6 @@ test('a reload keeps the stage', async ({ page }) => {
   await expect(street(page)).toHaveAttribute('data-stage', '1', SLOWLY);
   await expect(page.getByRole('button', { name: 'Stage 1' })).toHaveAttribute('aria-pressed', 'true');
   expect(errors).toEqual([]);
-});
-
-test('stage 2 needs nothing from the network but the game itself', async ({ page, baseURL }) => {
-  test.slow();
-  const errors = listen(page);
-  const asked = [];
-  page.on('request', (request) => asked.push(request.url()));
-  await page.goto('/drive/?stage=2');
-  await expect(street(page)).toHaveAttribute('data-stage', '2', SLOWLY);
-  await expect(page.locator('[data-cost]')).toHaveText(/^[56]\d draw calls · 2\d\dk triangles$/, SLOWLY);
-  expect(asked.filter((url) => url.endsWith('.jpg'))).toHaveLength(12);
-  expect(asked.filter((url) => !url.startsWith(`${baseURL}/`) && !url.startsWith('blob:') && !url.startsWith('data:'))).toEqual([]);
-  expect(errors).toEqual([]);
-});
-
-test('stage 3 mirrors the street, in about a hundred draw calls', async ({ page }) => {
-  test.slow();
-  const errors = listen(page);
-  await page.goto('/drive/?stage=3');
-  await expect(street(page)).toHaveAttribute('data-stage', '3', SLOWLY);
-  await expect(page.locator('[data-cost]')).toHaveText(/^(9|10|11)\d draw calls/, SLOWLY);
-  expect(errors).toEqual([]);
-});
-
-test('a texture that does not load falls back to stage 0', async ({ page }) => {
-  await page.route('**/textures/brick-relief.jpg', (route) => route.abort());
-  await page.goto('/drive/');
-  await page.keyboard.press('Digit2');
-  await expect(news(page)).toContainText('Stage 2 failed', SLOWLY);
-  await expect(street(page)).toHaveAttribute('data-stage', '0');
 });
 
 test('the buttons change the stage too, back to stage 0 as well', async ({ page }) => {
@@ -133,17 +88,58 @@ test('a stage whose file is broken falls back to stage 0', async ({ page }) => {
   await expect(street(page)).toHaveAttribute('data-lane', '1');
 });
 
-test('a stage with a broken shader falls back to stage 0, and the drive goes on', async ({ page }) => {
+// Here the processor does the drawing, and from stage 2 on that takes it seconds to a frame. What these
+// tests ask does not depend on the size of the picture, so it is a small one.
+test.describe('the stages that take long to draw', () => {
+  test.use({ viewport: { width: 360, height: 240 }, deviceScaleFactor: 1 });
   test.slow();
-  await page.route('**/drive/surface.js', async (route) => {
-    const body = await (await route.fetch()).text();
-    await route.fulfill({ contentType: 'text/javascript', body: body.replace('void make(vec3 paint) {', 'void make(vec3 paint) { nonsense') });
+
+  // One stage to a test, each with the draw calls it may take.
+  const calls = { 1: '[23]\\d', 2: '[56]\\d', 3: '(9|10|11)\\d', 4: '1[234]\\d', 5: '1[345]\\d', 6: '1[345]\\d' };
+
+  for (const [stage, few] of Object.entries(calls)) {
+    test(`its digit brings up stage ${stage}`, async ({ page }) => {
+      const errors = listen(page);
+      await page.goto('/drive/');
+      await page.keyboard.press(`Digit${stage}`);
+      await expect(street(page)).toHaveAttribute('data-stage', stage, SLOWLY);
+      await expect(news(page)).toContainText(`Stage ${stage}`);
+      await expect(page.locator('[data-cost]')).toHaveText(new RegExp(`^${few} draw calls`), SLOWLY);
+      expect(errors).toEqual([]);
+    });
+  }
+
+  test('stage 2 needs nothing from the network but the game itself', async ({ page, baseURL }) => {
+    const errors = listen(page);
+    const asked = [];
+    page.on('request', (request) => asked.push(request.url()));
+    await page.goto('/drive/?stage=2');
+    await expect(street(page)).toHaveAttribute('data-stage', '2', SLOWLY);
+    await expect(page.locator('[data-cost]')).toHaveText(/^[56]\d draw calls · 2\d\dk triangles$/, SLOWLY);
+    expect(asked.filter((url) => url.endsWith('.jpg'))).toHaveLength(12);
+    expect(asked.filter((url) => !url.startsWith(`${baseURL}/`) && !url.startsWith('blob:') && !url.startsWith('data:'))).toEqual([]);
+    expect(errors).toEqual([]);
   });
-  await page.goto('/drive/');
-  await expect(street(page)).toHaveAttribute('data-stage', '0');
-  await page.keyboard.press('Digit2');
-  await expect(news(page)).toContainText('Stage 2 failed', SLOWLY);
-  await expect(street(page)).toHaveAttribute('data-stage', '0');
-  await page.keyboard.press('KeyA');
-  await expect(street(page)).toHaveAttribute('data-lane', '1');
+
+  test('a texture that does not load falls back to stage 0', async ({ page }) => {
+    await page.route('**/textures/brick-relief.jpg', (route) => route.abort());
+    await page.goto('/drive/');
+    await page.keyboard.press('Digit2');
+    await expect(news(page)).toContainText('Stage 2 failed', SLOWLY);
+    await expect(street(page)).toHaveAttribute('data-stage', '0');
+  });
+
+  test('a stage with a broken shader falls back to stage 0, and the drive goes on', async ({ page }) => {
+    await page.route('**/drive/surface.js', async (route) => {
+      const body = await (await route.fetch()).text();
+      await route.fulfill({ contentType: 'text/javascript', body: body.replace('void make(vec3 paint) {', 'void make(vec3 paint) { nonsense') });
+    });
+    await page.goto('/drive/');
+    await expect(street(page)).toHaveAttribute('data-stage', '0');
+    await page.keyboard.press('Digit2');
+    await expect(news(page)).toContainText('Stage 2 failed', SLOWLY);
+    await expect(street(page)).toHaveAttribute('data-stage', '0');
+    await page.keyboard.press('KeyA');
+    await expect(street(page)).toHaveAttribute('data-lane', '1');
+  });
 });

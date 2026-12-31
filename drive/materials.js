@@ -7,18 +7,23 @@ import { later, stepFor } from './stages.js';
  * What everything on the street is made of, by name. The world asks for a material and never
  * makes one, so a later stage can change what a car's paint is without touching the car.
  *
+ * @import { Vector2 } from 'three'
  * @import { PartKind } from './city-plan.js'
+ * @import { Storm } from './air-light.js'
  * @import { Wet } from './wet.js'
  *
  * @typedef {object} Host what the makers of a stage need of the browser
  * @property {(width: number, height: number) => HTMLCanvasElement} canvas
  * @property {(url: string) => Promise<CanvasImageSource>} image a picture, fetched and ready to use
+ * @property {boolean} [still] whether the player has asked for less motion
  *
- * @typedef {Record<PartKind | 'signs' | 'carPaint' | 'carGlass' | 'carDark' | 'carLamp', Material>} CityMaterials
- *   White, all but the signs: each part of the city brings its own color.
+ * @typedef {Record<PartKind | 'signs' | 'carPaint' | 'carGlass' | 'carDark' | 'carLamp', Material> & { flame?: Material }} CityMaterials
+ *   White, all but the signs: each part of the city brings its own color. `flame` is what comes out of an exhaust at night.
+ *
+ * @typedef {{ lamps: { value: Vector2[] }, lampsFrom: { value: number } }} Lamplit the street lamps, as the shaders are told of them by the world
  *
  * @typedef {'road' | 'line' | 'walk' | 'kerb' | 'ground' | 'own' | 'glass' | 'wheel' | 'brake' | 'lamp'} MaterialName
- * @typedef {Record<MaterialName, Material> & { houses: Material[], paints: Material[], city?: CityMaterials, along?: { value: number }, textures?: Texture[], wet?: Wet }} Materials
+ * @typedef {Record<MaterialName, Material> & { houses: Material[], paints: Material[], city?: CityMaterials, along?: { value: number }, textures?: Texture[], wet?: Wet, night?: Lamplit, storm?: Storm }} Materials
  *   `along` is how far round the ring of blocks the street has come, for patterns laid by the meter:
  *   the world sets it. `textures` are what several materials share. `wet` is what the street mirrors, once it does.
  */
@@ -60,6 +65,14 @@ export const MATERIAL_STEPS = Object.freeze({
   3: later(async (/** @type {Host} */ host) => {
     const [{ rainedOn }, images] = await photos(host);
     return (/** @type {Host} */ browser) => rainedOn(browser, images);
+  }),
+  4: later(async (/** @type {Host} */ host) => {
+    const [{ lampLit }, images] = await photos(host);
+    return (/** @type {Host} */ browser) => lampLit(browser, images);
+  }),
+  5: later(async (/** @type {Host} */ host) => {
+    const [{ pouredOn }, images] = await photos(host);
+    return (/** @type {Host} */ browser) => pouredOn(browser, images);
   }),
 });
 

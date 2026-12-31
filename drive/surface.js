@@ -1,3 +1,5 @@
+import { LAMPLIGHT, ROOMLIGHT } from './night-surface.js';
+
 /**
  * The shaders of stage 2, as pieces of GLSL put into three's own physical material. That one keeps
  * doing the light, the shadows and the haze; what is said here is what a thing is made of at each
@@ -5,6 +7,7 @@
  *
  * Every pattern is laid by the meter in the street's own coordinates, and on a car in those of its
  * body, so it stays put as things move. The street's repeat every 800 meters, as its blocks do.
+ * What is between `#ifdef NIGHT` and its end is of stage 4.
  *
  * @import { IUniform, Material, WebGLProgramParametersWithUniforms } from 'three'
  */
@@ -81,7 +84,7 @@ vec3 bumped(sampler2D relief, vec2 uv, float strength, vec3 face, vec3 u, vec3 v
   vec3 bump = texture2D(relief, uv).xyz * 2.0 - 1.0;
   return normalize(face * max(bump.z, 0.05) + (u * bump.x + v * bump.y) * strength);
 }
-`;
+${LAMPLIGHT}`;
 
 const AFTER = {
   '#include <color_fragment>': /* glsl */ `
@@ -96,7 +99,10 @@ const AFTER = {
     #else
       normal = normalize(mat3(viewMatrix) * madeNormal);
     #endif`,
-  '#include <emissivemap_fragment>': 'totalEmissiveRadiance += madeGlow;',
+  '#include <emissivemap_fragment>': /* glsl */ `totalEmissiveRadiance += madeGlow;
+    #ifdef NIGHT
+      totalEmissiveRadiance += diffuseColor.rgb * lamplight(vWorld, inverseTransformDirection(normal, viewMatrix));
+    #endif`,
   '#include <lights_fragment_maps>': /* glsl */ `#include <lights_fragment_maps>
     #ifdef WET
       // What a wet road mirrors is in its glow already.
@@ -107,6 +113,11 @@ const AFTER = {
       #ifdef USE_CLEARCOAT
         clearcoatRadiance = streetFrom(vWorld, inverseTransformDirection(reflect(-geometryViewDir, geometryClearcoatNormal), viewMatrix), material.clearcoatRoughness, clearcoatRadiance);
       #endif
+    #endif`,
+  '#include <lights_fragment_end>': /* glsl */ `#include <lights_fragment_end>
+    #if defined(WET) && defined(NIGHT)
+      // A puddle shows the lamp itself, so it needs no glint of one besides.
+      reflectedLight.directSpecular *= madeGloss;
     #endif`,
   '#include <lights_physical_fragment>': /* glsl */ `#include <lights_physical_fragment>
     #ifdef USE_CLEARCOAT
@@ -123,7 +134,7 @@ const BODY_TO_VIEW = 'vec3 bodyToView(vec3 way) { return mat3(viewMatrix) * way;
  * @param {string} name of what it is made of, told apart from the others by it
  * @param {string} make GLSL with a `void make(vec3 paint)` that fills in the surface
  * @param {Record<string, IUniform>} uniforms
- * @param {Record<string, string>} [defines] `BODY` on a car, `WET` where the glow holds what it mirrors, `MIRRORS` with a `streetFrom`
+ * @param {Record<string, string>} [defines] `BODY` on a car, `WET` where the glow holds what it mirrors, `MIRRORS` with a `streetFrom`, `NIGHT` when the lamps are on
  * @returns {T}
  */
 export function dress(material, name, make, uniforms, defines = {}) {
@@ -391,7 +402,7 @@ Room into(vec3 from, vec3 ray, vec3 low, vec3 high) {
 }
 `;
 
-export const WINDOW = /* glsl */ `${PANE}
+export const WINDOW = /* glsl */ `${PANE}${ROOMLIGHT}
 void make(vec3 paint) {
   Look see = look();
   vec3 frame = see.lot < 0.62 ? vec3(0.62, 0.61, 0.57) : (see.lot < 0.82 ? vec3(0.13, 0.08, 0.05) : vec3(0.08, 0.1, 0.1));
@@ -437,10 +448,29 @@ void make(vec3 paint) {
     seen = mix(seen, vec3(0.17, 0.09, 0.05), chest);
   }
   // Day comes in at the window and is lost toward the back; in some rooms a lamp is on.
-  float day = mix(0.5, 0.1, clamp(room.at.z / 3.0, 0.0, 1.0));
-  float on = step(0.74, hash(vec2(home * 31.0, 9.0)));
-  vec3 bulb = room.at - vec3(0.0, see.half_.y - 0.2, 1.9);
-  seen *= vec3(0.85, 0.95, 1.05) * day + vec3(1.0, 0.68, 0.36) * on * 0.9 / (0.5 + dot(bulb, bulb));
+  vec3 hangs = vec3(0.0, see.half_.y - 0.2, 1.9);
+  vec3 bulb = room.at - hangs;
+  #ifdef NIGHT
+    // In an office whole floors are dark but for a room or two.
+    vec3 light = roomlight(home, wide ? (hash(vec2(see.lot * 23.0, 1.0)) < 0.42 ? 0.8 : 0.1) : 0.5);
+    if (wide) { light = vec3(lumOf(light)) * vec3(0.78, 0.95, 1.08); }
+    seen *= vec3(0.016, 0.02, 0.034) + light * (0.42 + 2.3 / (0.7 + dot(bulb, bulb)));
+    // The lamp itself: a globe, or panels in the ceiling of an office.
+    if (wide) {
+      vec2 panel = abs(vec2(fract(room.at.x / 1.5) - 0.5, fract(room.at.z / 1.6) - 0.5));
+      seen += light * 2.2 * step(0.5, room.face.y) * step(0.0, room.at.y) * step(max(panel.x, panel.y * 0.6), 0.2);
+    } else {
+      float near = dot(hangs - from, see.ray);
+      seen += light * 3.0 * smoothstep(0.17, 0.12, length(from + see.ray * near - hangs)) * step(near, room.gone);
+    }
+    // From afar a room is no more than its light, or its corners would glitter.
+    float speck = smoothstep(0.12, 0.5, max(fwidth(glass.x), fwidth(glass.y)));
+    seen = mix(seen, light * 0.6, speck);
+  #else
+    float day = mix(0.5, 0.1, clamp(room.at.z / 3.0, 0.0, 1.0));
+    float on = step(0.74, hash(vec2(home * 31.0, 9.0)));
+    seen *= vec3(0.85, 0.95, 1.05) * day + vec3(1.0, 0.68, 0.36) * on * 0.9 / (0.5 + dot(bulb, bulb));
+  #endif
 
   // Curtains, or a blind part of the way down, hang just behind the glass.
   vec2 cloth = glass + see.ray.xy / see.ray.z * 0.1;
@@ -448,12 +478,23 @@ void make(vec3 paint) {
   if (wide) {
     float drop = see.half_.y * (1.0 - 1.5 * hash(vec2(home * 17.0, 2.0)));
     float slat = 0.72 + 0.28 * smoothstep(0.2, 0.5, abs(fract(cloth.y * 16.0) - 0.5));
-    seen = mix(seen, vec3(0.42, 0.42, 0.39) * slat, step(drop, cloth.y) * step(0.35, dress_));
+    vec3 blind = vec3(0.42, 0.42, 0.39) * slat;
+    #ifdef NIGHT
+      blind *= vec3(0.02) + light * 0.75;
+    #endif
+    seen = mix(seen, blind, step(drop, cloth.y) * step(0.35, dress_));
   } else if (dress_ < 0.72) {
     float open = see.half_.x * mix(0.25, 0.85, hash(vec2(home * 19.0, 4.0)));
     float fold = 0.78 + 0.22 * sin(cloth.x * 44.0 + sin(cloth.y * 1.3 + home * 9.0));
     vec3 stuff = mix(vec3(0.6, 0.58, 0.53), vec3(0.5, 0.24 + lots * 0.2, 0.17 + lots * 0.12), step(0.42, dress_));
-    seen = mix(seen, stuff * fold * 0.62, step(open, abs(cloth.x)));
+    vec3 hung = stuff * fold * 0.62;
+    #ifdef NIGHT
+      // Some have drawn them, and the light comes through the cloth, most where the lamp is behind it.
+      open *= step(0.45, hash(vec2(home * 83.0, 7.0)));
+      vec2 behind = cloth - vec2(middle, hangs.y);
+      hung *= vec3(0.03) + light * (0.5 + 1.9 / (1.0 + dot(behind, behind) * 1.3));
+    #endif
+    seen = mix(seen, hung, step(open, abs(cloth.x)));
   }
 
   float under = 1.0 - 0.45 * smoothstep(see.half_.y - 0.45, see.half_.y, glass.y);
@@ -506,7 +547,11 @@ void make(vec3 paint) {
     float tall = 0.35 + 0.5 * hash(box + lot + 5.0);
     // Each shop keeps to a color or two of its own.
     vec3 kind = 0.5 + 0.5 * cos(6.2832 * (hash(vec2(lot, 11.0)) + vec3(0.0, 0.33, 0.62)));
-    kind = mix(vec3(lumOf(kind)), kind, 0.45);
+    #ifdef NIGHT
+      kind = mix(vec3(lumOf(kind)), kind, 0.16);
+    #else
+      kind = mix(vec3(lumOf(kind)), kind, 0.45);
+    #endif
     vec3 goods = mix(kind * 0.5, vec3(0.55, 0.5, 0.42), step(0.4, pick));
     goods = mix(goods, vec3(0.16, 0.13, 0.11), step(0.66, pick));
     goods = mix(goods, kind.zxy * 0.45, step(0.88, pick));
@@ -537,6 +582,12 @@ void make(vec3 paint) {
 
   float lamps = 0.55 + 0.45 * hash(vec2(lot, 8.0));
   seen *= vec3(1.0, 0.88, 0.68) * lamps * mix(1.0, 0.55, clamp(room.at.z / 5.5, 0.0, 1.0));
+  #ifdef NIGHT
+    // Open late, each in a light of its own; a few have shut and left one lamp on.
+    float hue = hash(vec2(lot, 27.0));
+    vec3 tint = hue < 0.55 ? vec3(1.0, 0.75, 0.47) : (hue < 0.8 ? vec3(1.0, 0.96, 0.92) : vec3(0.72, 0.98, 1.3));
+    seen *= hash(vec2(lot, 21.0)) < 0.16 ? vec3(0.1, 0.12, 0.17) : tint * mix(9.5, 2.4, smoothstep(0.3, 5.0, room.at.z)) * (0.55 + 0.65 * smoothstep(-see.half_.y, see.half_.y, room.at.y));
+  #endif
   float dust = texture2D(noise, (vPlace.zy + vPlace.xx) / 6.25).g;
   float under = 1.0 - 0.4 * smoothstep(see.half_.y - 0.4, see.half_.y, glass.y);
   madeColor = mix(vec3(0.012), frame * under, wood);
@@ -549,6 +600,9 @@ void make(vec3 paint) {
 export const PLAIN = /* glsl */ `
 uniform float rough;
 uniform float rusty;
+#ifdef NIGHT
+  uniform vec3 shining;
+#endif
 void make(vec3 paint) {
   vec2 p = vec2(vPlace.x + vPlace.z, vPlace.y);
   vec4 fine = texture2D(noise, p / 3.125);
@@ -556,6 +610,10 @@ void make(vec3 paint) {
   madeColor = paint * (0.78 + 0.44 * fine.g);
   madeColor = mix(madeColor, vec3(0.2, 0.075, 0.03) * (0.6 + fine.a), spot);
   madeRough = clamp(rough + (fine.a - 0.5) * 0.25 + spot * 0.3, 0.1, 1.0);
+  #ifdef NIGHT
+    // Of a lamp only the bright piece gives light: the glass, or the lens that is on.
+    madeGlow = shining * step(0.7, max(paint.r, max(paint.g, paint.b)));
+  #endif
 }`;
 
 /** A car's outside, by role: paint takes scratches, everything takes the dirt off the road. */
@@ -594,5 +652,10 @@ void make(vec3 paint) {
   madeColor = mix(madeColor, vec3(0.16, 0.125, 0.09) * (0.7 + 0.6 * fine.a), all);
   madeRough = mix(madeRough, 0.95, all);
   madeGloss = (1.0 - all) * (1.0 - bare);
-  madeGlow = paint * lit * (1.0 - dirt * 0.6) * (paint.r > 0.95 ? 2.6 : 0.12);
+  #ifdef NIGHT
+    // Tail lights, brighter when it brakes, and headlights.
+    madeGlow = paint / max(paint.r, 0.01) * lit * (1.0 - dirt * 0.3) * (paint.r > 0.95 ? 13.0 : (paint.g > 0.5 ? 14.0 : 2.8));
+  #else
+    madeGlow = paint * lit * (1.0 - dirt * 0.6) * (paint.r > 0.95 ? 2.6 : 0.12);
+  #endif
 }`;
