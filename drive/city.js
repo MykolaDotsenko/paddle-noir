@@ -30,6 +30,11 @@ const SEEN = 4;
 const MADE = { landing: shapes.landing, flight: shapes.flight, cooler: shapes.cooler, tank: shapes.tank, antenna: shapes.antenna, lamp: shapes.lamp, signal: shapes.signal, awning: shapes.awning, wire: shapes.wire, bridge: shapes.bridge };
 /** What throws no shadow worth its price: it lies flat, or it is part of a wall that throws one. @type {ReadonlySet<PartKind>} */
 const SHADOWLESS = new Set(/** @type {PartKind[]} */ (['glass', 'shop', 'sash', 'road', 'walk', 'line']));
+/** What is left out of a view, by kind. @type {Record<'road' | 'car', ReadonlySet<PartKind>>} */
+const LEFT_OUT = {
+  road: new Set(/** @type {PartKind[]} */ (['road', 'line'])),
+  car: new Set(/** @type {PartKind[]} */ (['line', 'wire', 'antenna', 'cooler', 'flight', 'landing', 'tank', 'sash'])),
+};
 const UP = new Vector3(0, 1, 0);
 
 /** @param {Part[]} parts @returns {Row} */
@@ -141,6 +146,8 @@ class Cars {
     this.colors = { glass: new Color(0x1d2733), dark: new Color(0x17181b), brake: new Color(0x8f1512), lit: new Color(0xff3b2a), lamp: new Color(0xf4eeda) };
     this.paints = TRAFFIC.map((color) => new Color(color));
     this.own = new Color(0xe23b2e);
+    /** How many parts there are of each. @type {Record<CarRole, number>} */
+    this.all = { paint: 0, glass: 0, dark: 0, brake: 0, lamp: 0 };
     this.whole = new Matrix4();
     this.part = new Matrix4();
     this.at = new Vector3();
@@ -151,6 +158,15 @@ class Cars {
       mesh.frustumCulled = false;
       mesh.castShadow = true;
       mesh.receiveShadow = true;
+    }
+  }
+
+  /** The player's car comes last, so leaving out the last one leaves it out. @param {boolean} own whether to draw it */
+  show(own) {
+    for (const [role, mesh] of Object.entries(this.meshes)) {
+      const parts = this.shapes.car.filter((part) => part.role === role).length;
+      mesh.count = this.all[/** @type {CarRole} */ (role)] - (own ? 0 : parts);
+      mesh.visible = mesh.count > 0;
     }
   }
 
@@ -179,7 +195,8 @@ class Cars {
   }
 
   end() {
-    for (const mesh of Object.values(this.meshes)) {
+    for (const [role, mesh] of Object.entries(this.meshes)) {
+      this.all[/** @type {CarRole} */ (role)] = mesh.count;
       mesh.visible = mesh.count > 0;
       mesh.instanceMatrix.needsUpdate = true;
 
@@ -253,15 +270,21 @@ function build(scene, { city: wear, ground, along }, kinds) {
       }
 
       cars.begin();
-      cars.add('car', drive.x, 0, -Math.atan2(drive.drift, Math.max(9, drive.speed)) * 0.8, cars.own, braking, 0.37);
-
       for (const { id, kind, paint, lane, z } of drive.cars) {
         if (drive.distance - z < reaches.behind && z - drive.distance < reaches.ahead) {
           cars.add(kind, laneX(lane), drive.distance - z, 0, cars.paints[paint], false, id * 1.31 + paint);
         }
       }
 
+      cars.add('car', drive.x, 0, -Math.atan2(drive.drift, Math.max(9, drive.speed)) * 0.8, cars.own, braking, 0.37);
       cars.end();
+    },
+    leave(out) {
+      rows.forEach(({ mesh }, at) => {
+        mesh.visible = mesh.count > 0 && !(out && LEFT_OUT[out].has(kinds[at]));
+      });
+      base.visible = out !== 'road';
+      cars.show(out !== 'car');
     },
     dispose() {
       for (const { mesh } of rows) {

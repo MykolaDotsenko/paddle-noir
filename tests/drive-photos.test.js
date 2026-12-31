@@ -111,7 +111,7 @@ test('there is a material to every part of the city, each with a shader of its o
 test('what is added to three\'s shader finds its place there', () => {
   // A new version of three may rename a piece; a replacement that finds nothing would pass in silence.
   const shader = { uniforms: {}, vertexShader: ShaderLib.physical.vertexShader, fragmentShader: ShaderLib.physical.fragmentShader };
-  dress(new MeshPhysicalMaterial(), 'test', 'void make(vec3 paint) {}', { along: { value: 5 } }, true).onBeforeCompile(shader);
+  dress(new MeshPhysicalMaterial(), 'test', 'void make(vec3 paint) {}', { along: { value: 5 } }, { BODY: '' }).onBeforeCompile(shader);
   assert.equal(shader.uniforms.along.value, 5);
   assert.match(shader.vertexShader, /varying vec3 vPlace;[\s\S]*void main\(\)[\s\S]*vPlace = /);
 

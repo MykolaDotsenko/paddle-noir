@@ -31,7 +31,7 @@ const PLACE = /* glsl */ `
   vMiddle = bodyAt;
   vFace = normal;
   vSeed = bodySeed;
-  vWorld = vec3(0.0);
+  vWorld = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;
 #else
   vec4 placed = instanceMatrix * vec4(transformed, 1.0);
   vWorld = (modelMatrix * placed).xyz;
@@ -97,6 +97,17 @@ const AFTER = {
       normal = normalize(mat3(viewMatrix) * madeNormal);
     #endif`,
   '#include <emissivemap_fragment>': 'totalEmissiveRadiance += madeGlow;',
+  '#include <lights_fragment_maps>': /* glsl */ `#include <lights_fragment_maps>
+    #ifdef WET
+      // What a wet road mirrors is in its glow already.
+      radiance = vec3(0.0);
+    #endif
+    #ifdef MIRRORS
+      radiance = streetFrom(vWorld, inverseTransformDirection(reflect(-geometryViewDir, geometryNormal), viewMatrix), material.roughness, radiance);
+      #ifdef USE_CLEARCOAT
+        clearcoatRadiance = streetFrom(vWorld, inverseTransformDirection(reflect(-geometryViewDir, geometryClearcoatNormal), viewMatrix), material.clearcoatRoughness, clearcoatRadiance);
+      #endif
+    #endif`,
   '#include <lights_physical_fragment>': /* glsl */ `#include <lights_physical_fragment>
     #ifdef USE_CLEARCOAT
       material.clearcoat *= madeGloss;
@@ -112,11 +123,11 @@ const BODY_TO_VIEW = 'vec3 bodyToView(vec3 way) { return mat3(viewMatrix) * way;
  * @param {string} name of what it is made of, told apart from the others by it
  * @param {string} make GLSL with a `void make(vec3 paint)` that fills in the surface
  * @param {Record<string, IUniform>} uniforms
- * @param {boolean} [body] whether it is on a car
+ * @param {Record<string, string>} [defines] `BODY` on a car, `WET` where the glow holds what it mirrors, `MIRRORS` with a `streetFrom`
  * @returns {T}
  */
-export function dress(material, name, make, uniforms, body = false) {
-  material.defines = { ...material.defines, ...(body ? { BODY: '' } : {}) };
+export function dress(material, name, make, uniforms, defines = {}) {
+  material.defines = { ...material.defines, ...defines };
   material.customProgramCacheKey = () => `street ${name}`;
   material.onBeforeCompile = (/** @type {WebGLProgramParametersWithUniforms} */ shader) => {
     Object.assign(shader.uniforms, uniforms);
@@ -125,7 +136,7 @@ export function dress(material, name, make, uniforms, body = false) {
       .replace('#include <begin_vertex>', `#include <begin_vertex>\n${PLACE}`);
     shader.fragmentShader = Object.entries(AFTER)
       .reduce((code, [at, piece]) => code.replace(at, piece), shader.fragmentShader)
-      .replace('void main() {', `${COMMON}${body ? BODY_TO_VIEW : ''}${make}\nvoid main() {`);
+      .replace('void main() {', `${COMMON}${'BODY' in defines ? BODY_TO_VIEW : ''}${make}\nvoid main() {`);
   };
   return material;
 }

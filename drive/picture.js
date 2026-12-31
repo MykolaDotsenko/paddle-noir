@@ -116,7 +116,7 @@ export class Picture {
     parts.materials = makers.createMaterials(stage, this.host);
     parts.light = makers.createLight(stage, scene, renderer);
     parts.world = makers.createWorld(stage, scene, parts.materials);
-    parts.post = makers.createPost(stage, { renderer, scene, camera });
+    parts.post = makers.createPost(stage, { renderer, scene, camera, materials: parts.materials, world: parts.world });
     this.eased = EASES[0];
     this.resize(size.width, size.height, size.ratio);
   }
@@ -138,6 +138,7 @@ export class Picture {
     renderer.toneMapping = NoToneMapping;
     renderer.toneMappingExposure = 1;
     renderer.shadowMap.enabled = false;
+    renderer.shadowMap.autoUpdate = true;
     renderer.shadowMap.type = PCFShadowMap;
     renderer.autoClear = true;
   }
@@ -192,7 +193,7 @@ export class Picture {
     info.reset();
     built?.light.update?.(drive);
     built?.world.update(drive, braking);
-    built?.post.render(seconds);
+    built?.post.render(seconds, drive);
     this.cost = { calls: info.render.calls, triangles: info.render.triangles };
   }
 }

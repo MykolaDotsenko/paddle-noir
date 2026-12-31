@@ -1,4 +1,6 @@
-import { BufferAttribute, BufferGeometry, Camera, DepthTexture, HalfFloatType, LinearFilter, Mesh, NoBlending, Scene, ShaderMaterial, UnsignedIntType, Vector2, WebGLRenderTarget } from 'three';
+import { DepthTexture, HalfFloatType, LinearFilter, UnsignedIntType, Vector2, WebGLRenderTarget } from 'three';
+
+import { pass, screen } from './screen.js';
 
 /**
  * Stage 2 of the post-processing: corners go dark. From how far away each pixel is, one tells how
@@ -8,13 +10,6 @@ import { BufferAttribute, BufferGeometry, Camera, DepthTexture, HalfFloatType, L
  * @import { PerspectiveCamera } from 'three'
  * @import { Post, View } from './post.js'
  */
-
-const VERTEX = /* glsl */ `
-varying vec2 vUv;
-void main() {
-  vUv = position.xy * 0.5 + 0.5;
-  gl_Position = vec4(position.xy, 0.0, 1.0);
-}`;
 
 const DEPTH = /* glsl */ `
 #include <packing>
@@ -103,9 +98,6 @@ export function corners({ renderer, scene, camera }) {
   const picture = new WebGLRenderTarget(1, 1, { type: HalfFloatType, samples: 4, depthTexture: depth, magFilter: LinearFilter, minFilter: LinearFilter });
   const [rough, fine] = [new WebGLRenderTarget(1, 1, { depthBuffer: false }), new WebGLRenderTarget(1, 1, { depthBuffer: false })];
   const seen = { depth: { value: depth }, range: { value: new Vector2(eye.near, eye.far) }, texel: { value: new Vector2() } };
-  const pass = (/** @type {string} */ fragmentShader, /** @type {Record<string, { value: unknown }>} */ uniforms, toneMapped = false) => new ShaderMaterial({
-    vertexShader: VERTEX, fragmentShader, uniforms, toneMapped, depthTest: false, depthWrite: false, blending: NoBlending,
-  });
   const slope = { value: new Vector2() };
   const deep = { value: 1 };
   const steps = {
@@ -114,21 +106,7 @@ export function corners({ renderer, scene, camera }) {
     finish: pass(FINISH, { picture: { value: picture.texture }, shade: { value: fine.texture }, deep }, true),
   };
 
-  // One triangle larger than the screen: two would meet in a seam across it.
-  const sheet = new BufferGeometry();
-  sheet.setAttribute('position', new BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3));
-  const quad = new Mesh(sheet, steps.finish);
-  quad.frustumCulled = false;
-  const stage = new Scene();
-  stage.add(quad);
-  const flat = new Camera();
-
-  /** @param {ShaderMaterial} step @param {WebGLRenderTarget | null} target */
-  const run = (step, target) => {
-    quad.material = step;
-    renderer.setRenderTarget(target);
-    renderer.render(stage, flat);
-  };
+  const { run, dispose } = screen(renderer);
 
   return {
     render() {
@@ -156,7 +134,8 @@ export function corners({ renderer, scene, camera }) {
       deep.value = spare ? 0 : 1;
     },
     dispose() {
-      [picture, rough, fine, depth, sheet, ...Object.values(steps)].forEach((thing) => thing.dispose());
+      dispose();
+      [picture, rough, fine, depth, ...Object.values(steps)].forEach((thing) => thing.dispose());
     },
   };
 }

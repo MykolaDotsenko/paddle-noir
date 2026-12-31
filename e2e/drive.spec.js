@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test';
 const street = (page) => page.locator('[data-drive]');
 const news = (page) => page.locator('[data-news]');
 /** For a stage to load, build and draw without a graphics card. */
-const SLOWLY = { timeout: 45_000 };
+const SLOWLY = { timeout: 60_000 };
 const speed = async (page) => Number(await page.locator('[data-speed]').textContent());
 
 /** Errors the page throws or logs, which none of these tests should cause unless it says so. */
@@ -82,6 +82,15 @@ test('stage 2 needs nothing from the network but the game itself', async ({ page
   await expect(page.locator('[data-cost]')).toHaveText(/^[56]\d draw calls · 2\d\dk triangles$/, SLOWLY);
   expect(asked.filter((url) => url.endsWith('.jpg'))).toHaveLength(12);
   expect(asked.filter((url) => !url.startsWith(`${baseURL}/`) && !url.startsWith('blob:') && !url.startsWith('data:'))).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
+test('stage 3 mirrors the street, in about a hundred draw calls', async ({ page }) => {
+  test.slow();
+  const errors = listen(page);
+  await page.goto('/drive/?stage=3');
+  await expect(street(page)).toHaveAttribute('data-stage', '3', SLOWLY);
+  await expect(page.locator('[data-cost]')).toHaveText(/^(9|10|11)\d draw calls/, SLOWLY);
   expect(errors).toEqual([]);
 });
 

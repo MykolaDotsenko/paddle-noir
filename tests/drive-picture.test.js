@@ -12,8 +12,8 @@ import { createWorld, WORLD_STEPS } from '../drive/world.js';
 import { fakeHost } from './support/drive-host.js';
 
 const MAKERS = { createMaterials, createLight, createWorld, createPost };
-/** With the world and materials of stage 0 at every stage: nothing to load. */
-const PLAIN = { ...MAKERS, createMaterials: () => createMaterials(0), createWorld: (_, ...rest) => createWorld(0, ...rest) };
+/** With the world, the materials and the post-processing of stage 0 at every stage: nothing to load. */
+const PLAIN = { ...MAKERS, createMaterials: () => createMaterials(0), createWorld: (_, ...rest) => createWorld(0, ...rest), createPost: (_, view) => createPost(0, view) };
 
 function fakeRenderer() {
   return {
@@ -55,10 +55,10 @@ test('every stage can be shown and drawn, in any order', async () => {
     await picture.choose(stage);
     picture.draw(drive, false, 1 / 60);
     assert.equal(picture.stage, stage);
-    assert.equal(picture.cost.calls, stage < 2 ? 1 : 4, 'counted anew each frame, the passes over the picture too');
+    assert.equal(picture.cost.calls, [1, 1, 4][stage] ?? 8, 'counted anew each frame, the passes over the picture too');
   }
 
-  assert.equal(renderer.drawn, 2 * (2 + 4 * 5));
+  assert.equal(renderer.drawn, 2 * (2 + 4 + 8 * 4));
   assert.deepEqual(failures, []);
 });
 
