@@ -1247,13 +1247,14 @@ kbd {
   box-shadow: 0 0 calc(4 * var(--u)) rgba(var(--player-rgb), 0.45);
 }
 
-/* The modes as cards, all alike: an icon over a name. The match and its career across the top,
-   and under them the arcade's other games, Bricks, Nova, Warp and the Abyss. What each is
-   stays in its name for screen readers; the line under the menu tells the chosen one. */
+/* The modes as cards, all alike: an icon over a name, three to a row. The match in its four
+   kinds comes first, and after it the arcade's other games, Bricks, Nova, Warp, the Abyss and
+   Street. What each is stays in its name for screen readers; the line under the menu tells the
+   chosen one. Street is a link: it is a page of its own. */
 .modes {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: calc(2 * var(--u));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: calc(1.5 * var(--u)) calc(2 * var(--u));
   /* On a tablet the type outgrows a fixed cap, so the cap grows with it. */
   width: min(100%, max(26rem, calc(76 * var(--u))));
 }
@@ -1271,6 +1272,7 @@ kbd {
   border-radius: max(12px, calc(3.6 * var(--u)));
   line-height: 1.15;
   text-align: center;
+  text-decoration: none;
   color: var(--muted);
   background: linear-gradient(180deg, rgba(22, 26, 56, 0.72), rgba(10, 12, 28, 0.72));
   transition: color 150ms ease, border-color 150ms ease, background 150ms ease, box-shadow 150ms ease, transform 120ms ease;
@@ -2131,11 +2133,23 @@ kbd {
   .toggles {
     gap: calc(2 * var(--u));
   }
+
+  .panel--menu {
+    gap: calc(2.4 * var(--u));
+  }
+
+  .panel--menu .logo {
+    width: min(100%, calc(54 * var(--u)));
+  }
 }
 
 @container board (max-width: 300px) {
-  .logo {
-    width: min(100%, calc(54 * var(--u)));
+  .overlay:has(.panel--menu) {
+    padding-block: calc(3 * var(--u));
+  }
+
+  .panel--menu .logo {
+    width: min(100%, calc(44 * var(--u)));
   }
 
   /* The rival's name needs the whole card here; its emblem shows on the versus card instead. */
@@ -2145,7 +2159,7 @@ kbd {
 
   /* The career's menu is the tallest, with a story of two lines; a little less air fits it. */
   .panel--menu {
-    gap: calc(2.6 * var(--u));
+    gap: calc(1.6 * var(--u));
   }
 }
 
@@ -3332,11 +3346,12 @@ kbd {
   }
 
   .panel--menu {
+    gap: calc(1.6 * var(--u));
     height: 100%;
   }
 
   .logo {
-    width: min(100%, calc(54 * var(--u)));
+    width: min(100%, calc(44 * var(--u)));
   }
 
   .toggles {

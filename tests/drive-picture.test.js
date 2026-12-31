@@ -1,0 +1,162 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { InstancedMesh, NoToneMapping } from 'three';
+
+import { createLight, LIGHT_STEPS } from '../drive/light.js';
+import { createMaterials, MATERIAL_STEPS } from '../drive/materials.js';
+import { Picture } from '../drive/picture.js';
+import { createPost, POST_STEPS } from '../drive/post.js';
+import { createDrive, laneX } from '../drive/rules.js';
+import { looksLike, STAGES, stepFor } from '../drive/stages.js';
+import { createWorld, WORLD_STEPS } from '../drive/world.js';
+
+const MAKERS = { createMaterials, createLight, createWorld, createPost };
+
+function fakeRenderer() {
+  return {
+    debug: {}, shadowMap: {}, drawn: 0, toneMapping: 'something', sizes: [],
+    render() { this.drawn += 1; },
+    setRenderTarget() {},
+    setPixelRatio() {},
+    setSize(...size) { this.sizes.push(size); },
+  };
+}
+
+function setUp(makers = MAKERS) {
+  const renderer = fakeRenderer();
+  const failures = [];
+  const picture = new Picture(renderer, (stage, error) => failures.push([stage, error.message]), makers);
+  picture.resize(390, 844, 2);
+  const drive = createDrive(() => 0.4);
+  return { renderer, failures, picture, drive };
+}
+
+const carsOf = (picture) => picture.built.scene.children.filter((child) => child.type === 'Group' && child.visible);
+
+test('a stage takes each table\'s last step at or below it', () => {
+  const steps = { 0: 'boxes', 2: 'bricks', 5: 'glass' };
+  assert.deepEqual(STAGES.map((stage) => stepFor(steps, stage)), ['boxes', 'boxes', 'bricks', 'bricks', 'bricks', 'glass', 'glass']);
+  assert.deepEqual(STAGES.map((stage) => looksLike([steps, { 0: 'day', 3: 'dusk' }], stage)), [0, 0, 2, 3, 3, 5, 5]);
+});
+
+test('every part of the picture has a step 0', () => {
+  for (const steps of [WORLD_STEPS, MATERIAL_STEPS, LIGHT_STEPS, POST_STEPS]) {
+    assert.equal(typeof steps[0], 'function');
+  }
+});
+
+test('every stage can be shown and drawn, in any order', () => {
+  const { picture, renderer, drive, failures } = setUp();
+
+  for (const stage of [...STAGES, ...STAGES.toReversed()]) {
+    picture.show(stage);
+    picture.draw(drive, false, 1 / 60);
+    assert.equal(picture.stage, stage);
+  }
+
+  assert.equal(renderer.drawn, STAGES.length * 2);
+  assert.deepEqual(failures, []);
+});
+
+test('a stage that cannot be built gives way to stage 0', () => {
+  const { picture, renderer, drive, failures } = setUp({
+    ...MAKERS,
+    createLight(stage, scene, renderer) {
+      if (stage === 3) {
+        renderer.toneMapping = 'its own';
+        throw new Error('no such light');
+      }
+      return createLight(stage, scene, renderer);
+    },
+  });
+  picture.show(3);
+  assert.equal(picture.stage, 0);
+  assert.equal(renderer.toneMapping, NoToneMapping, 'nothing of the failed stage stays behind');
+  assert.deepEqual(failures, [[3, 'no such light']]);
+  picture.draw(drive, false, 1 / 60);
+  assert.equal(renderer.drawn, 1);
+});
+
+test('a stage that breaks while it is drawn, and again as it is taken down, still gives way', () => {
+  const { picture, renderer, drive, failures } = setUp({
+    ...MAKERS,
+    createPost: (stage, view) => (stage === 6
+      ? { render() { throw new Error('lost'); }, resize() {}, dispose() { throw new Error('twice'); } }
+      : createPost(stage, view)),
+  });
+  picture.show(6);
+  picture.draw(drive, false, 1 / 60);
+  assert.equal(picture.stage, 0);
+  assert.deepEqual(failures, [[6, 'lost']]);
+  assert.equal(renderer.drawn, 1, 'the same frame is drawn at stage 0');
+});
+
+test('stage 0 has nothing to give way to, so its failure is told', () => {
+  const { picture, drive } = setUp({ ...MAKERS, createPost: () => ({ render() { throw new Error('dead'); }, resize() {}, dispose() {} }) });
+  picture.show(0);
+  assert.throws(() => picture.draw(drive, false, 0), /dead/);
+  assert.throws(() => setUp({ ...MAKERS, createWorld() { throw new Error('no world'); } }).picture.show(0), /no world/);
+});
+
+test('a shader that does not compile counts as a failure', () => {
+  const { renderer } = setUp();
+  assert.throws(() => renderer.debug.onShaderError({ getShaderInfoLog: (shader) => shader }, null, '', 'line 3: no'), /line 3: no/);
+});
+
+test('the camera stands behind and above the car, and farther back on a tall screen', () => {
+  const { picture, drive } = setUp();
+  picture.show(0);
+  picture.draw(drive, false, 10);
+  const tall = picture.camera.position.clone();
+  picture.resize(1280, 720, 1);
+  picture.draw(drive, false, 10);
+  const wide = picture.camera.position;
+  assert.ok(wide.y > 2 && wide.z > 5);
+  assert.ok(tall.z > wide.z);
+  assert.ok(wide.x > 0 && wide.x < laneX(2), 'it leans over to the lane the car is in');
+});
+
+test('the world shows each car where the rules have it', () => {
+  const { picture, drive } = setUp();
+  drive.cars = [
+    { id: 0, kind: 'car', paint: 1, lane: 0, z: 50, speed: 10, pace: 10, passed: false },
+    { id: 1, kind: 'van', paint: 2, lane: 2, z: 5000, speed: 10, pace: 10, passed: false },
+  ];
+  picture.show(0);
+  picture.draw(drive, false, 0);
+  const [own, other, ...rest] = carsOf(picture);
+  assert.equal(own.position.x, drive.x);
+  assert.deepEqual([other.position.x, other.position.z], [laneX(0), -50]);
+  assert.equal(rest.length, 0, 'one out of sight is not drawn');
+
+  // The same place in the traffic comes round again in another paint.
+  drive.cars[0].paint = 3;
+  picture.draw(drive, false, 0);
+  assert.equal(carsOf(picture)[1].children[0].material, picture.built.materials.paints[3]);
+});
+
+test('the brake lights of the player\'s car, and only its, light up', () => {
+  const { picture, drive } = setUp();
+  picture.show(0);
+  const shades = () => new Set(carsOf(picture).flatMap((car) => car.children).map(({ material }) => material.color.getHex()));
+  picture.draw(drive, false, 0);
+  const off = shades();
+  picture.draw(drive, true, 0);
+  assert.equal([...shades()].filter((shade) => !off.has(shade)).length, 1);
+});
+
+test('houses keep their place and look as one drives past', () => {
+  const { picture, drive } = setUp();
+  picture.show(0);
+  const houses = () => new Map(picture.built.scene.children
+    .filter((mesh) => mesh.isMesh && !(mesh instanceof InstancedMesh) && picture.built.materials.houses.includes(mesh.material))
+    .map(({ position, scale }) => [`${Math.sign(position.x)} ${Math.round(drive.distance - position.z)}`, scale.y]));
+  picture.draw(drive, false, 0);
+  const before = houses();
+  drive.distance += 100;
+  picture.draw(drive, false, 0);
+  const after = houses();
+  const kept = [...before.keys()].filter((place) => after.has(place));
+  assert.ok(kept.length > 10);
+  assert.ok(kept.every((place) => before.get(place) === after.get(place)));
+});

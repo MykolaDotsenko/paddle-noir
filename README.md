@@ -29,6 +29,8 @@ Paddle Noir is meant to feel like the last surviving arcade cabinet in town, not
 
 - **The Abyss** — the cabinet's fifth game, and the first in which the player walks any way they like: put a finger down anywhere and push, or use the arrows. Under the arcade is a buried world, and the hero goes down into it, striking by themselves at the hordes that live there. What falls leaves glints to grow by, and each level stops the fight for a choice of one card in three: six arms, six gifts, and an arm brought to its top with the right gift at its side ascends into something that fills the board. **Make friends:** now and then a foe leaves its soul, and that creature comes along and fights beside the hero; eight kinds can be won over, each with its own way of fighting, each evolving twice as it is won over again, and now and then a gilded one. **Keep what you find:** creatures and relics go home to the den at once, so even a lost descent leaves the player stronger, and the den is where they choose who sets out with them and which three relics to wear. This first world has four floors: the Lost Tokens, the Cable Roots, the Cold Vault, and the seat of the Collector, who fights in three tempers. Champions, surges, token thieves and old cabinets that wake when somebody stands by them come along the way. **Nobody gets hurt:** the creatures have been on shift for the Collector since 1987, and whoever the hero brings down goes home under a balloon, waving. They complain about the canteen, champions wear a bowler to work, one old cabinet still knows a song and has the whole horde dancing for eight seconds, another keeps the cake they were all promised, which nobody can walk past, the one who sets out can be petted in the den, and a lost descent ends with who did it and how many went home early. **A loss is a nap:** each one in a row, up to five, sends the hero back down healthier and hitting harder, until they win. The Fun extras setting turns the talking off.
 
+- **Street** — the cabinet's sixth game, in the making: a car in the traffic of a straight city street, seen from behind and a little above. It keeps its lane, and slows down behind whoever is ahead; the player changes lanes, speeds up and overtakes. It is a page of its own at `drive/`, drawn in 3D with three.js. Its graphics are built up in stages, 0 to 6, switched with the digits or the buttons at the top. Only stage 0, plain boxes, is there so far, and the stages after it look like it until they are written; whatever goes wrong in one of them, the drive falls back to stage 0 and goes on.
+
 Career opponents change the same underlying simulation rather than loading separate game implementations. Boss attacks, difficulty and scoring differences are data/rules layered on top of the core match.
 
 ### Supers and arcade mechanics
@@ -131,7 +133,7 @@ More detail: [engineering notes](docs/engineering.md).
 - accessible dialogs, focus handling and reduced-motion support;
 - desktop/mobile Playwright tests that assert against the rendered game.
 
-There are **no runtime dependencies, bundler, React layer or game engine**.
+The arcade itself has **no runtime dependencies, bundler, React layer or game engine**. Street alone uses a library, three.js, served from its own copy in `drive/vendor` and loaded only by those who open that game.
 
 ## Stack
 
