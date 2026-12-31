@@ -9,7 +9,7 @@ import { CENTER, TRADES } from './city-plan.js';
  * @typedef {{ word: string, board: number, ink: number, upright: boolean, x: number, y: number, wide: number, tall: number }} Cell
  */
 
-export const SHEET = Object.freeze({ wide: 1024, tall: 1536 });
+export const SHEET = Object.freeze({ wide: 1024, tall: 2048 });
 /** A letter of an upright word, and the height of a lying one. */
 const LETTER = 76;
 const LINE = 72;

@@ -136,22 +136,27 @@ test('every word has a place of its own on the sheet, and all fit', () => {
   }
 });
 
+test('every sign is in English', () => {
+  assert.ok([...TRADES, CENTER].every(({ word }) => /^[A-Z]+$/.test(word)));
+  assert.equal(new Set(TRADES.map(({ word }) => word)).size, TRADES.length);
+});
+
 test('the signs are painted letter by letter, and as words', () => {
   const host = fakeHost();
   paintSigns(host.canvas);
   const texts = host.written.map(({ text }) => text);
-  assert.ok(texts.includes('АПТЕКА') && texts.includes(CENTER.word));
+  assert.ok(texts.includes('PHARMACY') && texts.includes(CENTER.word));
   assert.equal(texts.length, TRADES.length + 1 + TRADES.reduce((sum, { word }) => sum + word.length, 0));
   assert.throws(() => paintSigns(() => ({ getContext: () => null })), /No canvas/);
 });
 
 test('a sign faces the way it is read from', () => {
-  const sign = (right) => ({ word: 'КИНО', upright: false, at: [0, 5, 0], right, wide: 2, tall: 1 });
+  const sign = (right) => ({ word: 'CINEMA', upright: false, at: [0, 5, 0], right, wide: 2, tall: 1 });
   const normal = (right) => [...signsOf([sign(right)], layOut()).attributes.normal.array.slice(0, 3)].map(Math.round);
   assert.deepEqual(normal([1, 0, 0]), [0, 0, 1], 'read from left to right by whoever comes up the street');
   assert.deepEqual(normal([0, 0, 1]).map(Math.abs), [1, 0, 0]);
   assert.equal(normal([0, 0, 1])[0], -1, 'the right side of the street faces left');
-  assert.throws(() => signsOf([{ ...sign([1, 0, 0]), word: 'НЕТ' }], layOut()), /No sign says/);
+  assert.throws(() => signsOf([{ ...sign([1, 0, 0]), word: 'NOTHING' }], layOut()), /No sign says/);
 });
 
 /** Whether both hold the same places, give or take a float's rounding. */

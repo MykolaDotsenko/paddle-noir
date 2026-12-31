@@ -65,27 +65,27 @@ export const PART_KINDS = Object.freeze(['brick', 'plaster', 'panel', 'office', 
 
 /** What the shops sell, with the colors of their boards. */
 export const TRADES = Object.freeze([
-  { word: 'АПТЕКА', board: 0x1f7a4d, ink: 0xf3efe2 },
-  { word: 'КАФЕ', board: 0x6b3a24, ink: 0xf6d99a },
-  { word: 'ХЛЕБ', board: 0xd9a23a, ink: 0x3a2412 },
-  { word: 'КИНО', board: 0xa82330, ink: 0xf8e3a6 },
-  { word: 'ЦВЕТЫ', board: 0xb8437a, ink: 0xf7efe6 },
-  { word: 'КНИГИ', board: 0x27486f, ink: 0xf2ead6 },
-  { word: 'ОБУВЬ', board: 0x2d2f36, ink: 0xe9c46a },
-  { word: 'ПЕКАРНЯ', board: 0xe5d3ae, ink: 0x7a2e1c },
-  { word: 'ГОСТИНИЦА', board: 0x7a1f2b, ink: 0xf4e7c8 },
-  { word: 'ПРОДУКТЫ', board: 0x2f6f8f, ink: 0xf3efe2 },
-  { word: 'ОПТИКА', board: 0x1d6d74, ink: 0xf0f3e8 },
-  { word: 'РЕМОНТ', board: 0xd8692a, ink: 0x23180f },
-  { word: 'ТЕАТР', board: 0x4a2a63, ink: 0xf3d98c },
-  { word: 'МЕБЕЛЬ', board: 0x53683a, ink: 0xf1ead4 },
-  { word: 'ЧАСЫ', board: 0x20344a, ink: 0xe8d08a },
-  { word: 'МУЗЫКА', board: 0xc23b2c, ink: 0xf6efdf },
-  { word: 'РЫБА', board: 0x3b87a6, ink: 0xf4f1e4 },
-  { word: 'ИГРУШКИ', board: 0xe0b32c, ink: 0x8c2330 },
+  { word: 'PHARMACY', board: 0x1f7a4d, ink: 0xf3efe2 },
+  { word: 'CAFE', board: 0x6b3a24, ink: 0xf6d99a },
+  { word: 'DELI', board: 0xd9a23a, ink: 0x3a2412 },
+  { word: 'CINEMA', board: 0xa82330, ink: 0xf8e3a6 },
+  { word: 'FLOWERS', board: 0xb8437a, ink: 0xf7efe6 },
+  { word: 'BOOKS', board: 0x27486f, ink: 0xf2ead6 },
+  { word: 'SHOES', board: 0x2d2f36, ink: 0xe9c46a },
+  { word: 'BAKERY', board: 0xe5d3ae, ink: 0x7a2e1c },
+  { word: 'HOTEL', board: 0x7a1f2b, ink: 0xf4e7c8 },
+  { word: 'GROCERY', board: 0x2f6f8f, ink: 0xf3efe2 },
+  { word: 'OPTICIAN', board: 0x1d6d74, ink: 0xf0f3e8 },
+  { word: 'REPAIRS', board: 0xd8692a, ink: 0x23180f },
+  { word: 'THEATER', board: 0x4a2a63, ink: 0xf3d98c },
+  { word: 'FURNITURE', board: 0x53683a, ink: 0xf1ead4 },
+  { word: 'WATCHES', board: 0x20344a, ink: 0xe8d08a },
+  { word: 'MUSIC', board: 0xc23b2c, ink: 0xf6efdf },
+  { word: 'SEAFOOD', board: 0x3b87a6, ink: 0xf4f1e4 },
+  { word: 'TOYS', board: 0xe0b32c, ink: 0x8c2330 },
 ]);
 /** The word on the footbridge. */
-export const CENTER = Object.freeze({ word: 'ЦЕНТР', board: 0x1f4f9c, ink: 0xf2f3ee });
+export const CENTER = Object.freeze({ word: 'DOWNTOWN', board: 0x1f4f9c, ink: 0xf2f3ee });
 
 /** @type {Readonly<Record<Facade, { colors: number[], floors: [number, number], pitch: number }>>} */
 const FACADES = Object.freeze({
