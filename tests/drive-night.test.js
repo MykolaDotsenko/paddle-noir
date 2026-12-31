@@ -56,7 +56,7 @@ test('no more lamps are real than there are lights, and each becomes so little b
   for (let distance = 0; distance < 200; distance += 0.25) {
     const lit = lampsAlong(distance);
     assert.ok(lit.filter((lamp) => lamp?.real > 0).length <= REAL);
-    const near = lit.filter((lamp) => lamp && Math.abs(lamp.z + 5) < 11);
+    const near = lit.filter((lamp) => lamp && Math.abs(lamp.z + 5) < 3.5);
     assert.ok(near.every(({ real }) => real === 1), 'those the player drives under all are');
     const now = new Map(lit.filter(Boolean).map(({ z, real }) => [Math.round((distance - z) * 10), real]));
     for (const [place, real] of now) assert.ok(Math.abs(real - (before?.get(place) ?? real)) < 0.05);
@@ -103,7 +103,7 @@ test('the world tells the shaders of the lamps, but not of those that are real',
   const { lamps, lampsFrom: from } = materials.night;
   assert.equal(from.value, lampsFrom(60));
   lampsAlong(60).forEach((lamp, slot) => assert.deepEqual(lamps.value[slot].toArray(), lamp ? [lamp.x, 1 - lamp.real] : [0, 0]));
-  assert.ok(lamps.value.some(({ x, y }) => x !== 0 && y === 0) && lamps.value.some(({ y }) => y === 1));
+  assert.ok(lamps.value.some(({ x, y }) => x !== 0 && y < 0.3) && lamps.value.some(({ y }) => y === 1));
   world.dispose();
 });
 

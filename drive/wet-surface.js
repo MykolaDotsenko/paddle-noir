@@ -131,21 +131,28 @@ void make(vec3 paint) {
 /** What a car mirrors of the street, in place of the sky that three would have it mirror. */
 export const AROUND = /* glsl */ `
 uniform samplerCube around;
-uniform vec3 aroundAt[6];
+uniform samplerCube aroundToo;
+uniform float aroundMix;
+uniform vec3 aroundAt[12];
 uniform float aroundOn;
+
+/** From where a map was taken, the way to a spot on the street. */
+vec3 lookFrom(int map, vec3 spot) {
+  vec3 to = spot - aroundAt[map + 4];
+  vec3 size = abs(to);
+  int face = size.x > size.y && size.x > size.z ? (to.x > 0.0 ? 0 : 1) : (size.y > size.z ? (to.y > 0.0 ? 2 : 3) : (to.z > 0.0 ? 4 : 5));
+  return spot - aroundAt[map + face];
+}
 
 vec3 streetFrom(vec3 from, vec3 way, float rough, vec3 otherwise) {
   // The street is a trough: its floor, a wall to either side, and no lid.
   vec3 left = vec3(((way.x > 0.0 ? ${FACE.toFixed(2)} : -${FACE.toFixed(2)}) - from.x) / (abs(way.x) < 1e-4 ? 1e-4 : way.x), way.y < -1e-4 ? -from.y / way.y : 1e4, 0.0);
   vec3 spot = from + way * clamp(min(left.x, left.y), 0.05, 90.0);
-  vec3 to = spot - aroundAt[4];
-  vec3 size = abs(to);
-  int face = size.x > size.y && size.x > size.z ? (to.x > 0.0 ? 0 : 1) : (size.y > size.z ? (to.y > 0.0 ? 2 : 3) : (to.z > 0.0 ? 4 : 5));
-  vec3 seen = textureLod(around, spot - aroundAt[face], rough * 7.0).rgb;
+  vec3 seen = mix(textureLod(around, lookFrom(0, spot), rough * 7.0).rgb, textureLod(aroundToo, lookFrom(6, spot), rough * 7.0).rgb, aroundMix);
   // Brighter than it is, as an eye that looks for it sees it.
   seen *= 1.5;
-  // Far from where it was taken it is no longer what a car there would see.
-  float near = 1.0 - smoothstep(18.0, 45.0, length(from.xz - aroundAt[4].xz));
+  // Far from the player's car it is no longer what a car there would see.
+  float near = 1.0 - smoothstep(18.0, 45.0, length(from.xz));
   return mix(otherwise, seen, near * aroundOn);
 }
 `;

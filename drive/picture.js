@@ -5,6 +5,7 @@ import { createMaterials, disposeMaterials, MATERIAL_STEPS } from './materials.j
 import { createPost, POST_STEPS } from './post.js';
 import { EASES } from './pace.js';
 import { ready } from './stages.js';
+import { Stopwatch } from './stopwatch.js';
 import { createWorld, WORLD_STEPS } from './world.js';
 
 /**
@@ -54,6 +55,7 @@ export class Picture {
     this.eyeX = 0;
     /** What the last frame took of the graphics card, all its passes together. */
     this.cost = { calls: 0, triangles: 0 };
+    this.watch = new Stopwatch(renderer);
     renderer.info.autoReset = false;
 
     // A shader that does not compile is only logged, and what it paints goes missing. Here it counts as a failure.
@@ -116,7 +118,7 @@ export class Picture {
     parts.materials = makers.createMaterials(stage, this.host);
     parts.light = makers.createLight(stage, scene, renderer);
     parts.world = makers.createWorld(stage, scene, parts.materials);
-    parts.post = makers.createPost(stage, { renderer, scene, camera, materials: parts.materials, world: parts.world, still: this.host.still });
+    parts.post = makers.createPost(stage, { renderer, scene, camera, materials: parts.materials, world: parts.world, time: this.watch.time, still: this.host.still });
     this.eased = EASES[0];
     this.resize(size.width, size.height, size.ratio);
   }
@@ -146,6 +148,7 @@ export class Picture {
   /** @param {number} width @param {number} height @param {number} ratio device pixels to a CSS pixel */
   resize(width, height, ratio) {
     this.size = { width, height, ratio };
+    this.watch.clear();
     const drawn = ratio * this.eased.sharp;
     this.renderer.setPixelRatio(drawn);
     this.renderer.setSize(width, height, false);

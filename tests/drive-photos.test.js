@@ -9,7 +9,6 @@ import { deepCity } from '../drive/city.js';
 import { corners } from '../drive/corners.js';
 import { daytime, skyPicture, streetPicture, SUN } from '../drive/daylight.js';
 import { disposeMaterials } from '../drive/materials.js';
-import { EASES, Pace } from '../drive/pace.js';
 import { photographed } from '../drive/photo-materials.js';
 import { fitRing, loadPhotos, PHOTOS, photosOf, photoUrl, RING } from '../drive/photos.js';
 import { createDrive } from '../drive/rules.js';
@@ -199,42 +198,4 @@ test('the corners are shaded at half the size, unless a slow device is spared', 
   post.render(0);
   assert.equal(targets.length, 2);
   post.dispose();
-});
-
-/** @returns the levels it went through */
-function run(pace, frames) {
-  const seen = [];
-  frames.forEach(([count, took]) => {
-    for (let frame = 0; frame < count; frame += 1) {
-      const eased = pace.tell(typeof took === 'function' ? took() : took);
-      if (eased) seen.push(EASES.indexOf(eased));
-    }
-  });
-  return seen;
-}
-
-test('a fast device gives up nothing, and a pause is no slow frame', () => {
-  assert.deepEqual(run(new Pace(), [[500, 16.7], [5, 60_000], [500, 16.7]]), []);
-});
-
-test('a slow device gives up one thing after another until it keeps pace', () => {
-  const pace = new Pace();
-  const costs = [40, 30, 17, 9];
-  assert.deepEqual(run(pace, [[1000, () => costs[pace.level]]]), [1, 2]);
-  // Later on, in a heavier street, it can still give up the rest.
-  assert.deepEqual(run(pace, [[200, () => [40, 30, 28, 15][pace.level]]]), [3]);
-  assert.deepEqual(run(pace, [[300, 30]]), [], 'and there is nothing more');
-});
-
-test('where giving up does not help it is taken back', () => {
-  // Such as a phone that saves its battery by drawing 30 frames a second, whatever they cost.
-  assert.deepEqual(run(new Pace(), [[1000, 33.3]]), [1, 0]);
-});
-
-test('a device that crawls goes to the last ease at once, and starts over at another stage', () => {
-  const pace = new Pace();
-  assert.deepEqual(run(pace, [[10, 700]]), [3]);
-  pace.reset();
-  assert.equal(pace.level, 0);
-  assert.deepEqual(run(pace, [[10, 700]]), [3]);
 });

@@ -23,9 +23,9 @@ const ROOM = BLOCK / APART;
 const SEEN = 4;
 export const SLOTS = SEEN * ROOM;
 /** How many real lights there are. */
-export const REAL = 4;
+export const REAL = 2;
 /** They are those nearest to a point this far before the car, where the player looks. */
-const LOOK = 10;
+const LOOK = 5;
 
 /** What a lamp gives: how high it hangs, its color, its strength in candelas, and half the angle of its cone. */
 export const BULB = Object.freeze({ high: 8.42, x: HALF_ROAD + 0.75 - 2.3, color: Object.freeze(/** @type {const} */ ([1, 0.67, 0.36])), power: 270, cone: 1.08 });
@@ -53,7 +53,7 @@ export function lampsAlong(distance) {
     }
 
     const z = from - slot * APART;
-    // The fifth nearest is never closer than two spaces, so no more than four are real at once.
-    return { x: (step % 2 === 0 ? 1 : -1) * BULB.x, z, real: smooth((2 - Math.abs(z + LOOK) / APART) / 0.7) };
+    // The third nearest is never closer than one space, so no more than two are real at once.
+    return { x: (step % 2 === 0 ? 1 : -1) * BULB.x, z, real: smooth((REAL / 2 - Math.abs(z + LOOK) / APART) / 0.7) };
   });
 }

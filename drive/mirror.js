@@ -1,6 +1,7 @@
 import { DepthTexture, HalfFloatType, LinearFilter, Matrix4, PerspectiveCamera, UnsignedIntType, Vector4, WebGLRenderTarget } from 'three';
 
 import { pass, screen } from './screen.js';
+import { untimed } from './stopwatch.js';
 
 /**
  * The road as a mirror. The camera is put as far under the road as it stands above it, and what
@@ -10,6 +11,7 @@ import { pass, screen } from './screen.js';
  * higher above the road a thing is. Where a wheel touches the ground both are sharp.
  *
  * @import { Scene, WebGLRenderer } from 'three'
+ * @import { Timed } from './stopwatch.js'
  * @import { Wet } from './wet.js'
  */
 
@@ -66,8 +68,8 @@ export function turnOver(eye, under) {
   under.projectionMatrixInverse.copy(under.projectionMatrix).invert();
 }
 
-/** @param {{ renderer: WebGLRenderer, scene: Scene, camera: PerspectiveCamera, wet: Wet }} view */
-export function mirror({ renderer, scene, camera, wet }) {
+/** @param {{ renderer: WebGLRenderer, scene: Scene, camera: PerspectiveCamera, wet: Wet, time?: Timed }} view */
+export function mirror({ renderer, scene, camera, wet, time = untimed }) {
   const depth = new DepthTexture(1, 1, UnsignedIntType);
   const smooth = { type: HalfFloatType, magFilter: LinearFilter, minFilter: LinearFilter };
   const clear = new WebGLRenderTarget(1, 1, { ...smooth, samples: 4, depthTexture: depth });
@@ -91,10 +93,14 @@ export function mirror({ renderer, scene, camera, wet }) {
       wet.mirror.value = null;
       wet.streaks.value = null;
       turnOver(camera, under);
-      renderer.setRenderTarget(clear);
-      renderer.render(scene, under);
-      run(steps[0], once);
-      run(steps[1], twice);
+      time('Road mirror', () => {
+        renderer.setRenderTarget(clear);
+        renderer.render(scene, under);
+      });
+      time('Mirror streaks', () => {
+        run(steps[0], once);
+        run(steps[1], twice);
+      });
       wet.mirrorFrom.value.multiplyMatrices(TO_TEXTURE, under.projectionMatrix).multiply(under.matrixWorldInverse);
       wet.mirror.value = clear.texture;
       wet.streaks.value = twice.texture;

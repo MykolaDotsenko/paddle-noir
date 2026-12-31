@@ -6,14 +6,16 @@ import { Panel } from './panel.js';
 import { Picture, TABLES } from './picture.js';
 import { advance, createDrive } from './rules.js';
 import { LAST_STAGE } from './stages.js';
+import { Times } from './times.js';
 
 // The composition root: the only file here that touches the browser's globals.
 
 const canvas = /** @type {HTMLCanvasElement} */ (document.querySelector('[data-road]'));
 const panel = new Panel(document, TABLES, choose);
-const controls = new Controls({ window, road: canvas, onStage: choose });
+const controls = new Controls({ window, road: canvas, onStage: choose, onTimes: () => times?.toggle() });
 const drive = createDrive(Math.random);
 const picture = start();
+const times = picture && new Times(document, picture.watch);
 const pace = new Pace();
 /** `?quality=full` keeps every pixel however slow it gets, for pictures of the game. */
 const full = new URL(window.location.href).searchParams.get('quality') === 'full';
@@ -97,7 +99,8 @@ if (picture) {
     const seconds = Math.min(0.1, took / 1000);
     last = now;
     const intent = controls.read();
-    const eased = full ? null : pace.tell(took);
+    // Nor is a frame to be judged that the table of times holds up.
+    const eased = full || picture.watch.slows ? null : pace.tell(took);
 
     if (eased) {
       picture.ease(eased);
@@ -109,7 +112,8 @@ if (picture) {
       }
     }
 
-    picture.draw(drive, intent.throttle < 0, seconds);
+    picture.watch.run(() => picture.draw(drive, intent.throttle < 0, seconds));
     panel.update(drive, picture.cost, seconds);
+    times?.update(took, picture.eased);
   });
 }

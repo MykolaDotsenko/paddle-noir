@@ -155,6 +155,8 @@ const requiredFiles = [
   'drive/lens.js',
   'drive/downpour.js',
   'drive/film.js',
+  'drive/stopwatch.js',
+  'drive/times.js',
   'drive/textures/SOURCES.md',
   'drive/textures/brick-color.jpg',
   'drive/textures/brick-relief.jpg',

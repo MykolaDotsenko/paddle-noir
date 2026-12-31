@@ -21,7 +21,12 @@
         <div class="stages" role="group" aria-label="Graphics stage" data-stages></div>
       </div>
       <p class="news" role="status" data-news></p>
-      <p class="cost" data-cost></p>
+      <table class="times" id="times" data-times hidden>
+        <caption data-times-head></caption>
+        <thead><tr><th scope="col">Pass</th><th scope="col">ms</th><th scope="col">share</th><th scope="col">calls</th></tr></thead>
+        <tbody data-times-body></tbody>
+      </table>
+      <button class="cost" type="button" title="Time of each pass (T)" aria-controls="times" aria-expanded="false" data-cost></button>
       <div class="dials">
         <p class="dial"><strong data-speed>0</strong> <span>km/h</span></p>
         <p class="dial dial--right"><strong data-overtaken>0</strong> <span>overtaken</span> <em data-streak></em></p>

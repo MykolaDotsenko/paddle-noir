@@ -1,4 +1,5 @@
 import { later, stepFor } from './stages.js';
+import { untimed } from './stopwatch.js';
 
 /**
  * What happens to the picture between the scene and the screen.
@@ -6,6 +7,7 @@ import { later, stepFor } from './stages.js';
  * @import { Camera, Scene, WebGLRenderer } from 'three'
  * @import { Materials } from './materials.js'
  * @import { Drive } from './rules.js'
+ * @import { Timed } from './stopwatch.js'
  * @import { World } from './world.js'
  *
  * @typedef {object} View
@@ -14,6 +16,7 @@ import { later, stepFor } from './stages.js';
  * @property {Camera} camera
  * @property {Materials} materials
  * @property {World} world
+ * @property {Timed} [time] what minds the time of each pass
  * @property {boolean} [still] whether the player has asked for less motion
  *
  * @typedef {object} Post
@@ -24,8 +27,8 @@ import { later, stepFor } from './stages.js';
  */
 
 /** Nothing: the scene straight to the screen. @param {View} view @returns {Post} */
-const straight = ({ renderer, scene, camera }) => ({
-  render: () => renderer.render(scene, camera),
+const straight = ({ renderer, scene, camera, time = untimed }) => ({
+  render: () => time('Street', () => renderer.render(scene, camera)),
   resize() {},
   dispose() {},
 });

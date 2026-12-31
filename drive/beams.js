@@ -6,6 +6,7 @@ import { BULB } from './lamps.js';
 import { corners } from './corners.js';
 import { lens } from './lens.js';
 import { pass, screen } from './screen.js';
+import { untimed } from './stopwatch.js';
 import { wetStreet } from './wet.js';
 
 /**
@@ -90,7 +91,7 @@ void main() {
 }`;
 
 /** @param {View} view */
-export function beams({ renderer, camera, materials: { storm, night, wet, textures } }) {
+export function beams({ renderer, camera, materials: { storm, night, wet, textures }, time = untimed }) {
   const noise = textures?.[0];
 
   if (!storm || !night || !wet || !noise) {
@@ -129,12 +130,14 @@ export function beams({ renderer, camera, materials: { storm, night, wet, textur
       uniforms.gone.value = drive.distance % ROUND;
       // The golden ratio: each frame the starts lie in between those of the last ones.
       uniforms.turn.value = (uniforms.turn.value + 0.618034) % 1;
-      run(steps.march, rough);
-      run(steps.smooth, fine);
-      run(steps.wider, rough);
+      time('Light in the air', () => {
+        run(steps.march, rough);
+        run(steps.smooth, fine);
+        run(steps.wider, rough);
+      });
 
       if (!dry) {
-        run(steps.lens, drops);
+        time('Drops on the lens', () => run(steps.lens, drops));
       }
     },
     /** @param {number} width @param {number} height of the picture, in pixels */
