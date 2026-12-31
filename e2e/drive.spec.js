@@ -78,6 +78,57 @@ test('stage 1 is a whole city in a few dozen draw calls', async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
+test('sound and music are heard after the first touch, and stay off once they are off', async ({ page }) => {
+  const errors = listen(page);
+  await page.addInitScript(() => {
+    const { AudioContext } = window;
+    window.AudioContext = class extends AudioContext {
+      constructor(...given) {
+        super(...given);
+        window.heard = this.createAnalyser();
+      }
+
+      createDynamicsCompressor() {
+        const limiter = super.createDynamicsCompressor();
+        limiter.connect(window.heard);
+        return limiter;
+      }
+    };
+  });
+  await page.goto('/drive/');
+  const button = (name) => page.getByRole('button', { name, exact: true });
+  const loud = () => page.evaluate(() => {
+    const samples = new Float32Array(2048);
+    window.heard?.getFloatTimeDomainData(samples);
+    return Math.max(...samples.map(Math.abs));
+  });
+  expect(await loud()).toBe(0);
+  await page.keyboard.press('KeyA');
+  await expect.poll(loud, SLOWLY).toBeGreaterThan(0.02);
+
+  await button('Next song').click();
+  await expect(news(page)).toContainText('♪');
+  await button('Music').click();
+  await expect(button('Music')).toHaveAttribute('aria-pressed', 'false');
+  await page.keyboard.press('KeyQ');
+  await expect(button('Sound effects')).toHaveAttribute('aria-pressed', 'false');
+  await expect(news(page)).toContainText('Sound effects off');
+  await expect.poll(loud, SLOWLY).toBeLessThan(0.002);
+
+  await page.reload();
+  await expect(button('Music')).toHaveAttribute('aria-pressed', 'false');
+  await expect(button('Sound effects')).toHaveAttribute('aria-pressed', 'false');
+  expect(errors).toEqual([]);
+});
+
+test('without its sound the drive goes on', async ({ page }) => {
+  await page.route('**/drive/band.js', (route) => route.fulfill({ contentType: 'text/javascript', body: 'export const Band = {{{' }));
+  await page.goto('/drive/');
+  await expect(page.locator('[data-tunes]')).toBeHidden();
+  await page.keyboard.press('KeyA');
+  await expect(street(page)).toHaveAttribute('data-lane', '1');
+});
+
 test('a stage whose file is broken falls back to stage 0', async ({ page }) => {
   await page.route('**/drive/city.js', (route) => route.fulfill({ contentType: 'text/javascript', body: 'export const city = {{{' }));
   await page.goto('/drive/');

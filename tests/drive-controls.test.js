@@ -50,6 +50,20 @@ test('a held key changes one lane, and no more than two wait their turn', () => 
   assert.deepEqual([1, 2, 3].map(() => controls.read().shift), [1, 1, 0]);
 });
 
+test('T, Q, M and N ask for what is beside the drive, once to a press', () => {
+  const wishes = [];
+  const window = new EventTarget();
+  const controls = new Controls({ window, road: new EventTarget(), onStage: () => {}, onWish: (wish) => wishes.push(wish) });
+
+  for (const code of ['KeyT', 'KeyQ', 'KeyM', 'KeyN']) {
+    window.dispatchEvent(Object.assign(new Event('keydown'), { code }));
+    window.dispatchEvent(Object.assign(new Event('keydown'), { code, repeat: true }));
+  }
+
+  assert.deepEqual(wishes, ['times', 'sound', 'music', 'next']);
+  assert.deepEqual(controls.read(), { throttle: 0, shift: 0 });
+});
+
 test('digits 0 to 6 choose the stage; others and shortcuts do nothing', () => {
   const { stages, controls, key } = setUp();
   ['Digit0', 'Digit6', 'Numpad3', 'Digit7'].forEach((code) => key(code));

@@ -54,7 +54,25 @@ body {
 .stage { flex: 1 1 0; min-width: 0; padding: 0; background: none; }
 .stage[aria-pressed="true"] { color: #14181d; background: #ffd24a; }
 
-.back:focus-visible, .stage:focus-visible, .cost:focus-visible { outline: 3px solid #ffd24a; outline-offset: -3px; }
+/* Down the right side, clear of the news in the middle. */
+.tunes {
+  position: absolute;
+  top: calc(max(10px, env(safe-area-inset-top)) + 56px);
+  right: max(12px, env(safe-area-inset-right));
+  border-radius: 14px;
+  background: var(--plate);
+  overflow: hidden;
+}
+
+.tunes[hidden] { display: none; }
+.tune { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; color: var(--ink); background: none; cursor: pointer; }
+.tune svg { width: 24px; height: 24px; fill: none; stroke: currentcolor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.tune .solid { fill: currentcolor; }
+.tune .off, .tune[aria-pressed="false"] .on { display: none; }
+.tune[aria-pressed="false"] { opacity: 0.6; }
+.tune[aria-pressed="false"] .off { display: inline; stroke: #ff8d7a; }
+
+.back:focus-visible, .stage:focus-visible, .tune:focus-visible, .cost:focus-visible { outline: 3px solid #ffd24a; outline-offset: -3px; }
 .stage[aria-pressed="true"]:focus-visible { outline-color: #14181d; }
 
 .news {
@@ -62,7 +80,7 @@ body {
   top: calc(max(10px, env(safe-area-inset-top)) + 56px);
   left: 50%;
   width: max-content;
-  max-width: calc(100% - 24px);
+  max-width: calc(100% - 136px);
   padding: 9px 14px;
   border-radius: 12px;
   text-align: center;

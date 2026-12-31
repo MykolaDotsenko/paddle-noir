@@ -12,11 +12,15 @@ import { Times } from './times.js';
 
 const canvas = /** @type {HTMLCanvasElement} */ (document.querySelector('[data-road]'));
 const panel = new Panel(document, TABLES, choose);
-const controls = new Controls({ window, road: canvas, onStage: choose, onTimes: () => times?.toggle() });
+const controls = new Controls({ window, road: canvas, onStage: choose, onWish: wish });
 const drive = createDrive(Math.random);
 const picture = start();
 const times = picture && new Times(document, picture.watch);
 const pace = new Pace();
+/** @type {import('./sound.js').Sound | null} */
+let sound = null;
+/** @type {import('./switches.js').Switches | null} */
+let switches = null;
 /** `?quality=full` keeps every pixel however slow it gets, for pictures of the game. */
 const full = new URL(window.location.href).searchParams.get('quality') === 'full';
 
@@ -58,6 +62,66 @@ function settle() {
   }
 }
 
+/** What is heard is not needed to drive: should it not load, or fail, only the sound is lost. */
+async function listen() {
+  let touched = false;
+
+  // A press counts for some browsers, the finger's lift for others. The first may come before the sound has loaded.
+  for (const act of ['keydown', 'pointerdown', 'pointerup']) {
+    window.addEventListener(act, () => {
+      touched = true;
+      sound?.wake();
+    });
+  }
+
+  try {
+    const [{ Sound }, { Switches }, { LocalPreferences }] = await Promise.all([import('./sound.js'), import('./switches.js'), import('../src/adapters/local-preferences.js')]);
+    const choices = new LocalPreferences(window);
+    choices.connect();
+    const made = new Sound({
+      open: 'AudioContext' in window ? () => new window.AudioContext({ latencyHint: 'balanced' }) : null,
+      hire: () => new window.Worker(new URL('bakery-worker.js', import.meta.url), { type: 'module' }),
+      later: (work) => window.setTimeout(work, 30),
+      choices,
+      random: Math.random,
+      onSong: (name) => panel.say(`♪ ${name}`),
+      onError: silence,
+    });
+    sound = made;
+    switches = new Switches(document, choices, wish);
+    // Switched in another tab; the choices have heard of it by now.
+    window.addEventListener('storage', () => switches?.show());
+
+    if (touched) {
+      made.wake();
+    }
+
+    document.addEventListener('visibilitychange', () => made.hide(document.hidden));
+  } catch (error) {
+    silence(error);
+  }
+}
+
+/** @param {unknown} error */
+function silence(error) {
+  console.error('The sound failed', error);
+  /** @type {HTMLElement} */ (document.querySelector('[data-tunes]')).hidden = true;
+}
+
+/** @param {import('./controls.js').Wish} what */
+function wish(what) {
+  if (what === 'times') {
+    times?.toggle();
+  } else if (what === 'next') {
+    sound?.skip();
+  } else if (sound) {
+    const on = sound.toggle(what);
+    panel.say(`${what === 'sound' ? 'Sound effects' : 'Music'} ${on ? 'on' : 'off'}`);
+  }
+
+  switches?.show();
+}
+
 /** @param {number} stage */
 async function choose(stage) {
   // The textures of a stage may take a while over a slow line; the drive goes on meanwhile.
@@ -92,6 +156,7 @@ if (picture) {
   // A phone may take the graphics away; stage 0 asks the least of it when they come back.
   canvas.addEventListener('webglcontextrestored', () => choose(0));
 
+  listen();
   let last = 0;
   picture.renderer.setAnimationLoop((now) => {
     // After a pause, such as another tab, the drive goes on from where it was.
@@ -106,12 +171,15 @@ if (picture) {
       picture.ease(eased);
     }
 
-    for (const event of advance(drive, seconds, intent)) {
+    const events = advance(drive, seconds, intent);
+
+    for (const event of events) {
       if (event.type === 'bump') {
         panel.say('Bump! Overtake from another lane');
       }
     }
 
+    sound?.update(drive, intent, events, picture.stage, seconds);
     picture.watch.run(() => picture.draw(drive, intent.throttle < 0, seconds));
     panel.update(drive, picture.cost, seconds);
     times?.update(took, picture.eased);
