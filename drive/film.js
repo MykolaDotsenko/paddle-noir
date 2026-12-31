@@ -36,6 +36,7 @@ uniform mat4 onto;
 uniform vec2 size;
 uniform float fine;
 uniform float frame;
+uniform float lift;
 uniform float speed;
 uniform vec4 movers[${MOVERS}];
 
@@ -47,6 +48,8 @@ vec3 place(vec2 uv) {
 bool within(vec3 at, vec4 car) {
   return abs(at.x - car.x) < 1.2 && abs(at.z - car.y) < car.z && at.y > 0.07 && at.y < 2.5;
 }
+/** The player's own car, which may be in the air. */
+bool own(vec3 at) { return within(at - vec3(0.0, lift, 0.0), movers[0]); }
 
 float hash(vec2 p) {
   vec3 q = fract(vec3(p.xyx) * 0.1031);
@@ -68,7 +71,8 @@ vec3 look(vec2 uv, vec2 split) {
 vec3 smeared(vec2 split) {
   vec3 at = place(vUv);
   float pace = speed;
-  for (int car = 0; car < ${MOVERS}; car++) {
+  if (own(at)) { pace = 0.0; }
+  else for (int car = 1; car < ${MOVERS}; car++) {
     if (within(at, movers[car])) { pace = movers[car].w; break; }
   }
   // How a step along the street moves this spot over the picture.
@@ -84,7 +88,7 @@ vec3 smeared(vec2 split) {
   for (int tap = 0; tap < ${TAPS}; tap++) {
     vec2 uv = vUv + way * ((float(tap) + start) / ${TAPS.toFixed(1)} - 0.5);
     // The player's car and the drops do not run into the street behind them.
-    float part = within(place(uv), movers[0]) ? 0.0 : 1.0 - texture2D(drops, uv).z * deep;
+    float part = own(place(uv)) ? 0.0 : 1.0 - texture2D(drops, uv).z * deep;
     sum += vec4(look(uv, split), 1.0) * part;
   }
   return sum.rgb / sum.w;
@@ -139,7 +143,7 @@ export function film({ renderer, camera, still = false }) {
   const step = pass(FILM, {
     picture: { value: picture.texture }, depth: { value: /** @type {Texture | null} */ (null) }, drops: { value: /** @type {Texture | null} */ (null) }, deep: { value: 1 },
     back: { value: eye.projectionMatrixInverse }, toWorld: { value: eye.matrixWorld }, onto: { value: onto }, size: { value: new Vector2(1, 1) },
-    fine: { value: 1 }, frame: { value: 0 }, speed: { value: 0 }, movers: { value: movers },
+    fine: { value: 1 }, frame: { value: 0 }, lift: { value: 0 }, speed: { value: 0 }, movers: { value: movers },
   }, true);
   const { run, dispose } = screen(renderer);
 
@@ -147,13 +151,14 @@ export function film({ renderer, camera, still = false }) {
     /** What the street is to be drawn into, its lights as strong as they are. */
     picture,
     /** @param {{ depth: Texture, drops: Texture | null }} seen @param {Drive} drive @param {boolean} spare whether to leave out the smear */
-    render({ depth, drops }, { x, distance, speed, cars }, spare) {
+    render({ depth, drops }, { x, up, distance, speed, cars }, spare) {
       const { uniforms } = step;
       const open = spare || still ? 0 : OPEN;
       uniforms.depth.value = depth;
       uniforms.drops.value = drops;
       uniforms.deep.value = spare ? 0 : 1;
       uniforms.speed.value = speed * open;
+      uniforms.lift.value = up;
       // Someone who asks for less motion gets a grain that stands still.
       uniforms.frame.value = still ? 0 : (uniforms.frame.value + 1) % 64;
       onto.multiplyMatrices(eye.projectionMatrix, eye.matrixWorldInverse);

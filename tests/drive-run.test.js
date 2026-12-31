@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { BRINK, createDrive, EASY, laneX, PACE, ROAD } from '../drive/rules.js';
-import { CHAIN, DARED, LEG, legAt, LEGS, Run, START, TURBO, worth } from '../drive/run.js';
+import { CHAIN, CLOCK, DARED, LEG, legAt, LEGS, Run, START, NITRO, worth } from '../drive/run.js';
 import { nextRandom } from '../src/domain/random.js';
 
 const FRAME = 1 / 60;
@@ -26,6 +26,8 @@ function setUp(cars = [], { best = 0, on = true } = {}) {
   if (on) {
     run.go(FRAME, { throttle: 1, shift: 0 });
   }
+
+  drive.items = [];
 
   drive.cars = cars.map(({ lane, ahead, speed = 14 }, id) => ({ id, kind: 'car', paint: 0, lane, x: laneX(lane), z: drive.distance + ahead, speed, pace: speed, passed: false, signal: 0, wait: 0, brink: Infinity }));
   return { drive, run };
@@ -74,7 +76,7 @@ test('each gate gives less than the one before, but there is always something', 
     return go(run, FRAME, { throttle: 1, shift: 0 }).find(({ type }) => type === 'gate').seconds;
   });
   assert.ok(given.every((seconds, at) => at === 0 || seconds <= given[at - 1]));
-  assert.ok(given[0] > given.at(-1) && given.at(-1) >= 10);
+  assert.ok(given[0] > given.at(-1) && given.at(-1) >= 8);
 });
 
 test('the last seconds tick; then the run is over and the car drives itself', () => {
@@ -114,6 +116,130 @@ test('one may just cruise, with no clock and no gates', () => {
   assert.ok(drive.speed > PACE.cruise, 'and still drives by hand');
 });
 
+const lying = (drive, kind, ahead, lane = drive.lane) => drive.items.push({ kind, lane, z: drive.distance + ahead });
+
+test('what lies on the road is taken by driving over it: nitro, a shield, seconds', () => {
+  const { run, drive } = setUp();
+  run.nitro = 0;
+  lying(drive, 'nitro', 10);
+  lying(drive, 'shield', 20);
+  lying(drive, 'time', 30);
+  lying(drive, 'time', 15, 0);
+  const events = go(run, 1, { throttle: 1, shift: 0 });
+  assert.deepEqual(events.filter(({ type }) => type === 'take').map(({ kind }) => kind), ['nitro', 'shield', 'time']);
+  assert.ok(Math.abs(run.nitro - NITRO.can) < 1e-9 && drive.shield);
+  assert.ok(Math.abs(run.clock - START - CLOCK + 1) < 0.1);
+  assert.equal(drive.items.length, 0, 'what is behind is gone too');
+});
+
+test('a jump flies over the traffic, and tells how many it went over', () => {
+  const { run, drive } = setUp([{ lane: 1, ahead: 22 }, { lane: 1, ahead: 34, speed: 13 }]);
+  lying(drive, 'jump', 4);
+  let highest = 0;
+  const events = [];
+
+  for (let frame = 0; frame < 240 && (frame < 5 || drive.up > 0); frame += 1) {
+    events.push(...run.go(FRAME, { throttle: 1, shift: 0 }));
+    highest = Math.max(highest, drive.up);
+  }
+
+  assert.ok(highest > 2.4 && highest < 4, `${highest} m`);
+  assert.deepEqual(types(events).filter((type) => type !== 'filled').slice(0, 2), ['jump', 'overtake']);
+  assert.ok(events.find(({ type }) => type === 'overtake').leapt);
+  assert.ok(events.find(({ type }) => type === 'land').over >= 1);
+  assert.ok(!types(events).includes('bump'));
+  assert.deepEqual([drive.up, drive.rise, drive.leapt], [0, 0, 0]);
+});
+
+test('coming down on a roof throws the car up again', () => {
+  const { run, drive } = setUp([{ lane: 1, ahead: 2, speed: PACE.top }]);
+  Object.assign(drive, { up: 1.6, rise: -4 });
+  const events = go(run, 0.3, { throttle: 1, shift: 0 });
+  assert.deepEqual(types(events), ['bounce']);
+  assert.ok(drive.up > 1.5);
+  assert.ok(run.points >= 300);
+});
+
+test('a shield takes one bump, and the car is knocked away', () => {
+  const { run, drive } = setUp([{ lane: 1, ahead: 12 }]);
+  drive.shield = true;
+  drive.streak = 3;
+  const events = go(run, 0.6, { throttle: 1, shift: 0 });
+  assert.deepEqual(events, [{ type: 'smash', id: 0, nitro: false }]);
+  assert.deepEqual([drive.shield, drive.streak, drive.shaken], [false, 4, 0]);
+  assert.ok(drive.speed > PACE.top - 1);
+  const [car] = drive.cars;
+  assert.ok(car.flung.up > 0.5 && Math.abs(car.flung.roll) > 1);
+  go(run, 6, { throttle: 1, shift: 0 });
+  assert.equal(car.flung.up, 0);
+  assert.ok(Math.abs(car.x) <= 8.6 && Math.abs(Math.sin(car.flung.roll / 2)) < 0.01, 'on its wheels again');
+  assert.ok(!drive.cars.includes(car) && drive.cars[0].id === 0, 'and another comes in its place');
+});
+
+test('full nitro clears the way for as long as it burns, some of it does not', () => {
+  for (const [nitro, told] of [[1, 'smash'], [0.6, 'bump']]) {
+    const { run } = setUp([{ lane: 1, ahead: 20 }]);
+    run.nitro = nitro;
+    const events = go(run, 1.2, { throttle: 1, shift: 0 }, { fire: true });
+    assert.deepEqual([events[0].type, events[0].full], ['nitro', nitro === 1]);
+    assert.ok(types(events).includes(told));
+    go(run, NITRO.over, { throttle: 1, shift: 0 });
+    assert.equal(run.drive.smashing, false);
+  }
+});
+
+test('after a bump the car does not run into the same one again by itself, until the driver asks for it', () => {
+  const bumps = (events) => types(events).filter((type) => type === 'bump').length;
+  const { run, drive } = setUp([{ lane: 1, ahead: 12 }]);
+  const flatOut = { throttle: 1, shift: 0 };
+  assert.equal(bumps(go(run, 12, flatOut)), 1, 'however long the throttle holds itself');
+  assert.ok(drive.cars[0].z - drive.distance < 40, 'it stays behind the car');
+  go(run, 0.1, { throttle: 0, shift: 0 });
+  assert.equal(bumps(go(run, 4, flatOut)), 1, 'who lets go and presses again, means it');
+
+  const other = setUp([{ lane: 1, ahead: 12 }]);
+  go(other.run, 3, flatOut);
+  go(other.run, FRAME, { throttle: 1, shift: -1 });
+  assert.equal(bumps(go(other.run, 3, flatOut)), 0);
+  assert.ok(other.drive.speed > PACE.top - 1, 'a change of lane sets it free');
+});
+
+test('a shield and the overdrive guard the sides as well, not the back alone', () => {
+  for (const guard of [{ shield: true }, { smashing: true, nitro: 3 }]) {
+    const { run, drive } = setUp([{ lane: 1, ahead: -3, speed: PACE.top }]);
+    Object.assign(drive, { x: 1.8, speed: PACE.top }, guard);
+    const events = go(run, FRAME, { throttle: 1, shift: 0 });
+    assert.deepEqual(types(events), ['smash']);
+    assert.deepEqual([drive.shaken, drive.shield], [0, false]);
+    assert.ok(drive.speed > PACE.top - 1);
+  }
+});
+
+test('one that comes up from behind does not use up the shield', () => {
+  const { run, drive } = setUp([{ lane: 1, ahead: -4.4, speed: PACE.top }]);
+  Object.assign(drive, { shield: true, speed: PACE.top });
+  assert.deepEqual(types(go(run, FRAME, { throttle: 1, shift: 0 })), []);
+  assert.equal(drive.shield, true);
+});
+
+test('every leg has all of it on the road, never two in a row in one lane, and none once the run is over', () => {
+  for (let seed = 1; seed < 20; seed += 1) {
+    const drive = createDrive(source(seed));
+    const run = new Run(drive);
+    run.start();
+    assert.equal(drive.items.length, 12, 'this leg and the next');
+
+    for (const leg of [drive.items.slice(0, 6), drive.items.slice(6)]) {
+      assert.deepEqual(leg.map(({ kind }) => kind).sort(), ['jump', 'jump', 'nitro', 'nitro', 'shield', 'time']);
+      assert.ok(leg.every(({ lane, z }, at) => at === 0 || (lane !== leg[at - 1].lane && z > leg[at - 1].z + 50)));
+    }
+
+    assert.ok(drive.items[0].z > drive.distance + 30);
+    run.roam();
+    assert.deepEqual(drive.items, []);
+  }
+});
+
 test('leaving the lane at the last moment is a close call; in good time it is not', () => {
   const closing = PACE.top - 14;
   const late = setUp([{ lane: 1, ahead: 4.5 + closing * 0.5 }]);
@@ -124,7 +250,7 @@ test('leaving the lane at the last moment is a close call; in good time it is no
 
   const early = setUp([{ lane: 1, ahead: 4.5 + closing * (BRINK + 0.8) }]);
   assert.deepEqual(types(go(early.run, 2, { throttle: 1, shift: 0 }, { shift: 1 })), ['overtake']);
-  assert.ok(late.run.points > early.run.points && late.run.turbo > early.run.turbo);
+  assert.ok(late.run.points > early.run.points && late.run.nitro > early.run.nitro);
 });
 
 test('two cars passed at once, one on each side, are a needle threaded', () => {
@@ -134,39 +260,40 @@ test('two cars passed at once, one on each side, are a needle threaded', () => {
   assert.deepEqual(types(go(apart.run, 2, { throttle: 1, shift: 0 })), ['overtake', 'overtake']);
 });
 
-test('the turbo needs some of its fill, goes past the top speed, and burns out', () => {
+test('the nitro needs some of its fill, goes past the top speed, and burns out', () => {
   const { run, drive } = setUp();
-  run.turbo = TURBO.least - 0.01;
+  run.nitro = NITRO.least - 0.01;
   assert.deepEqual(run.go(FRAME, { ...IDLE, fire: true }), []);
-  run.turbo = 1;
-  assert.deepEqual(types(run.go(FRAME, { ...IDLE, fire: true })), ['turbo']);
-  assert.equal(run.turbo, 0);
+  run.nitro = 1;
+  assert.deepEqual(types(run.go(FRAME, { ...IDLE, fire: true })), ['nitro']);
+  assert.equal(run.nitro, 0);
   go(run, 2);
-  assert.equal(drive.speed, PACE.turbo);
-  run.turbo = 1;
+  assert.equal(drive.speed, PACE.nitro);
+  run.nitro = 1;
   assert.deepEqual(run.go(FRAME, { ...IDLE, fire: true }), [], 'one at a time');
-  go(run, TURBO.seconds + 3);
-  assert.equal(drive.turbo, 0);
+  go(run, NITRO.seconds + 3);
+  assert.equal(drive.nitro, 0);
   assert.ok(drive.speed < PACE.top);
 });
 
-test('a bump puts the turbo out and takes some of its fill', () => {
+test('a bump puts the nitro out and takes some of its fill', () => {
   const { run, drive } = setUp([{ lane: 1, ahead: 12 }]);
-  run.turbo = 0.5;
-  drive.turbo = 3;
+  run.nitro = 0.5;
+  drive.nitro = 3;
   assert.ok(types(go(run, 1, { throttle: 1, shift: 0 })).includes('bump'));
-  assert.equal(drive.turbo, 0);
-  assert.ok(run.turbo < 0.5);
+  assert.equal(drive.nitro, 0);
+  assert.ok(run.nitro < 0.5);
   assert.equal(run.bumped, true);
 });
 
-test('it is told once that the turbo can be fired', () => {
+test('it is told once that the nitro can be fired, and once that it is full', () => {
   const { run } = setUp();
-  run.turbo = TURBO.least - 0.05;
+  run.nitro = NITRO.least - 0.05;
   const events = [];
   run.fill(0.1, events);
   run.fill(0.1, events);
-  assert.deepEqual(events, [{ type: 'filled' }]);
+  run.fill(1, events);
+  assert.deepEqual(events, [{ type: 'filled', full: false }, { type: 'filled', full: true }]);
 });
 
 test('a dare met gives seconds, once to a leg', () => {

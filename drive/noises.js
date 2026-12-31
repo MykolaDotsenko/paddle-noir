@@ -241,8 +241,8 @@ function zip() {
   }));
 }
 
-/** The turbo: a thump, then a flame that roars and dies down, with a turbine that winds up in it. */
-function turbo() {
+/** The nitro: a thump, then a flame that roars and dies down, with a turbine that winds up in it. */
+function nitro() {
   return shot([75, 76].map((seed) => {
     const random = seeded(seed);
     const [air, thump, one, two] = [pink(random), sine(), saw(random()), saw(random())];
@@ -256,6 +256,28 @@ function turbo() {
       return Math.tanh(1.5 * (flame * loud * 2.2 + thump(42 + 120 * Math.exp(-now * 26)) * Math.exp(-now * 9) + whine(one(note) + two(note * 1.007)) * loud * 0.16));
     });
   }), 0.3);
+}
+
+/** Thrown up by the light: a note that shoots up, with air after it. */
+function spring() {
+  const random = seeded(77);
+  return shot([0, 1].map((ear) => {
+    const [air, low, high] = [white(random), saw(ear * 0.3), sine()];
+    const open = sweeper();
+    return draw(0.75, (now) => {
+      const note = 110 * 2 ** (2.6 * (1 - Math.exp(-now * 7)));
+      const loud = Math.min(1, now / 0.008) * Math.exp(-now * 5);
+      return open(low(note * (1 + ear * 0.004)) * 0.5 + air() * 0.35, 500 + note * 5) * loud + high(note * 2) * loud * 0.4;
+    });
+  }), 0.05);
+}
+
+/** Down again on four wheels: a thump, the springs, and rubber. */
+function landing() {
+  const random = seeded(78);
+  const [low, rub] = [sine(), pink(random)];
+  const dull = filter('low', 900);
+  return shot([draw(0.5, (now) => Math.tanh(1.6 * (low(46 + 90 * Math.exp(-now * 34)) * Math.exp(-now * 10) + dull(rub()) * 1.6 * Math.exp(-now * 16) + 0.3 * low(78) * Math.exp(-Math.abs(now - 0.13) * 30))))]);
 }
 
 /**
@@ -362,8 +384,10 @@ export const NOISES = {
   gear,
   whoosh,
   zip,
-  turbo,
+  nitro,
   tick,
+  spring,
+  landing,
   over,
   gate: bells([69, 73, 76, 81], 0.075, 3.4),
   ready: bells([81, 88], 0.07, 6),

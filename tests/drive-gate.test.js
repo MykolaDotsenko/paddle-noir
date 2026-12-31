@@ -6,6 +6,7 @@ import { Arrows } from '../drive/arrows.js';
 import { Cars } from '../drive/cars.js';
 import { matte } from '../drive/city-materials.js';
 import { Gate } from '../drive/gate.js';
+import { Items } from '../drive/items.js';
 import { createLight } from '../drive/light.js';
 import { createMaterials } from '../drive/materials.js';
 import { Picture } from '../drive/picture.js';
@@ -84,7 +85,7 @@ test('the shader is told of the brakes and the signal in one number', () => {
   assert.deepEqual(told.sort(), [1, 2, 4]);
 });
 
-test('the turbo widens the view and a bump shakes it, unless less motion is asked for', async () => {
+test('the nitro widens the view and a bump shakes it, unless less motion is asked for', async () => {
   const makers = { createMaterials: () => createMaterials(0), createLight, createWorld: (_, ...rest) => createWorld(0, ...rest), createPost };
   const renderer = { debug: {}, shadowMap: {}, info: { render: { calls: 0, triangles: 0 }, reset() {} }, render() {}, setRenderTarget() {}, setPixelRatio() {}, setSize() {} };
 
@@ -93,12 +94,52 @@ test('the turbo widens the view and a bump shakes it, unless less motion is aske
     picture.resize(1200, 700, 1);
     await picture.choose(0);
     const drive = createDrive(() => 0.4);
-    Object.assign(drive, { speed: PACE.turbo, shaken: 1.2 });
+    Object.assign(drive, { speed: PACE.nitro, shaken: 1.2 });
     assert.ok(picture.camera instanceof PerspectiveCamera);
     const seen = [1, 2, 3].map(() => { picture.draw(drive, false, 1 / 60); return picture.camera.position.y; });
     assert.equal(picture.camera.fov > 60, !still);
     assert.equal(new Set(seen).size > 1, !still);
   }
 
-  assert.deepEqual([PACE.cruise, PACE.top, PACE.turbo, 99].map(rush), [0, 0, 1, 1]);
+  assert.deepEqual([PACE.cruise, PACE.top, PACE.nitro, 99].map(rush), [0, 0, 1, 1]);
+});
+
+test('what lies on the road is shown in its lane, by kind, and only what is in sight', () => {
+  const scene = new Scene();
+  const items = new Items(6, scene);
+  const drive = createDrive(() => 0.4);
+  Object.assign(drive, { distance: 100, items: [{ kind: 'nitro', lane: 0, z: 150 }, { kind: 'nitro', lane: 2, z: 180 }, { kind: 'jump', lane: 1, z: 160 }, { kind: 'time', lane: 1, z: 900 }] });
+  items.update(drive);
+  assert.deepEqual(items.rows.map(({ kind, mesh }) => [kind, mesh.visible, mesh.count]), [['nitro', true, 2], ['shield', false, 0], ['time', false, 0], ['jump', true, 1]]);
+  const [first] = items.rows;
+  assert.deepEqual([12, 14].map((at) => +first.mesh.instanceMatrix.array[at].toFixed(3)), [laneX(0), -50]);
+  assert.equal(items.shield.visible, false);
+
+  Object.assign(drive, { items: [], shield: true, x: 1, up: 2 });
+  items.update(drive);
+  assert.ok(items.whole.visible && items.shield.visible);
+  assert.deepEqual([items.shield.position.x, items.shield.position.y > 2], [1, true]);
+  drive.shield = false;
+  items.update(drive);
+  assert.equal(items.whole.visible, false, 'and nothing at all is drawn for nothing');
+  items.dispose();
+});
+
+test('a car in the air is drawn there, at stage 0 and in full, and one knocked away rolls over', () => {
+  const drive = createDrive(() => 0.4);
+  Object.assign(drive, { up: 2, rise: 4 });
+  const flung = { up: 1.5, rise: 0, across: 0, roll: Math.PI, spin: 0 };
+  drive.cars = [{ ...signaling(0, 25), flung }];
+
+  const scene = new Scene();
+  createWorld(0, scene, createMaterials(0)).update(drive, false);
+  const [own, other] = [(thing) => thing.position.z === 0, (thing) => thing.position.z === -25].map((which) => scene.children.find((thing) => thing.type === 'Group' && which(thing)));
+  assert.equal(own.position.y, 2);
+  assert.ok(own.rotation.x > 0, 'nose up on the way up');
+  assert.ok(Math.abs(other.position.y - 2.7) < 1e-9 && other.rotation.z === Math.PI, 'about its middle');
+
+  const cars = new Cars(matte(fakeHost()).city);
+  cars.update(drive, false);
+  const heights = cars.rows.filter(({ mesh }) => mesh.visible).map(({ mesh }) => +mesh.instanceMatrix.array[13].toFixed(3));
+  assert.deepEqual(heights, [2, 2.7]);
 });

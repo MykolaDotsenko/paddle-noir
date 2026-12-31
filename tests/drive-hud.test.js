@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { Hud, tellDare } from '../drive/hud.js';
 import { keepBest, readBest } from '../drive/record.js';
 import { createDrive } from '../drive/rules.js';
-import { LEGS, Run, TURBO } from '../drive/run.js';
+import { LEGS, Run, NITRO } from '../drive/run.js';
 
 function setUp() {
   const parts = new Map();
@@ -29,24 +29,24 @@ function setUp() {
   return { hud, run, find, text, asked, said };
 }
 
-test('the clock, the way to the gate, the dare, the points and the turbo are shown', () => {
+test('the clock, the way to the gate, the dare, the points and the nitro are shown', () => {
   const { hud, run, find, text } = setUp();
   hud.update(run, 0.1);
   assert.equal(text('dare'), 'Move to start');
   assert.equal(find('run').dataset.state, 'ready');
   run.go(1 / 60, { throttle: 1, shift: 0 });
-  Object.assign(run, { clock: 21.3, points: 12345, turbo: 0.5, done: 3 });
+  Object.assign(run, { clock: 21.3, points: 12345, nitro: 0.5, done: 3 });
   run.drive.streak = 5;
   hud.update(run, 0.1);
   assert.deepEqual(['clock', 'points', 'worth', 'dare'].map(text), ['22', '12,345', '×2', 'Overtake 3/8 · +5 s']);
-  assert.ok(find('worth').attributes.has('data-more') && find('turbo').attributes.has('data-ready'));
-  assert.equal(find('turbo').style['--full'], '0.500');
+  assert.ok(find('worth').attributes.has('data-more') && find('nitro').attributes.has('data-ready'));
+  assert.equal(find('nitro').style['--full'], '0.500');
   Object.assign(run, { clock: 9.94, met: true });
-  run.drive.turbo = TURBO.seconds / 4;
+  run.drive.nitro = NITRO.seconds / 4;
   hud.update(run, 0.1);
   assert.deepEqual([text('clock'), text('dare')], ['9.9', 'Dare done · +5 s']);
-  assert.ok(find('run').attributes.has('data-low') && find('turbo').attributes.has('data-burns'));
-  assert.equal(find('turbo').style['--full'], '0.250');
+  assert.ok(find('run').attributes.has('data-low') && find('nitro').attributes.has('data-burns'));
+  assert.equal(find('nitro').style['--full'], '0.250');
 });
 
 test('what goes well is cheered, and the greater takes the place of the lesser', () => {
@@ -60,11 +60,25 @@ test('what goes well is cheered, and the greater takes the place of the lesser',
   hud.update(run, 2);
   assert.equal(find('cheer').names.has('is-up'), false);
 
-  for (const [event, told] of [[{ type: 'thread', points: 300 }, /Threaded/], [{ type: 'turbo' }, /Turbo/], [{ type: 'dare', seconds: 5 }, /Dare done! \+5 s/], [{ type: 'bump' }, /Bump/], [{ type: 'start', leg: 'Downtown' }, /Go!/]]) {
+  for (const [event, told] of [[{ type: 'thread', points: 300 }, /Threaded/], [{ type: 'nitro', full: false }, /Nitro/], [{ type: 'nitro', full: true }, /Overdrive/], [{ type: 'take', kind: 'time' }, /\+3 s/], [{ type: 'jump' }, /Jump/], [{ type: 'bounce' }, /Bounce/], [{ type: 'land', over: 1 }, /Over the top/], [{ type: 'land', over: 3 }, /Over 3 cars/], [{ type: 'smash', nitro: true }, /Smash/], [{ type: 'smash', nitro: false }, /Shield/], [{ type: 'dare', seconds: 5 }, /Dare done! \+5 s/], [{ type: 'bump' }, /Bump/], [{ type: 'start', leg: 'Downtown' }, /Go!/]]) {
     hud.update(run, 2);
     hud.tell([event], run);
     assert.match(text('cheer'), told);
   }
+});
+
+test('full nitro is told, and its button turns gold', () => {
+  const { hud, run, find, said } = setUp();
+  hud.tell([{ type: 'filled', full: false }, { type: 'filled', full: true }, { type: 'land', over: 0 }], run);
+  assert.equal(said.length, 1);
+  run.nitro = 1;
+  hud.update(run, 0.1);
+  assert.ok(find('nitro').attributes.has('data-full'));
+  run.nitro = 0;
+  Object.assign(run.drive, { smashing: true, nitro: NITRO.over / 2 });
+  hud.update(run, 0.1);
+  assert.ok(find('nitro').attributes.has('data-full'));
+  assert.equal(find('nitro').style['--full'], '0.500');
 });
 
 test('a bump tells once a run what to do about it, and nothing when no run is on', () => {
@@ -98,11 +112,11 @@ test('the outcome tells it all, and the way to another run takes the focus a mom
   assert.equal(text('result-best'), 'Change lanes to overtake');
 });
 
-test('the buttons ask for what they say; the turbo at once under a finger, and once', () => {
+test('the buttons ask for what they say; the nitro at once under a finger, and once', () => {
   const { find, asked } = setUp();
-  find('turbo').dispatchEvent(new Event('pointerdown'));
-  find('turbo').dispatchEvent(Object.assign(new Event('click'), { detail: 1 }));
-  find('turbo').dispatchEvent(Object.assign(new Event('click'), { detail: 0 }));
+  find('nitro').dispatchEvent(new Event('pointerdown'));
+  find('nitro').dispatchEvent(Object.assign(new Event('click'), { detail: 1 }));
+  find('nitro').dispatchEvent(Object.assign(new Event('click'), { detail: 0 }));
   ['again', 'begin', 'roam'].forEach((name) => find(name).dispatchEvent(new Event('click')));
   assert.deepEqual(asked, ['fire', 'fire', 'again', 'again', 'roam']);
   assert.ok(LEGS.every(({ dare }) => tellDare(dare).length > 5));

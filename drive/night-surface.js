@@ -56,28 +56,30 @@ export const NEON = 3.4;
 
 /**
  * A flame out of an exhaust pipe, a meter long toward +z: hot and blue at the pipe, red and gone at
- * the tip. It is made of flats seen through one another, soft at their edges (see `shapes.flame`).
+ * the tip; one given a color of its own burns in that all along. It is made of flats seen through one another, soft at their edges (see `shapes.flame`).
  */
 export const FLAME = Object.freeze({
   vertexShader: /* glsl */ `
 attribute vec3 across;
 varying vec3 vAcross;
 varying float vAlong;
-varying float vHeat;
+varying vec3 vHeat;
 void main() {
   vAcross = across;
   vAlong = position.z;
-  vHeat = instanceColor.r;
+  vHeat = instanceColor;
   gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0);
 }`,
   fragmentShader: /* glsl */ `
 varying vec3 vAcross;
 varying float vAlong;
-varying float vHeat;
+varying vec3 vHeat;
 void main() {
   float left = 1.0 - vAlong;
   vec3 color = mix(vec3(6.0, 0.9, 0.1), vec3(9.0, 4.0, 1.0), smoothstep(0.15, 0.6, left));
   color = mix(color, vec3(2.2, 4.6, 13.0), smoothstep(0.72, 1.0, left));
+  float plain = min(vHeat.r, min(vHeat.g, vHeat.b)) / max(max(vHeat.r, max(vHeat.g, vHeat.b)), 0.001);
+  color = mix(vec3(dot(color, vec3(0.5))), color, step(0.99, plain));
   // Narrower the farther out, and nothing at the rim of a flat.
   float off = length(vAcross.xy) / (0.35 + 0.65 * left);
   gl_FragColor = vec4(color * vHeat * vAcross.z * left * max(exp(-off * off * 4.5) - 0.012, 0.0), 1.0);

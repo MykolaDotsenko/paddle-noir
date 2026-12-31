@@ -2,6 +2,7 @@ import { NoToneMapping, PCFShadowMap, PerspectiveCamera, Scene } from 'three';
 
 import { Arrows } from './arrows.js';
 import { Gate } from './gate.js';
+import { Items } from './items.js';
 import { createLight, LIGHT_STEPS } from './light.js';
 import { createMaterials, disposeMaterials, MATERIAL_STEPS } from './materials.js';
 import { createPost, POST_STEPS } from './post.js';
@@ -25,16 +26,19 @@ import { createWorld, WORLD_STEPS } from './world.js';
  * @import { World } from './world.js'
  *
  * @typedef {{ createMaterials: typeof createMaterials, createLight: typeof createLight, createWorld: typeof createWorld, createPost: typeof createPost }} Makers
- * @typedef {{ stage: number, scene: Scene, materials: Materials, light: Light, world: World, gate: Gate, arrows: Arrows, post: Post }} Built
+ * @typedef {{ stage: number, scene: Scene, materials: Materials, light: Light, world: World, gate: Gate, arrows: Arrows, items: Items, post: Post }} Built
  */
 
 export const TABLES = Object.freeze([WORLD_STEPS, MATERIAL_STEPS, LIGHT_STEPS, POST_STEPS]);
 const MAKERS = Object.freeze({ createMaterials, createLight, createWorld, createPost });
 /** Behind the car and a little above it. A tall screen sees less to the sides, so there it stands farther back. */
 const EYE = Object.freeze({ up: 3.5, back: 8.2, tallUp: 4.8, tallBack: 11.5, ahead: 14 });
-/** How much wider it sees with the turbo on, in degrees, and how far a bump throws it, in meters. */
+/** How much wider it sees with the nitro on, in degrees, and how far a bump throws it, in meters. */
 const WIDER = 11;
 const THROWN = 0.16;
+/** How much of a jump the eye goes along with, and how far it sinks as the car lands. */
+const ALONG = 0.45;
+const SINKS = 0.3;
 
 export class Picture {
   /**
@@ -61,6 +65,8 @@ export class Picture {
     this.eyeX = 0;
     this.angle = 55;
     this.time = 0;
+    this.high = 0;
+    this.sunk = 0;
     /** What the last frame took of the graphics card, all its passes together. */
     this.cost = { calls: 0, triangles: 0 };
     this.watch = new Stopwatch(renderer);
@@ -128,6 +134,7 @@ export class Picture {
     parts.world = makers.createWorld(stage, scene, parts.materials);
     parts.gate = new Gate(stage, scene, this.host);
     parts.arrows = new Arrows(stage, scene);
+    parts.items = new Items(stage, scene);
     parts.post = makers.createPost(stage, { renderer, scene, camera, materials: parts.materials, world: parts.world, time: this.watch.time, still: this.host.still });
     this.eased = EASES[0];
     this.resize(size.width, size.height, size.ratio);
@@ -138,7 +145,7 @@ export class Picture {
     const { built, renderer } = this;
     this.built = null;
 
-    for (const part of [built?.post, built?.gate, built?.arrows, built?.world, built?.light]) {
+    for (const part of [built?.post, built?.gate, built?.arrows, built?.items, built?.world, built?.light]) {
       attempt(() => part?.dispose());
     }
 
@@ -200,8 +207,12 @@ export class Picture {
 
     // The eye goes over with the car, a little later and not quite as far.
     this.eyeX += (drive.x * 0.8 - this.eyeX) * (1 - Math.exp(-seconds * 6));
-    camera.position.set(this.eyeX, tall ? EYE.tallUp : EYE.up, tall ? EYE.tallBack : EYE.back);
-    camera.lookAt(this.eyeX, 1, -EYE.ahead);
+    // Of a jump it sees enough to keep the car in the picture, and the landing pushes it down.
+    this.sunk = drive.up === 0 && this.high > 0 ? SINKS : this.sunk * Math.exp(-seconds * 9);
+    this.high = drive.up;
+    const lift = drive.up * ALONG - (this.host.still ? 0 : this.sunk);
+    camera.position.set(this.eyeX, (tall ? EYE.tallUp : EYE.up) + lift, tall ? EYE.tallBack : EYE.back);
+    camera.lookAt(this.eyeX, 1 + lift, -EYE.ahead);
 
     // Someone who asks for less motion is spared both.
     if (!this.host.still) {
@@ -223,6 +234,7 @@ export class Picture {
     built?.world.update(drive, braking);
     built?.gate.update(drive);
     built?.arrows.update(drive);
+    built?.items.update(drive);
     built?.post.render(seconds, drive);
     this.cost = { calls: info.render.calls, triangles: info.render.triangles };
   }

@@ -1,4 +1,4 @@
-import { Color, InstancedBufferAttribute, InstancedMesh, Matrix4, Quaternion, Vector3 } from 'three';
+import { Color, Euler, InstancedBufferAttribute, InstancedMesh, Matrix4, Quaternion, Vector3 } from 'three';
 
 import { modelOf } from './car-models.js';
 import { TRAFFIC } from './materials.js';
@@ -15,7 +15,8 @@ import { blinks, reaches, turnOf } from './world.js';
  * @import { ModelName } from './car-models.js'
  *
  * @typedef {{ mesh: InstancedMesh, pose: InstancedBufferAttribute, life: InstancedBufferAttribute, pipe: readonly [number, number, number], all: number }} Row `all` is how many it holds, `count` of its mesh how many of them are drawn
- * @typedef {{ roll?: number, pitch?: number, steer?: number, spin: number }} Pose
+ * @typedef {{ roll?: number, pitch?: number, steer?: number, spin: number }} Pose how the body sits on its wheels
+ * @typedef {{ up?: number, nose?: number, over?: number }} Air how high the whole of it flies, how far its nose is up, and how far it has rolled over
  * @typedef {{ seed: number, braking?: boolean, signal?: number, heat: number, speed: number }} Life
  */
 
@@ -23,7 +24,8 @@ import { blinks, reaches, turnOf } from './world.js';
 const MOST = 16;
 /** Past this many meters nobody can tell the simpler model. */
 export const FAR = 30;
-const UP = new Vector3(0, 1, 0);
+/** What the flames look like: as they come, blue with the nitro on, and gold when it clears the way. */
+const FIRE = Object.freeze({ plain: [1, 1, 1], nitro: [0.45, 0.95, 2.6], over: [2.6, 1.1, 0.35] });
 /** A wheel's way round, about: past it the count of how far it has turned begins anew. */
 const ROUND = Math.PI * 2 * 0.35;
 
@@ -102,6 +104,7 @@ export class Cars {
     this.part = new Matrix4();
     this.at = new Vector3();
     this.turned = new Quaternion();
+    this.angles = new Euler();
     this.size = new Vector3();
   }
 
@@ -128,7 +131,7 @@ export class Cars {
         const rows = /** @type {{ near: Row, far: Row }} */ (this.traffic[modelFor(car)]);
 
         for (const row of near ? [rows.near, rows.far] : [rows.far]) {
-          this.#add(row, car.x, z, turnOf(car), this.paints[car.paint], { spin: car.z }, { seed: car.id * 1.31 + car.paint, signal: blinks(car), heat: 0.1, speed: car.speed });
+          this.#add(row, car.x, z, turnOf(car), this.paints[car.paint], { spin: car.z }, { seed: car.id * 1.31 + car.paint, signal: blinks(car), heat: 0.1, speed: car.speed }, car.flung ? { up: car.flung.up, over: car.flung.roll } : {});
         }
 
         this.#burn(rows.near, 0.12, 0.3);
@@ -138,10 +141,10 @@ export class Cars {
     const { feel } = this;
     feel.take(drive);
     const turn = -Math.atan2(drive.drift, Math.max(9, drive.speed)) * 0.8;
-    this.#add(this.own, drive.x, 0, turn, this.ownPaint, { roll: feel.roll, pitch: feel.pitch, steer: turn * 1.6, spin: drive.distance }, { seed: 0.37, braking, heat: feel.open, speed: drive.speed });
+    this.#add(this.own, drive.x, 0, turn, this.ownPaint, { roll: feel.roll, pitch: feel.pitch, steer: turn * 1.6, spin: drive.distance }, { seed: 0.37, braking, heat: feel.open, speed: drive.speed }, { up: drive.up, nose: drive.up > 0 ? Math.max(-0.16, Math.min(0.2, drive.rise * 0.02)) : 0 });
     // It licks out and back, too fast and too little to be a flashing light.
     const lick = 1 + 0.1 * Math.sin(drive.distance * 2.3) + 0.06 * Math.sin(drive.distance * 5.1);
-    this.#burn(this.own, (0.16 + 0.75 * feel.open + 1.1 * rush(drive.speed)) * lick, 0.4 + 0.75 * feel.open + 0.9 * rush(drive.speed));
+    this.#burn(this.own, (0.16 + 0.75 * feel.open + 1.1 * rush(drive.speed)) * lick, 0.4 + 0.75 * feel.open + 0.9 * rush(drive.speed), drive.smashing ? FIRE.over : drive.nitro > 0 ? FIRE.nitro : FIRE.plain);
 
     for (const { mesh, pose, life } of this.rows) {
       [mesh.instanceMatrix, /** @type {InstancedBufferAttribute} */ (mesh.instanceColor), pose, life].forEach((attribute) => {
@@ -158,10 +161,11 @@ export class Cars {
     this.show(null);
   }
 
-  /** @param {Row} row @param {number} x @param {number} z @param {number} turn @param {Color} paint @param {Pose} pose @param {Life} life */
-  #add(row, x, z, turn, paint, { roll = 0, pitch = 0, steer = 0, spin }, { seed, braking = false, signal = 0, heat, speed }) {
+  /** @param {Row} row @param {number} x @param {number} z @param {number} turn @param {Color} paint @param {Pose} pose @param {Life} life @param {Air} [air] */
+  #add(row, x, z, turn, paint, { roll = 0, pitch = 0, steer = 0, spin }, { seed, braking = false, signal = 0, heat, speed }, { up = 0, nose = 0, over = 0 } = {}) {
     const { mesh, pose, life, all } = row;
-    this.whole.compose(this.at.set(x, 0, z), this.turned.setFromAxisAngle(UP, turn), this.size.set(1, 1, 1));
+    // One that rolls over does so about its middle, not about the road under it.
+    this.whole.compose(this.at.set(x + 0.6 * Math.sin(over), up + 0.6 * (1 - Math.cos(over)), z), this.turned.setFromEuler(this.angles.set(nose, turn, over, 'YXZ')), this.size.set(1, 1, 1));
     mesh.setMatrixAt(all, this.whole);
     mesh.setColorAt(all, paint);
     pose.setXYZW(all, roll, pitch, steer, ((spin % ROUND) / ROUND) * Math.PI * 2);
@@ -170,15 +174,15 @@ export class Cars {
     row.all += 1;
   }
 
-  /** What comes out of the exhausts of the car added last. @param {Row} row @param {number} long in meters @param {number} heat */
-  #burn({ pipe: [x, y, z] }, long, heat) {
+  /** What comes out of the exhausts of the car added last. @param {Row} row @param {number} long in meters @param {number} heat @param {readonly number[]} [fire] */
+  #burn({ pipe: [x, y, z] }, long, heat, fire = FIRE.plain) {
     const { flames } = this;
 
     if (!flames) {
       return;
     }
 
-    this.heat.setRGB(heat, heat, heat);
+    this.heat.setRGB(heat * fire[0], heat * fire[1], heat * fire[2]);
 
     for (const side of [-1, 1]) {
       this.part.compose(this.at.set(side * x, y, z - 0.05), this.turned.identity(), this.size.set(x < 0.3 ? 0.07 : 0.045, x < 0.3 ? 0.07 : 0.045, long)).premultiply(this.whole);
