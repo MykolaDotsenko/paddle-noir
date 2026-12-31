@@ -21,7 +21,7 @@ import { LAST_STAGE } from './stages.js';
  * @property {number} startY
  * @property {number} at when it came down
  * @property {boolean} moved whether it is a drag by now
- * @property {boolean} spent whether it has already changed a lane or fired the nitro
+ * @property {'tap' | 'swipe' | 'flick' | null} did what it has already done: changed a lane by staying or by going aside, or fired the nitro
  */
 
 /** @type {Readonly<Record<string, 'left' | 'right' | 'faster' | 'brake' | 'fire'>>} */
@@ -174,7 +174,7 @@ export class Controls {
       return;
     }
 
-    this.finger = { id: pointerId, x: clientX, startX: clientX, startY: clientY, at: timeStamp, moved: false, spent: false };
+    this.finger = { id: pointerId, x: clientX, startX: clientX, startY: clientY, at: timeStamp, moved: false, did: null };
     this.auto = true;
     this.road.setPointerCapture?.(pointerId);
   }
@@ -191,12 +191,12 @@ export class Controls {
 
     const [aside, up] = [clientX - finger.x, finger.startY - clientY];
 
-    if (Math.abs(aside) >= (finger.spent ? SWIPE.next : SWIPE.first) && Math.abs(aside) > Math.abs(up)) {
+    if (Math.abs(aside) >= (finger.did ? SWIPE.next : SWIPE.first) && Math.abs(aside) > Math.abs(up)) {
       this.change(Math.sign(aside));
-      Object.assign(finger, { x: clientX, spent: true });
-    } else if (!finger.spent && up >= FLICK && up > Math.abs(aside)) {
+      Object.assign(finger, { x: clientX, did: 'swipe' });
+    } else if ((finger.did ?? 'tap') === 'tap' && up >= FLICK && up > Math.abs(aside)) {
       this.fire();
-      finger.spent = true;
+      finger.did = 'flick';
     }
 
     this.pull = -Math.min(1, Math.max(0, -up - SLACK) / PULL);
@@ -204,10 +204,10 @@ export class Controls {
 
   /** A finger on one side of the road is a change of lane to that side. @param {Finger} finger */
   tap(finger) {
-    if (!finger.moved && !finger.spent) {
+    if (!finger.moved && !finger.did) {
       const { left, width } = this.road.getBoundingClientRect();
       this.change(finger.startX < left + width / 2 ? -1 : 1);
-      finger.spent = true;
+      finger.did = 'tap';
     }
   }
 

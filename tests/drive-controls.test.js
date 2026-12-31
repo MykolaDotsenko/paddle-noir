@@ -155,6 +155,26 @@ test('a finger that stays changes the lane without being lifted, and only once',
   assert.equal(controls.read(at + 500).shift, 0);
 });
 
+test('a finger that has rested on the road, and changed the lane by it, can still swipe up for the nitro', () => {
+  const { controls, finger } = setUp();
+  finger('down', 60, 400);
+  const { at } = controls.finger;
+  assert.deepEqual(controls.read(at + 200), { throttle: 1, shift: -1, fire: false });
+  finger('move', 62, 340);
+  assert.deepEqual(controls.read(at + 260), { throttle: 1, shift: 0, fire: true });
+  finger('move', 62, 200);
+  assert.equal(controls.read(at + 300).fire, false, 'once to a finger');
+});
+
+test('a swipe aside that wanders up does not fire the nitro', () => {
+  const { controls, finger } = setUp();
+  finger('down', 200, 400);
+  finger('move', 240, 395);
+  finger('move', 245, 330);
+  finger('up', 245, 330);
+  assert.deepEqual(controls.read(), { throttle: 1, shift: 1, fire: false });
+});
+
 const pad = ({ down = [], pulled = {}, stick = 0 } = {}) => ({
   axes: [stick, 0], buttons: Array.from({ length: 17 }, (_, at) => ({ pressed: down.includes(at), value: pulled[at] ?? (down.includes(at) ? 1 : 0) })),
 });

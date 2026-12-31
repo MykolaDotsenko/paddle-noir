@@ -93,17 +93,17 @@ test('one finger does it all: the throttle holds itself, up is the nitro, down i
   await page.goto('/drive/?stage=0');
   await expect(street(page)).toHaveAttribute('data-stage', '0');
   const { width, height } = page.viewportSize();
-  const drag = async (dy) => {
-    await page.mouse.move(width * 0.4, height * 0.6);
-    await page.mouse.down();
-    await page.mouse.move(width * 0.4, height * 0.6 + dy, { steps: 4 });
-  };
-  await drag(-90);
+  // A thumb that rests on the left changes the lane, and swipes up from there.
+  await page.mouse.move(width * 0.4, height * 0.6);
+  await page.mouse.down();
+  await expect(street(page)).toHaveAttribute('data-lane', '1');
+  await page.mouse.move(width * 0.4, height * 0.6 - 90, { steps: 4 });
   await page.mouse.up();
   await expect(page.locator('[data-nitro]')).toHaveAttribute('data-burns', '');
   await expect.poll(() => speed(page), { timeout: 15_000 }).toBeGreaterThan(110);
-  await expect(street(page)).toHaveAttribute('data-lane', '2');
-  await drag(120);
+  await page.mouse.move(width * 0.4, height * 0.6);
+  await page.mouse.down();
+  await page.mouse.move(width * 0.4, height * 0.6 + 120, { steps: 4 });
   await expect.poll(() => speed(page), { timeout: 15_000 }).toBeLessThan(20);
   await page.mouse.up();
   await expect.poll(() => speed(page), { timeout: 15_000 }).toBeGreaterThan(60);
