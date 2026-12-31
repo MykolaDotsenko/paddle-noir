@@ -1,13 +1,14 @@
 import { AdditiveBlending, Color, MeshPhysicalMaterial, MeshStandardMaterial, ShaderMaterial, Vector2, Vector3 } from 'three';
 
 import { storming } from './air-light.js';
+import { BODYWORK } from './car-surface.js';
 import { SLOTS } from './lamps.js';
 import { plain } from './materials.js';
 import { FLAME, NEON } from './night-surface.js';
 import { photosOf } from './photos.js';
 import { ROAD } from './rules.js';
 import { paintSigns } from './signs.js';
-import { BODYWORK, BRICK, CONCRETE, dress as dressed, LINES, PAVING, PLAIN, ROAD_TOP, SHOP, WINDOW } from './surface.js';
+import { BRICK, CONCRETE, dress as dressed, LINES, PAVING, PLAIN, ROAD_TOP, SHOP, WINDOW } from './surface.js';
 import { marksTexture, noiseTexture } from './wear.js';
 import { AROUND, wetRoad, wetWalk } from './wet-surface.js';
 import { wetness } from './wet.js';
@@ -55,13 +56,13 @@ export function photographed(host, images, wet, night, storm) {
     new MeshStandardMaterial({ metalness, vertexColors }), 'plain', PLAIN, { ...shared, rough: { value: rough }, rusty: { value: rusty }, shining: { value: shining } },
   );
   /** Glass that mirrors a little more than real glass does, or by day it would look like a hole. */
-  const pane = (ior = 1.95) => new MeshPhysicalMaterial({ ior });
+  const pane = () => new MeshPhysicalMaterial({ ior: 1.95 });
   /** What lies flat in the rain. @param {string} name @param {string} make @param {(make: string) => string} soaked @param {Record<string, IUniform>} uniforms */
   const ground = (name, make, soaked, uniforms) => (wet
     ? dress(new MeshStandardMaterial(), `wet ${name}`, soaked(make), { ...uniforms, ...wet }, { WET: '', ...(storm ? { POURING: '' } : {}) })
     : dress(new MeshStandardMaterial(), name, make, uniforms));
-  const bodywork = (/** @type {number} */ rough, /** @type {number} */ scratched, /** @type {number} */ soiled, lit = 0, material = new MeshStandardMaterial()) => dress(
-    material, `${wet ? 'mirroring ' : ''}body ${material.type}`, wet ? `${AROUND}${BODYWORK}` : BODYWORK, { ...shared, ...wet, rough: { value: rough }, scratched: { value: scratched }, soiled: { value: soiled }, lit: { value: lit } }, { BODY: '', ...(wet ? { MIRRORS: '' } : {}) },
+  const bodywork = () => dress(
+    new MeshPhysicalMaterial({ clearcoat: 1, clearcoatRoughness: 0.05 }), `${wet ? 'mirroring ' : ''}body`, wet ? `${AROUND}${BODYWORK}` : BODYWORK, { ...shared, ...wet }, { BODY: '', ...(wet ? { MIRRORS: '' } : {}) },
   );
 
   const words = new MeshStandardMaterial({ map: signs, color: new Color(0xe9e6e0), roughness: 0.6 });
@@ -104,10 +105,7 @@ export function photographed(host, images, wet, night, storm) {
       signal: simple(0.5, 0.2, 0.2, true, new Vector3(0.08, 1, 0.42).multiplyScalar(9)),
       bridge: simple(0.55, 0.25, 0.7, true),
       signs: words,
-      carPaint: bodywork(0.42, 1, 1, 0, new MeshPhysicalMaterial({ clearcoat: 0.9, clearcoatRoughness: 0.09 })),
-      carGlass: bodywork(0.06, 0, 0.55, 0, pane(wet ? 2.33 : 1.95)),
-      carDark: bodywork(0.85, 0, 0.7),
-      carLamp: bodywork(0.22, 0, 0.7, 1),
+      car: bodywork(),
       ...(night ? { flame: new ShaderMaterial({ ...FLAME, blending: AdditiveBlending, transparent: true, depthWrite: false }) } : {}),
     },
   };

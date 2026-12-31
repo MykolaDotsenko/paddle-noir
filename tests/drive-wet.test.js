@@ -141,27 +141,26 @@ test('the road is not in its own mirror, nor the car in what it mirrors', async 
   world.update(drive, false);
   const meshOf = (kind) => scene.children.find((mesh) => mesh.material === materials.city[kind]);
   const state = () => ['road', 'line', 'walk', 'wire', 'brick'].map((kind) => meshOf(kind).visible);
-  const paints = () => meshOf('carPaint').count;
+  const cars = scene.children.filter((mesh) => mesh.material === materials.city.car);
+  const drawn = () => cars.filter((mesh) => mesh.visible).map((mesh) => [mesh.count, mesh.instanceMatrix.array[14]]);
   assert.deepEqual(state(), [true, true, true, true, true]);
-  assert.equal(paints(), 4);
+  assert.deepEqual(drawn(), [[1, 0], [1, -20]]);
 
   world.leave('road');
   assert.deepEqual(state(), [false, false, true, true, true]);
-  assert.equal(paints(), 4);
+  assert.equal(drawn().length, 2);
 
   world.leave('car');
   assert.deepEqual(state(), [true, false, true, false, true]);
-  assert.equal(paints(), 2);
-  // The one left is the other car, 20 meters ahead.
-  assert.equal(meshOf('carPaint').instanceMatrix.array[14], -20);
+  assert.deepEqual(drawn(), [[1, -20]], 'the one left is the other car, 20 meters ahead');
 
   drive.cars = [];
   world.update(drive, false);
   world.leave('car');
-  assert.equal(meshOf('carPaint').visible, false);
+  assert.deepEqual(drawn(), []);
   world.leave(null);
   assert.deepEqual(state(), [true, true, true, true, true]);
-  assert.equal(paints(), 2);
+  assert.deepEqual(drawn(), [[1, 0]]);
   world.dispose();
 });
 
@@ -210,7 +209,7 @@ test('water lies on the dry surfaces of stage 2, and the cars look round the str
     assert.ok(fragmentShader.includes('radiance = vec3(0.0);'));
   }
 
-  for (const kind of ['carPaint', 'carGlass']) {
+  for (const kind of ['car']) {
     const { fragmentShader, uniforms } = shaderOf(city[kind]);
     assert.ok('MIRRORS' in city[kind].defines);
     assert.equal(uniforms.aroundAt.value.length, 12);

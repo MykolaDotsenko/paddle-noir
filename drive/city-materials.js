@@ -1,5 +1,6 @@
 import { Color, MeshLambertMaterial } from 'three';
 
+import { matteCar } from './car-surface.js';
 import { plain } from './materials.js';
 import { paintSigns } from './signs.js';
 
@@ -24,7 +25,7 @@ export function matte(host) {
       cooler: pieced(), tank: pieced(), antenna: pieced(), lamp: pieced(), signal: pieced(), bridge: pieced(),
       line: new MeshLambertMaterial({ color: new Color(0xe9e6da) }),
       signs,
-      carPaint: white(), carGlass: white(), carDark: white(), carLamp: white(),
+      car: matteCar(),
     },
   };
 }

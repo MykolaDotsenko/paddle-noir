@@ -39,7 +39,7 @@
 
 export const ROAD = Object.freeze({ lanes: 3, laneWidth: 3.4 });
 /** @type {Readonly<Record<CarKind, { wide: number, long: number }>>} */
-export const SIZES = Object.freeze({ car: { wide: 1.8, long: 4.4 }, van: { wide: 2, long: 5.8 } });
+export const SIZES = Object.freeze({ car: { wide: 1.9, long: 4.5 }, van: { wide: 2, long: 5.8 } });
 export const PACE = Object.freeze({ cruise: 22, top: 40 });
 export const PAINTS = 5;
 

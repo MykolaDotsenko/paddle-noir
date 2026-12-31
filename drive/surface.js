@@ -1,3 +1,4 @@
+import { LAID_ON, POSED } from './car-surface.js';
 import { LAMPLIGHT, ROOMLIGHT } from './night-surface.js';
 
 /**
@@ -19,21 +20,25 @@ varying vec3 vWorld;
 flat varying vec3 vSize;
 flat varying vec3 vMiddle;
 #ifdef BODY
-  attribute vec3 bodyAt;
-  attribute vec3 bodySize;
-  attribute float bodySeed;
-  flat varying float vSeed;
+  ${POSED}
+  flat varying float vStuff;
+  flat varying vec4 vLife;
+  /** Where on its wheel a spot is, 1 at the tread, and how far the wheel has turned. */
+  varying vec3 vHub;
 #endif
 uniform float along;
 `;
 
 const PLACE = /* glsl */ `
 #ifdef BODY
-  vPlace = transformed * bodySize + bodyAt;
-  vSize = bodySize;
-  vMiddle = bodyAt;
+  vPlace = position;
+  vSize = vec3(1.0);
+  vMiddle = vec3(0.0);
   vFace = normal;
-  vSeed = bodySeed;
+  vStuff = stuff;
+  vLife = life;
+  vHub = vec3((position.yz - hub.yz) / max(hub.w, 0.01), pose.w * 0.35 / max(hub.w, 0.01));
+  transformed = posed(transformed);
   vWorld = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;
 #else
   vec4 placed = instanceMatrix * vec4(transformed, 1.0);
@@ -52,7 +57,9 @@ varying vec3 vWorld;
 flat varying vec3 vSize;
 flat varying vec3 vMiddle;
 #ifdef BODY
-  flat varying float vSeed;
+  flat varying float vStuff;
+  flat varying vec4 vLife;
+  varying vec3 vHub;
 #endif
 uniform sampler2D noise;
 uniform sampler2D marks;
@@ -63,6 +70,9 @@ float madeRough;
 float madeGloss;
 vec3 madeNormal;
 vec3 madeGlow;
+/** Of a car alone: how much of it is metal, and how much of a mirror what is not. */
+float madeMetal;
+float madeShine;
 
 float lumOf(vec3 color) { return dot(color, vec3(0.2126, 0.7152, 0.0722)); }
 float hash(vec2 p) {
@@ -88,7 +98,7 @@ ${LAMPLIGHT}`;
 
 const AFTER = {
   '#include <color_fragment>': /* glsl */ `
-    madeColor = vec3(1.0); madeRough = 0.8; madeGloss = 1.0; madeNormal = normalize(vFace); madeGlow = vec3(0.0);
+    madeColor = vec3(1.0); madeRough = 0.8; madeGloss = 1.0; madeNormal = normalize(vFace); madeGlow = vec3(0.0); madeMetal = 0.0; madeShine = 0.04;
     make(vColor.rgb);
     diffuseColor.rgb = madeColor;`,
   '#include <roughnessmap_fragment>': 'float roughnessFactor = madeRough;',
@@ -119,7 +129,15 @@ const AFTER = {
       // A puddle shows the lamp itself, so it needs no glint of one besides.
       reflectedLight.directSpecular *= madeGloss;
     #endif`,
+  '#include <metalnessmap_fragment>': /* glsl */ `#include <metalnessmap_fragment>
+    #ifdef BODY
+      metalnessFactor = madeMetal;
+    #endif`,
   '#include <lights_physical_fragment>': /* glsl */ `#include <lights_physical_fragment>
+    #ifdef BODY
+      material.specularColor = vec3(madeShine);
+      material.specularColorBlended = mix(material.specularColor, diffuseColor.rgb, metalnessFactor);
+    #endif
     #ifdef USE_CLEARCOAT
       material.clearcoat *= madeGloss;
     #endif`,
@@ -144,6 +162,8 @@ export function dress(material, name, make, uniforms, defines = {}) {
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', `#include <common>\n${PLACE_VERTEX}`)
+      .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>${'BODY' in defines ? '\nobjectNormal = posedWay(objectNormal);' : ''}`)
+      .replace('#include <project_vertex>', 'BODY' in defines ? LAID_ON : '#include <project_vertex>')
       .replace('#include <begin_vertex>', `#include <begin_vertex>\n${PLACE}`);
     shader.fragmentShader = Object.entries(AFTER)
       .reduce((code, [at, piece]) => code.replace(at, piece), shader.fragmentShader)
@@ -613,49 +633,5 @@ void make(vec3 paint) {
   #ifdef NIGHT
     // Of a lamp only the bright piece gives light: the glass, or the lens that is on.
     madeGlow = shining * step(0.7, max(paint.r, max(paint.g, paint.b)));
-  #endif
-}`;
-
-/** A car's outside, by role: paint takes scratches, everything takes the dirt off the road. */
-export const BODYWORK = /* glsl */ `
-uniform float rough;
-uniform float scratched;
-uniform float soiled;
-uniform float lit;
-void make(vec3 paint) {
-  vec3 u; vec3 v;
-  lay(vFace, u, v);
-  // The marks of each car begin somewhere else.
-  vec2 flat_ = vec2(dot(vPlace, u), dot(vPlace, v)) + vec2(vSeed * 3.7, vSeed * 1.9);
-  vec4 fine = texture2D(noise, flat_ / 0.9);
-  vec4 blots = texture2D(noise, flat_ / 3.4);
-  // Deeper than it was mixed: the sun and the lacquer wash it out again.
-  madeColor = paint * mix(vec3(1.0), paint / max(max(paint.r, max(paint.g, paint.b)), 0.02), 0.45);
-  madeRough = rough;
-
-  float mark = texture2D(marks, flat_ / 1.9).g * smoothstep(0.25, 0.55, blots.r) + 0.6 * texture2D(marks, flat_ / 0.8 + 0.4).g * smoothstep(0.45, 0.75, blots.g);
-  // Corners and edges are what one scrapes with.
-  vec3 edge = (vSize * 0.5 - abs(vPlace - vMiddle));
-  float near = min(edge.x + step(0.5, abs(vFace.x)) * 9.0, min(edge.y + step(0.5, abs(vFace.y)) * 9.0, edge.z + step(0.5, abs(vFace.z)) * 9.0));
-  float chip = smoothstep(0.62, 0.7, fine.b + 0.22 * (1.0 - smoothstep(0.0, 0.05, near)) - 0.1) * (1.0 - smoothstep(0.015, 0.05, near));
-  float bare = clamp(max(smoothstep(0.08, 0.5, mark) * 0.9, chip), 0.0, 1.0) * scratched;
-  madeColor = mix(madeColor, mix(vec3(0.62, 0.6, 0.57), vec3(0.16, 0.12, 0.1), chip), bare * 0.85);
-  madeRough = mix(madeRough, 0.65, bare);
-
-  // Dirt climbs from below, higher behind the wheels, and dust lies on what faces up.
-  float wheel = exp(-pow((abs(vPlace.z) - 1.25) / 0.55, 2.0)) * step(0.5, abs(vFace.x));
-  float line = 0.52 + 0.2 * wheel + (blots.g - 0.5) * 0.3 + (fine.r - 0.5) * 0.12;
-  float dirt = smoothstep(line + 0.22, line - 0.3, vPlace.y) * (0.72 + 0.28 * fine.b) * soiled;
-  float splash = smoothstep(0.7, 0.8, fine.a) * smoothstep(1.05, 0.45, vPlace.y) * soiled;
-  float dust = (vFace.y > 0.5 ? 0.07 : 0.05) * (0.5 + blots.b) * soiled;
-  float all = clamp(max(dirt * 0.92, max(splash * 0.4, dust)), 0.0, 1.0);
-  madeColor = mix(madeColor, vec3(0.16, 0.125, 0.09) * (0.7 + 0.6 * fine.a), all);
-  madeRough = mix(madeRough, 0.95, all);
-  madeGloss = (1.0 - all) * (1.0 - bare);
-  #ifdef NIGHT
-    // Tail lights, brighter when it brakes, and headlights.
-    madeGlow = paint / max(paint.r, 0.01) * lit * (1.0 - dirt * 0.3) * (paint.r > 0.95 ? 13.0 : (paint.g > 0.5 ? 14.0 : 2.8));
-  #else
-    madeGlow = paint * lit * (1.0 - dirt * 0.6) * (paint.r > 0.95 ? 2.6 : 0.12);
   #endif
 }`;

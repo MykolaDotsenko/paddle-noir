@@ -74,7 +74,7 @@ test('stage 1 is a whole city in a few dozen draw calls', async ({ page }) => {
   const errors = listen(page);
   await page.goto('/drive/?stage=1');
   await expect(street(page)).toHaveAttribute('data-stage', '1', SLOWLY);
-  await expect(page.locator('[data-cost]')).toHaveText(/^[23]\d draw calls · 1\d\dk triangles$/);
+  await expect(page.locator('[data-cost]')).toHaveText(/^[23]\d draw calls · [12]\d\dk triangles$/);
   expect(errors).toEqual([]);
 });
 
@@ -133,7 +133,7 @@ test.describe('the stages that take long to draw', () => {
     page.on('request', (request) => asked.push(request.url()));
     await page.goto('/drive/?stage=2');
     await expect(street(page)).toHaveAttribute('data-stage', '2', SLOWLY);
-    await expect(page.locator('[data-cost]')).toHaveText(/^[56]\d draw calls · 2\d\dk triangles$/, SLOWLY);
+    await expect(page.locator('[data-cost]')).toHaveText(/^[56]\d draw calls · [23]\d\dk triangles$/, SLOWLY);
     expect(asked.filter((url) => url.endsWith('.jpg'))).toHaveLength(12);
     expect(asked.filter((url) => !url.startsWith(`${baseURL}/`) && !url.startsWith('blob:') && !url.startsWith('data:'))).toEqual([]);
     expect(errors).toEqual([]);

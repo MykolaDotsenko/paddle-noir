@@ -88,7 +88,7 @@ test('cracks go to the red of the sheet and scratches to the green', () => {
 test('there is a material to every part of the city, each with a shader of its own', async () => {
   const { materials } = await wear();
 
-  for (const kind of [...PART_KINDS, 'signs', 'carPaint', 'carGlass', 'carDark', 'carLamp']) {
+  for (const kind of [...PART_KINDS, 'signs', 'car']) {
     assert.ok(materials.city[kind] instanceof MeshStandardMaterial, kind);
   }
 
@@ -114,7 +114,9 @@ test('what is added to three\'s shader finds its place there', () => {
   assert.equal(shader.uniforms.along.value, 5);
   assert.match(shader.vertexShader, /varying vec3 vPlace;[\s\S]*void main\(\)[\s\S]*vPlace = /);
 
-  for (const piece of ['make(vColor.rgb);', 'float roughnessFactor = madeRough;', 'bodyToView(madeNormal)', 'totalEmissiveRadiance += madeGlow;', 'material.clearcoat *= madeGloss;', 'void make(vec3 paint) {}']) {
+  assert.ok(['posedWay(objectNormal)', 'transformed = posed(transformed);', 'fract(stuff)'].every((piece) => shader.vertexShader.includes(piece)));
+
+  for (const piece of ['make(vColor.rgb);', 'float roughnessFactor = madeRough;', 'bodyToView(madeNormal)', 'totalEmissiveRadiance += madeGlow;', 'material.clearcoat *= madeGloss;', 'metalnessFactor = madeMetal;', 'material.specularColor = vec3(madeShine);', 'void make(vec3 paint) {}']) {
     assert.ok(shader.fragmentShader.includes(piece), piece);
   }
 });
@@ -129,8 +131,8 @@ test('patterns stay on the street, and on a car on its body, as they move', asyn
   world.update(drive, false);
   assert.equal(materials.along.value, 3 * BLOCK);
 
-  const paint = scene.children.find((mesh) => mesh.material === materials.city.carPaint);
-  const marks = () => ['bodyAt', 'bodySize', 'bodySeed'].map((name) => [...paint.geometry.attributes[name].array.slice(0, 12)]);
+  const paint = scene.children.find((mesh) => mesh.material === materials.city.car && mesh.visible);
+  const marks = () => [[...paint.geometry.attributes.position.array.slice(0, 12)], paint.geometry.attributes.life.getX(0)];
   const before = marks();
   drive.x += 2;
   drive.distance += 5;

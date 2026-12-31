@@ -46,7 +46,7 @@ test('the player\'s beams come first, then those of the nearest cars', () => {
   const heads = lit.heads.value.map((head) => head.toArray());
   assert.equal(heads.length, HEADS);
   assert.deepEqual(heads[0], [1.5, -SIZES.car.long / 2, 0, 1]);
-  assert.deepEqual(heads.slice(1).map(([x, front]) => [x, front]), [[laneX(2), -10 - 2.2], [laneX(1), -30 - 2.9], [laneX(0), -50 - 2.2], [laneX(1), -68 - 2.2]]);
+  assert.deepEqual(heads.slice(1).map(([x, front]) => [x, front]), [[laneX(2), -10 - 2.25], [laneX(1), -30 - 2.9], [laneX(0), -50 - 2.25], [laneX(1), -68 - 2.25]]);
   assert.ok(heads[1][3] > heads[4][3] && heads[4][3] > 0, 'the farthest are still coming on');
 
   drive.cars = [];

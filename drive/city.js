@@ -1,12 +1,11 @@
-import { BoxGeometry, BufferAttribute, BufferGeometry, Color, InstancedBufferAttribute, InstancedMesh, Matrix4, Mesh, Quaternion, Vector3 } from 'three';
+import { BoxGeometry, BufferAttribute, BufferGeometry, Color, InstancedMesh, Matrix4, Mesh, Quaternion, Vector3 } from 'three';
 
+import { Cars } from './cars.js';
 import { BLOCK, BLOCKS, PART_KINDS, planCity } from './city-plan.js';
 import { lampsAlong, lampsFrom } from './lamps.js';
-import { TRAFFIC } from './materials.js';
-import { laneX, PACE, SIZES } from './rules.js';
 import * as shapes from './shapes.js';
 import { cellName, layOut, SHEET } from './signs.js';
-import { carParts, reaches } from './world.js';
+import { reaches } from './world.js';
 
 /**
  * Stage 1 of the world: the planned city. Whatever is alike is drawn at once, through one
@@ -19,8 +18,7 @@ import { carParts, reaches } from './world.js';
  * @import { Material, Scene } from 'three'
  * @import { Block, Part, PartKind, Sign } from './city-plan.js'
  * @import { CityMaterials, Materials } from './materials.js'
- * @import { CarKind, Drive } from './rules.js'
- * @import { CarRole, World } from './world.js'
+ * @import { World } from './world.js'
  *
  * @typedef {{ matrices: Float32Array, colors: Float32Array, count: number }} Row the parts of one kind in one block
  */
@@ -33,10 +31,6 @@ const MADE = { landing: shapes.landing, flight: shapes.flight, cooler: shapes.co
 const SHADOWLESS = new Set(/** @type {PartKind[]} */ (['glass', 'shop', 'sash', 'road', 'walk', 'line']));
 /** At night the light comes from the lamps, so only what stands about under them throws a shadow. @type {ReadonlySet<PartKind>} */
 const UNDER_LAMPS = new Set(/** @type {PartKind[]} */ (['signal', 'bridge', 'awning', 'landing']));
-/** No car has more parts than this of one role. */
-const PARTS = 6;
-/** The ends of a car's two exhausts, by how far from its middle and how high. */
-const PIPE = Object.freeze({ x: 0.5, y: 0.25 });
 /** What is left out of a view, by kind. @type {Record<'road' | 'car', ReadonlySet<PartKind>>} */
 const LEFT_OUT = {
   road: new Set(/** @type {PartKind[]} */ (['road', 'line'])),
@@ -135,158 +129,6 @@ class Rows {
   }
 }
 
-/** Every car on the street, the player's among them, in one call to a material. */
-class Cars {
-  /** @param {BufferGeometry} box @param {CityMaterials} city @param {number} most */
-  constructor(box, city, most) {
-    this.shapes = { car: carParts('car'), van: carParts('van') };
-    /** Two to a car, the player's last. */
-    this.flames = city.flame ? new InstancedMesh(shapes.flame(), city.flame, most * 2) : null;
-    this.allFlames = 0;
-    this.heat = new Color();
-
-    if (this.flames) {
-      this.flames.setColorAt(0, this.heat);
-      this.flames.frustumCulled = false;
-
-      for (const [kind, parts] of Object.entries(this.shapes)) {
-        for (const side of [-1, 1]) {
-          parts.push({ role: 'dark', size: [0.15, 0.13, 0.2], at: [side * PIPE.x, PIPE.y, SIZES[/** @type {CarKind} */ (kind)].long / 2] });
-        }
-      }
-    }
-
-    const row = (/** @type {Material} */ material) => {
-      // Where in the body each part is, so that what is on it stays there as the car moves.
-      const shape = box.clone();
-      shape.setAttribute('bodyAt', new InstancedBufferAttribute(new Float32Array(most * PARTS * 3), 3));
-      shape.setAttribute('bodySize', new InstancedBufferAttribute(new Float32Array(most * PARTS * 3), 3));
-      shape.setAttribute('bodySeed', new InstancedBufferAttribute(new Float32Array(most * PARTS), 1));
-      return new InstancedMesh(shape, material, most * PARTS);
-    };
-    /** @type {Record<CarRole, InstancedMesh>} */
-    this.meshes = { paint: row(city.carPaint), glass: row(city.carGlass), dark: row(city.carDark), brake: row(city.carLamp), lamp: row(city.carLamp) };
-    this.colors = { glass: new Color(0x1d2733), dark: new Color(0x17181b), brake: new Color(0x8f1512), lit: new Color(0xff3b2a), lamp: new Color(0xf4eeda) };
-    this.paints = TRAFFIC.map((color) => new Color(color));
-    this.own = new Color(0xe23b2e);
-    /** How many parts there are of each. @type {Record<CarRole, number>} */
-    this.all = { paint: 0, glass: 0, dark: 0, brake: 0, lamp: 0 };
-    this.whole = new Matrix4();
-    this.part = new Matrix4();
-    this.at = new Vector3();
-    this.turned = new Quaternion();
-    this.size = new Vector3();
-
-    for (const mesh of Object.values(this.meshes)) {
-      mesh.frustumCulled = false;
-      mesh.castShadow = true;
-      mesh.receiveShadow = true;
-    }
-  }
-
-  /** The player's car comes last, so leaving out the last one leaves it out. @param {boolean} own whether to draw it */
-  show(own) {
-    for (const [role, mesh] of Object.entries(this.meshes)) {
-      const parts = this.shapes.car.filter((part) => part.role === role).length;
-      mesh.count = this.all[/** @type {CarRole} */ (role)] - (own ? 0 : parts);
-      mesh.visible = mesh.count > 0;
-    }
-
-    if (this.flames) {
-      this.flames.count = this.allFlames - (own ? 0 : 2);
-      this.flames.visible = this.flames.count > 0;
-    }
-  }
-
-  begin() {
-    for (const mesh of this.drawn) {
-      mesh.count = 0;
-    }
-  }
-
-  /** What comes out of the exhausts of the car added last. @param {CarKind} kind @param {number} long in meters @param {number} heat */
-  burn(kind, long, heat) {
-    const { flames } = this;
-
-    if (!flames) {
-      return;
-    }
-
-    this.heat.setRGB(heat, heat, heat);
-
-    for (const side of [-1, 1]) {
-      this.part.compose(this.at.set(side * PIPE.x, PIPE.y, SIZES[kind].long / 2 + 0.1), this.turned.identity(), this.size.set(0.13, 0.13, long)).premultiply(this.whole);
-      flames.setMatrixAt(flames.count, this.part);
-      flames.setColorAt(flames.count, this.heat);
-      flames.count += 1;
-    }
-  }
-
-  /** @param {CarKind} kind @param {number} x @param {number} z @param {number} turn @param {Color} paint @param {boolean} braking @param {number} seed which marks it bears */
-  add(kind, x, z, turn, paint, braking, seed) {
-    this.whole.compose(this.at.set(x, 0, z), this.turned.setFromAxisAngle(UP, turn), this.size.set(1, 1, 1));
-    this.turned.identity();
-
-    for (const { role, size, at } of this.shapes[kind]) {
-      const mesh = this.meshes[role];
-      this.part.compose(this.at.set(...at), this.turned, this.size.set(...size)).premultiply(this.whole);
-      mesh.setMatrixAt(mesh.count, this.part);
-      mesh.setColorAt(mesh.count, role === 'paint' ? paint : role === 'brake' && braking ? this.colors.lit : this.colors[role]);
-      const { bodyAt, bodySize, bodySeed } = mesh.geometry.attributes;
-      bodyAt.setXYZ(mesh.count, ...at);
-      bodySize.setXYZ(mesh.count, ...size);
-      bodySeed.setX(mesh.count, seed);
-      mesh.count += 1;
-    }
-  }
-
-  end() {
-    for (const [role, mesh] of Object.entries(this.meshes)) {
-      this.all[/** @type {CarRole} */ (role)] = mesh.count;
-      mesh.visible = mesh.count > 0;
-      mesh.instanceMatrix.needsUpdate = true;
-
-      if (mesh.instanceColor) {
-        mesh.instanceColor.needsUpdate = true;
-      }
-
-      for (const name of ['bodyAt', 'bodySize', 'bodySeed']) {
-        mesh.geometry.attributes[name].needsUpdate = true;
-      }
-    }
-
-    if (this.flames?.instanceColor) {
-      this.allFlames = this.flames.count;
-      this.flames.instanceMatrix.needsUpdate = true;
-      this.flames.instanceColor.needsUpdate = true;
-    }
-  }
-
-  /** @returns {InstancedMesh[]} */
-  get drawn() {
-    return [...Object.values(this.meshes), ...(this.flames ? [this.flames] : [])];
-  }
-}
-
-/** How hard the player's engine burns, 0 to 1: by how fast the car gains speed, and a little by the speed itself. */
-class Throttle {
-  constructor() {
-    this.speed = NaN;
-    this.distance = 0;
-    this.open = 0;
-  }
-
-  /** @param {Drive} drive @returns {number} */
-  tell({ speed, distance }) {
-    const seconds = Math.min(0.1, Math.max(0, distance - this.distance) / Math.max(speed, 1));
-    const gain = seconds > 0 && !Number.isNaN(this.speed) ? (speed - this.speed) / seconds : 0;
-    const wanted = Math.min(1, Math.max(0, gain / 8) + 0.55 * Math.max(0, speed - PACE.cruise) / (PACE.top - PACE.cruise));
-    this.open += (wanted - this.open) * (1 - Math.exp(-seconds * 9));
-    Object.assign(this, { speed, distance });
-    return this.open;
-  }
-}
-
 /** Stage 1: windows are panes on the wall. @param {Scene} scene @param {Materials} materials @returns {World} */
 export const city = (scene, materials) => build(scene, materials, PART_KINDS);
 
@@ -316,8 +158,7 @@ function build(scene, { city: wear, ground, along, night }, kinds, shadowed = (k
   const rows = kinds.map((kind) => new Rows(plan.map(({ parts }) => rowOf(parts[kind])), MADE[kind]?.() ?? box, wear[kind], shadowed(kind)));
   const cells = layOut();
   const boards = plan.map(({ signs }) => new Mesh(signsOf(signs, cells), wear.signs));
-  const cars = new Cars(box, wear, 16);
-  const throttle = new Throttle();
+  const cars = new Cars(wear);
   const base = new Mesh(box, ground);
   base.scale.set(260, 0.2, SEEN * BLOCK);
   base.position.set(0, -0.35, -100);
@@ -359,27 +200,14 @@ function build(scene, { city: wear, ground, along, night }, kinds, shadowed = (k
         lampsAlong(drive.distance).forEach((lamp, slot) => night.lamps.value[slot].set(lamp?.x ?? 0, lamp ? 1 - lamp.real : 0));
       }
 
-      cars.begin();
-      for (const { id, kind, paint, lane, z } of drive.cars) {
-        if (drive.distance - z < reaches.behind && z - drive.distance < reaches.ahead) {
-          cars.add(kind, laneX(lane), drive.distance - z, 0, cars.paints[paint], false, id * 1.31 + paint);
-          cars.burn(kind, 0.16, 0.35);
-        }
-      }
-
-      cars.add('car', drive.x, 0, -Math.atan2(drive.drift, Math.max(9, drive.speed)) * 0.8, cars.own, braking, 0.37);
-      const open = throttle.tell(drive);
-      // It licks out and back, too fast and too little to be a flashing light.
-      const lick = 1 + 0.1 * Math.sin(drive.distance * 2.3) + 0.06 * Math.sin(drive.distance * 5.1);
-      cars.burn('car', (0.18 + 0.75 * open) * lick, 0.45 + 0.75 * open);
-      cars.end();
+      cars.update(drive, braking);
     },
     leave(out) {
       rows.forEach(({ mesh }, at) => {
         mesh.visible = mesh.count > 0 && !(out && LEFT_OUT[out].has(kinds[at]));
       });
       base.visible = out !== 'road';
-      cars.show(out !== 'car');
+      cars.show(out);
     },
     dispose() {
       for (const { mesh } of rows) {
@@ -388,10 +216,7 @@ function build(scene, { city: wear, ground, along, night }, kinds, shadowed = (k
       }
 
       boards.forEach((board) => board.geometry.dispose());
-      cars.drawn.forEach((mesh) => {
-        mesh.geometry.dispose();
-        mesh.dispose();
-      });
+      cars.dispose();
       box.dispose();
     },
   };

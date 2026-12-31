@@ -17,7 +17,7 @@ import { later, stepFor } from './stages.js';
  * @property {(url: string) => Promise<CanvasImageSource>} image a picture, fetched and ready to use
  * @property {boolean} [still] whether the player has asked for less motion
  *
- * @typedef {Record<PartKind | 'signs' | 'carPaint' | 'carGlass' | 'carDark' | 'carLamp', Material> & { flame?: Material }} CityMaterials
+ * @typedef {Record<PartKind | 'signs' | 'car', Material> & { flame?: Material }} CityMaterials
  *   White, all but the signs: each part of the city brings its own color. `flame` is what comes out of an exhaust at night.
  *
  * @typedef {{ lamps: { value: Vector2[] }, lampsFrom: { value: number } }} Lamplit the street lamps, as the shaders are told of them by the world
