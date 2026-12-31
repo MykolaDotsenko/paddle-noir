@@ -289,6 +289,8 @@ export class Run {
 
     this.length += drive.distance - from;
     this.mission?.go(seconds, events);
+    // Before it is settled how things stand: the last bump counts at the last gate as well.
+    this.mission?.hear(events, this);
     this.tick(seconds, events);
     return events;
   }
@@ -354,6 +356,7 @@ export class Run {
   /** @param {number} seconds @param {(DriveEvent | RunEvent)[]} events */
   tick(seconds, events) {
     const { mission } = this;
+    const heard = events.length;
     const before = Math.ceil(this.clock);
     // Where one is hunted, the lead is the clock.
     this.clock = Math.max(0, this.clock - (mission?.hunted ? 0 : seconds));
@@ -386,8 +389,8 @@ export class Run {
     }
 
     if (this.state === 'on') {
-      // Last, so that it hears of the gate as well.
-      mission?.hear(events, this);
+      // And once more, for the gate.
+      mission?.hear(events, this, heard);
     }
   }
 
@@ -396,8 +399,11 @@ export class Run {
     // The story keeps stars, not points.
     const record = !this.mission && this.points > this.best;
     this.best = record ? this.points : this.best;
-    this.mission?.hear(events, this);
     this.state = 'over';
+
+    if (this.mission) {
+      this.mission.tally.left = Math.floor(this.clock);
+    }
 
     if (won) {
       this.rival?.beaten();

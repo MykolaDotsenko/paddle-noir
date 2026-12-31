@@ -400,3 +400,25 @@ test('the display follows a chapter: hunters in meters, the radio by name, no da
   hud.tell([{ type: 'start', leg: 'No parking' }, { type: 'radio', who: 'Vex', text: 'Slippery when Vex, as they say.' }, { type: 'ram', id: 90 }, { type: 'slip', saved: false }, { type: 'slip', saved: true }, { type: 'over', record: false, won: true }], run);
   assert.deepEqual(told, [['Vex', true]]);
 });
+
+test('what happens in the very frame of the last gate or the last second still counts', () => {
+  const crash = begin(1);
+  crash.run.mission.tally.bumps = 5;
+  crash.run.gates = 3;
+  crash.drive.shaken = 0;
+  crash.drive.speed = 30;
+  crash.drive.distance = crash.drive.gate - 0.1;
+  crash.drive.cars = [{ id: 1, kind: 'car', paint: 0, lane: crash.drive.lane, x: crash.drive.x, z: crash.drive.distance + 3, speed: 5, pace: 5, passed: false, signal: 0, wait: 0, brink: 0 }];
+  const lost = crash.run.go(FRAME, GAS);
+  assert.ok(types(lost).includes('bump'));
+  assert.equal(lost.at(-1).won, false, 'the load is scrap, gate or not');
+  assert.equal(crash.run.mission.tally.bumps, 6, 'and no bump counts twice');
+
+  const late = begin(3);
+  late.run.mission.hits = 3;
+  late.run.clock = FRAME / 2;
+  Object.assign(late.run.rival.car, { lane: late.drive.lane, x: late.drive.x, z: late.drive.distance + 3 });
+  const won = late.run.go(FRAME, GAS);
+  assert.ok(types(won).includes('ram'));
+  assert.deepEqual([won.at(-1).won, late.run.mission.hits], [true, 4]);
+});

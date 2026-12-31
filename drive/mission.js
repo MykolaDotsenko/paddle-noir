@@ -107,14 +107,17 @@ export class Mission {
     }
   }
 
-  /** @param {(DriveEvent | RunEvent)[]} events of a frame; what the radio says is added to them @param {Run} run */
-  hear(events, run) {
+  /**
+   * @param {(DriveEvent | RunEvent)[]} events of a frame; what the radio says is added to them
+   * @param {Run} run
+   * @param {number} [from] the first of them that has not been heard yet
+   */
+  hear(events, run, from = 0) {
     const { tally } = this;
-    tally.left = Math.floor(run.clock);
     /** @type {string[]} */
-    const names = events.map((event) => (event.type === 'take' && event.kind === 'token' ? 'token' : event.type));
+    const names = events.slice(from).map((event) => (event.type === 'take' && event.kind === 'token' ? 'token' : event.type));
 
-    if (this.hunted ? this.lead < LOW.lead : run.clock < LOW.clock) {
+    if (from === 0 && (this.hunted ? this.lead < LOW.lead : run.clock < LOW.clock)) {
       names.push('low');
     }
 

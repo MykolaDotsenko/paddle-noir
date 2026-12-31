@@ -325,9 +325,11 @@ test.describe('the stages that take long to draw', () => {
 
   test('the table of times opens with T and closes with a tap on the draw calls', async ({ page }) => {
     const errors = listen(page);
-    await page.goto('/drive/?stage=6');
-    await expect(street(page)).toHaveAttribute('data-stage', '6', SLOWLY);
+    await page.goto('/drive/?stage=0');
+    // Out of the menu while a frame still takes no time.
     await endless(page);
+    await page.keyboard.press('Digit6');
+    await expect(street(page)).toHaveAttribute('data-stage', '6', SLOWLY);
     const table = page.getByRole('table');
     await expect(table).toBeHidden();
     await page.keyboard.press('KeyT');
