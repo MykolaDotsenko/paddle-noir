@@ -2,7 +2,8 @@ import { LAST_STAGE } from './stages.js';
 
 /**
  * The driver's hands: the arrows and WASD, a finger or the mouse on the road, and the digits
- * that change the stage of the picture. T opens the table of times.
+ * that change the stage of the picture. T opens the table of times, Q and M switch the sound and
+ * the music, N puts on the next song.
  *
  * Keys are told by where they are, not by what they type, so they work in any keyboard layout.
  *
@@ -29,6 +30,9 @@ const PULL = 90;
 const TAP = Object.freeze({ far: 12, long: 280 });
 /** No more changes of lane than this wait their turn. */
 const MOST = 2;
+/** @typedef {'times' | 'sound' | 'music' | 'next'} Wish */
+/** @type {Readonly<Record<string, Wish>>} */
+const WISHES = Object.freeze({ KeyT: 'times', KeyQ: 'sound', KeyM: 'music', KeyN: 'next' });
 
 export class Controls {
   /**
@@ -36,12 +40,12 @@ export class Controls {
    * @param {EventTarget} parts.window where keys are heard
    * @param {HTMLElement} parts.road what a finger drives on
    * @param {(stage: number) => void} parts.onStage
-   * @param {() => void} [parts.onTimes] the table of times is asked for, or done with
+   * @param {(wish: Wish) => void} [parts.onWish] what else the keys ask for
    */
-  constructor({ window, road, onStage, onTimes }) {
+  constructor({ window, road, onStage, onWish }) {
     this.road = road;
     this.onStage = onStage;
-    this.onTimes = onTimes;
+    this.onWish = onWish;
     /** @type {Set<string>} */
     this.held = new Set();
     /** @type {number[]} */
@@ -96,9 +100,9 @@ export class Controls {
       return;
     }
 
-    if (code === 'KeyT') {
+    if (WISHES[code]) {
       if (!repeat) {
-        this.onTimes?.();
+        this.onWish?.(WISHES[code]);
       }
       return;
     }
