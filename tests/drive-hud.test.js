@@ -20,9 +20,9 @@ function setUp() {
     });
   };
   const find = (name) => parts.get(`[data-${name}]`);
-  const document = { querySelector: (name) => parts.get(name) ?? parts.set(name, element()).get(name) };
+  const document = { querySelector: (name) => parts.get(name) ?? parts.set(name, element()).get(name), querySelectorAll: (name) => [document.querySelector(name)] };
   const [asked, said] = [[], []];
-  const hud = new Hud(document, { onFire: () => asked.push('fire'), onAgain: () => asked.push('again'), onRoam: () => asked.push('roam'), say: (text) => said.push(text) });
+  const hud = new Hud(document, { onFire: () => asked.push('fire'), onAgain: () => asked.push('again'), onRoam: () => asked.push('roam'), onMenu: () => asked.push('menu'), say: (text, seconds, who) => said.push(who ? `${who}: ${text}` : text) });
   find('result').hidden = true;
   const run = new Run(createDrive(() => 0.4), 5000);
   const text = (name) => find(name).textContent;

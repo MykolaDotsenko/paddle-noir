@@ -53,8 +53,8 @@ function put(box, material, bars) {
   return mesh;
 }
 
-/** @param {Host['canvas']} canvas */
-function words(canvas) {
+/** @param {Host['canvas']} canvas @param {string} text */
+function words(canvas, text) {
   const sheet = canvas(1024, 96);
   const pen = sheet.getContext('2d');
 
@@ -68,7 +68,7 @@ function words(canvas) {
   pen.font = '800 78px "Arial Narrow", "Helvetica Neue", Arial, "Liberation Sans", sans-serif';
   pen.textAlign = 'center';
   pen.textBaseline = 'middle';
-  [...WORDS].forEach((letter, at) => pen.fillText(letter, 512 + (at - (WORDS.length - 1) / 2) * 66, 51));
+  [...text].forEach((letter, at) => pen.fillText(letter, 512 + (at - (text.length - 1) / 2) * Math.min(66, 740 / text.length), 51));
   pen.fillStyle = '#ffb02e';
 
   for (const at of [40, 84, 128, 896, 940, 984]) {
@@ -84,10 +84,12 @@ function words(canvas) {
 export class Gate {
   /** @param {number} stage @param {Scene} scene @param {Host} host */
   constructor(stage, scene, { canvas }) {
+    this.canvas = canvas;
+    this.text = WORDS;
     const night = stage >= NIGHT;
     this.dark = new MeshBasicMaterial();
     this.lit = new MeshBasicMaterial();
-    this.sign = new MeshBasicMaterial({ map: words(canvas) });
+    this.sign = new MeshBasicMaterial({ map: words(canvas, WORDS) });
     this.dark.color.setScalar(night ? 0.35 : 1);
     this.lit.color.setScalar(night ? 6 : 1.15);
     this.sign.color.setScalar(night ? 2.6 : 1);
@@ -106,7 +108,7 @@ export class Gate {
   }
 
   /** @param {Drive} drive */
-  update({ gate, distance }) {
+  update({ gate, distance, sign }) {
     if (gate !== this.next) {
       // The one just driven through stays till it is out of sight; one that no longer counts goes.
       this.at = distance >= this.next ? this.next : gate;
@@ -115,6 +117,13 @@ export class Gate {
 
     if (distance > this.at + SEEN.behind) {
       this.at = this.next;
+    }
+
+    if (this.at === gate && (sign || WORDS) !== this.text) {
+      // The end of a chapter has a name.
+      this.text = sign || WORDS;
+      this.sign.map?.dispose();
+      this.sign.map = words(this.canvas, this.text);
     }
 
     this.whole.visible = this.at - distance < SEEN.ahead;

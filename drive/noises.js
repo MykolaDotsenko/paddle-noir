@@ -272,6 +272,37 @@ function spring() {
   }), 0.05);
 }
 
+/** The radio opens: a click, a breath of static and two short tones. */
+function radio() {
+  const random = seeded(79);
+  const [hiss, low, high] = [white(random), filter('high', 700), filter('low', 3200)];
+  const tone = sine();
+  return shot([draw(0.26, (now) => {
+    const air = high(low(hiss())) * (now < 0.012 ? 0.9 : 0.28) * Math.exp(-now * 9);
+    const beep = tone(now < 0.12 ? 1180 : 1570) * (now % 0.12 < 0.055 && now > 0.03 ? 0.3 : 0);
+    return Math.tanh(2 * (air + beep));
+  })], 0.03);
+}
+
+/** A token: two notes of small thin metal. */
+function coin() {
+  const [first, ring, over] = [sine(), sine(), sine()];
+  return shot([draw(0.42, (now) => first(988) * Math.exp(-now * 34) * 0.5 + (now > 0.055 ? (ring(1319) * 0.7 + over(3957) * 0.16) * Math.exp(-(now - 0.055) * 11) : 0))], 0.05);
+}
+
+/** Four wheels on oil: they sing, and lose the note. */
+function slide() {
+  const random = seeded(80);
+  return shot([0, 1].map((ear) => {
+    const [rub, cry, body] = [pink(random), saw(ear * 0.4), sweeper()];
+    return draw(0.8, (now) => {
+      const loud = Math.min(1, now / 0.03) * Math.min(1, (0.8 - now) / 0.4);
+      const note = 640 - 190 * now + 26 * Math.sin(now * 41);
+      return body(cry(note) * 0.35 + rub() * 0.9, 1500 - 700 * now) * loud;
+    });
+  }), 0.08);
+}
+
 /** Down again on four wheels: a thump, the springs, and rubber. */
 function landing() {
   const random = seeded(78);
@@ -388,6 +419,9 @@ export const NOISES = {
   tick,
   spring,
   landing,
+  radio,
+  coin,
+  slide,
   over,
   gate: bells([69, 73, 76, 81], 0.075, 3.4),
   ready: bells([81, 88], 0.07, 6),

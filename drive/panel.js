@@ -47,9 +47,10 @@ export class Panel {
     this.say(like === stage ? `Stage ${stage}` : `Stage ${stage} is not built yet: it looks like stage ${like}`);
   }
 
-  /** @param {string} text @param {number} [seconds] how long it stays */
-  say(text, seconds = NEWS_SECONDS) {
+  /** @param {string} text @param {number} [seconds] how long it stays @param {string} [who] says it over the radio */
+  say(text, seconds = NEWS_SECONDS, who = '') {
     this.news.textContent = text;
+    this.news.dataset.who = who;
     this.left = seconds;
   }
 
@@ -64,6 +65,7 @@ export class Panel {
 
       if (this.left <= 0) {
         this.news.textContent = '';
+        this.news.dataset.who = '';
       }
     }
   }

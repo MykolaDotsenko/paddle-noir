@@ -4,6 +4,8 @@ const street = (page) => page.locator('[data-drive]');
 const news = (page) => page.locator('[data-news]');
 /** For a stage to load, build and draw without a graphics card. */
 const SLOWLY = { timeout: 60_000 };
+/** Out of the menu, into the run without an end. */
+const endless = (page) => page.getByRole('dialog', { name: 'Street' }).getByRole('button', { name: /^Endless run/ }).click();
 const speed = async (page) => Number(await page.locator('[data-speed]').textContent());
 
 /** Errors the page throws or logs, which none of these tests should cause unless it says so. */
@@ -26,6 +28,7 @@ test('the arcade\'s menu leads to the street, and the street back', async ({ pag
 test('it drives by keys and by finger', async ({ page, hasTouch }) => {
   const errors = listen(page);
   await page.goto('/drive/?stage=0');
+  await endless(page);
   await expect(street(page)).toHaveAttribute('data-lane', '2');
   await page.keyboard.press('KeyA');
   await expect(street(page)).toHaveAttribute('data-lane', '1');
@@ -51,6 +54,7 @@ test('a run lasts as long as its clock, tells how it went, and the next is a pre
   const errors = listen(page);
   await page.clock.install();
   await page.goto('/drive/?stage=0');
+  await endless(page);
   await expect(street(page)).toHaveAttribute('data-stage', '0');
   /** The street takes at most a tenth of a second at a time, however long it has been. */
   const pass = async (seconds) => {
@@ -59,7 +63,7 @@ test('a run lasts as long as its clock, tells how it went, and the next is a pre
     }
   };
   const run = page.locator('[data-run]');
-  const result = page.getByRole('dialog');
+  const result = page.locator('[data-result]');
   await pass(1);
   await expect(run).toHaveAttribute('data-state', 'ready');
   await expect(page.locator('[data-clock]')).toHaveText('38');
@@ -89,8 +93,61 @@ test('a run lasts as long as its clock, tells how it went, and the next is a pre
   expect(errors).toEqual([]);
 });
 
+test('the story goes from the menu to a chapter, and from one that went wrong to another try', async ({ page }) => {
+  test.slow();
+  const errors = listen(page);
+  await page.clock.install();
+  await page.goto('/drive/?stage=0');
+  await expect(street(page)).toHaveAttribute('data-stage', '0');
+  const pass = async (seconds) => {
+    for (let tenth = 0; tenth < seconds * 10; tenth += 1) {
+      await page.clock.fastForward(100);
+    }
+  };
+  const run = page.locator('[data-run]');
+  const menu = page.getByRole('dialog', { name: 'Street' });
+  await expect(menu.getByRole('button', { name: 'Start the story' })).toBeFocused();
+  await expect(menu.getByRole('button', { name: 'Chapter 2, locked' })).toBeDisabled();
+  await page.keyboard.press('Enter');
+  const brief = page.getByRole('dialog', { name: 'Extra cheese' });
+  await expect(brief).toContainText('One pizza for old Gus');
+  await brief.getByRole('button', { name: 'Drive' }).click();
+  await pass(0.5);
+  await expect(brief).toBeHidden();
+  await expect(run).toHaveAttribute('data-state', 'on');
+  await expect(page.locator('[data-dare]')).toHaveText('Gate 1/3');
+  await page.keyboard.down('ArrowDown');
+  await pass(41);
+  await page.keyboard.up('ArrowDown');
+  const lost = page.getByRole('dialog', { name: 'Out of time' });
+  await expect(lost).toContainText('frisbee');
+  await lost.getByRole('button', { name: 'Try again' }).click();
+  await pass(0.3);
+  await expect(run).toHaveAttribute('data-state', 'on');
+  await expect(page.locator('[data-clock]')).toHaveText('45');
+  expect(errors).toEqual([]);
+});
+
+test('stars and the color they opened are there after a reload, and the menu fits the screen', async ({ page }) => {
+  await page.addInitScript(() => window.localStorage.setItem('paddle-noir:street-story', JSON.stringify({ stars: [[true, true, false], [true, false, false]], livery: 0 })));
+  await page.goto('/drive/?stage=0');
+  const menu = page.getByRole('dialog', { name: 'Street' });
+  await expect(menu.getByRole('button', { name: 'Chapter 1: Extra cheese, 2 of 3 stars' })).toBeEnabled();
+  const gold = menu.getByRole('button', { name: 'Token gold' });
+  await gold.click();
+  await expect(gold).toHaveAttribute('aria-pressed', 'true');
+  await expect(menu.getByRole('button', { name: 'Joystick blue, takes 6 stars' })).toBeDisabled();
+  expect(await page.evaluate(() => JSON.parse(window.localStorage.getItem('paddle-noir:street-story')).livery)).toBe(1);
+
+  await menu.getByRole('button', { name: 'Continue the story' }).click();
+  await expect(page.getByRole('dialog', { name: 'No parking' })).toBeVisible();
+  const [box, { width, height }] = [await page.locator('[data-scene]').boundingBox(), page.viewportSize()];
+  expect(box.x >= 0 && box.x + box.width <= width && box.y >= 0 && box.y + box.height <= height).toBe(true);
+});
+
 test('one finger does it all: the throttle holds itself, up is the nitro, down is the brake', async ({ page }) => {
   await page.goto('/drive/?stage=0');
+  await endless(page);
   await expect(street(page)).toHaveAttribute('data-stage', '0');
   const { width, height } = page.viewportSize();
   // A thumb that rests on the left changes the lane, and swipes up from there.
@@ -111,6 +168,7 @@ test('one finger does it all: the throttle holds itself, up is the nitro, down i
 
 test('a finger held on the road is the throttle, and nothing written over it is under another', async ({ page }) => {
   await page.goto('/drive/?stage=0');
+  await endless(page);
   await expect(street(page)).toHaveAttribute('data-stage', '0');
   const { width, height } = page.viewportSize();
   await page.mouse.move(width * 0.4, height * 0.6);
@@ -174,13 +232,13 @@ test('sound and music are heard after the first touch, and stay off once they ar
     };
   });
   await page.goto('/drive/?stage=0');
+  await endless(page);
   const button = (name) => page.getByRole('button', { name, exact: true });
   const loud = () => page.evaluate(() => {
     const samples = new Float32Array(2048);
     window.heard?.getFloatTimeDomainData(samples);
     return Math.max(...samples.map(Math.abs));
   });
-  expect(await loud()).toBe(0);
   await page.keyboard.press('KeyA');
   await expect.poll(loud, SLOWLY).toBeGreaterThan(0.02);
 
@@ -202,6 +260,7 @@ test('sound and music are heard after the first touch, and stay off once they ar
 test('without its sound the drive goes on', async ({ page }) => {
   await page.route('**/drive/band.js', (route) => route.fulfill({ contentType: 'text/javascript', body: 'export const Band = {{{' }));
   await page.goto('/drive/?stage=0');
+  await endless(page);
   await expect(page.locator('[data-tunes]')).toBeHidden();
   await page.keyboard.press('KeyA');
   await expect(street(page)).toHaveAttribute('data-lane', '1');
@@ -210,6 +269,7 @@ test('without its sound the drive goes on', async ({ page }) => {
 test('a stage whose file is broken falls back to stage 0', async ({ page }) => {
   await page.route('**/drive/city.js', (route) => route.fulfill({ contentType: 'text/javascript', body: 'export const city = {{{' }));
   await page.goto('/drive/?stage=0');
+  await endless(page);
   await page.keyboard.press('Digit1');
   await expect(news(page)).toContainText('Stage 1 failed');
   await expect(street(page)).toHaveAttribute('data-stage', '0');
@@ -265,7 +325,10 @@ test.describe('the stages that take long to draw', () => {
 
   test('the table of times opens with T and closes with a tap on the draw calls', async ({ page }) => {
     const errors = listen(page);
-    await page.goto('/drive/?stage=6');
+    await page.goto('/drive/?stage=0');
+    // Out of the menu while a frame still takes no time.
+    await endless(page);
+    await page.keyboard.press('Digit6');
     await expect(street(page)).toHaveAttribute('data-stage', '6', SLOWLY);
     const table = page.getByRole('table');
     await expect(table).toBeHidden();
@@ -307,6 +370,7 @@ test.describe('the stages that take long to draw', () => {
       await route.fulfill({ contentType: 'text/javascript', body: body.replace('void make(vec3 paint) {', 'void make(vec3 paint) { nonsense') });
     });
     await page.goto('/drive/?stage=0');
+    await endless(page);
     await expect(street(page)).toHaveAttribute('data-stage', '0');
     await page.keyboard.press('Digit2');
     await expect(news(page)).toContainText('Stage 2 failed', SLOWLY);

@@ -1,6 +1,5 @@
 import { Color, Material, MeshLambertMaterial, Texture } from 'three';
 
-import { PAINTS } from './rules.js';
 import { later, stepFor } from './stages.js';
 
 /**
@@ -29,7 +28,7 @@ import { later, stepFor } from './stages.js';
  */
 
 const HOUSES = Object.freeze([0xb9a48c, 0x9c8f86, 0xc4b7a2, 0x8d99a6, 0xa9776a]);
-export const TRAFFIC = Object.freeze([0xd8dade, 0x5b6570, 0x3f6ea8, 0xd9a441, 0x4f8a63]);
+export const TRAFFIC = Object.freeze([0xd8dade, 0x5b6570, 0x3f6ea8, 0xd9a441, 0x4f8a63, 0x15171d]);
 
 /** Plain colors that only take the light. @returns {Materials} */
 export function plain() {
@@ -47,7 +46,7 @@ export function plain() {
     brake: flat(0x8f1512),
     lamp: flat(0xf4eeda),
     houses: HOUSES.map(flat),
-    paints: TRAFFIC.slice(0, PAINTS).map(flat),
+    paints: TRAFFIC.map(flat),
   };
 }
 

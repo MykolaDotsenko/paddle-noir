@@ -84,7 +84,7 @@ test('the last seconds tick; then the run is over and the car drives itself', ()
   run.points = 700;
   run.clock = 6;
   const events = go(run, 6.2, { throttle: 1, shift: 0 });
-  assert.deepEqual(events, [...[5, 4, 3, 2, 1].map((left) => ({ type: 'tick', left })), { type: 'over', record: true }]);
+  assert.deepEqual(events, [...[5, 4, 3, 2, 1].map((left) => ({ type: 'tick', left })), { type: 'over', record: true, won: false }]);
   assert.deepEqual([run.state, run.best, drive.gate, drive.traffic], ['over', 700, Infinity, EASY]);
   drive.cars = [];
   go(run, 4, { throttle: 1, shift: 1 });
@@ -97,7 +97,7 @@ test('another run begins where the car is, and only a better one is a record', (
   const { run, drive } = setUp([], { best: 900 });
   run.points = 700;
   run.clock = 0.01;
-  assert.deepEqual(go(run, 0.1).find(({ type }) => type === 'over'), { type: 'over', record: false });
+  assert.deepEqual(go(run, 0.1).find(({ type }) => type === 'over'), { type: 'over', record: false, won: false });
   const { distance } = drive;
   Object.assign(drive, { overtaken: 9, best: 5 });
   run.again = true;
@@ -227,9 +227,12 @@ test('every leg has all of it on the road, never two in a row in one lane, and n
     const drive = createDrive(source(seed));
     const run = new Run(drive);
     run.start();
-    assert.equal(drive.items.length, 12, 'this leg and the next');
+    const things = drive.items.filter(({ kind }) => kind !== 'token');
+    const tokens = drive.items.filter(({ kind }) => kind === 'token');
+    assert.equal(things.length, 12, 'this leg and the next');
+    assert.ok(tokens.length >= 16 && tokens.every((one) => things.every(({ lane, z }) => lane !== one.lane || Math.abs(z - one.z) >= 7)));
 
-    for (const leg of [drive.items.slice(0, 6), drive.items.slice(6)]) {
+    for (const leg of [things.slice(0, 6), things.slice(6)]) {
       assert.deepEqual(leg.map(({ kind }) => kind).sort(), ['jump', 'jump', 'nitro', 'nitro', 'shield', 'time']);
       assert.ok(leg.every(({ lane, z }, at) => at === 0 || (lane !== leg[at - 1].lane && z > leg[at - 1].z + 50)));
     }
