@@ -136,7 +136,7 @@ export const CHAPTERS = Object.freeze([
   {
     title: 'Small change', hour: '4:20 AM', task: 'The neighbors throw tokens from their windows. Gather 45, then drive through a gate.', sign: 'CITY BANK',
     clock: 42, gift: 15, gates: 99, traffic: street(26, 32, { hop: 3, vans: 0.4 }), tokens: 4, goal: 45,
-    aims: [{ kind: 'tokens', least: 60 }, { kind: 'bumps', most: 2 }],
+    aims: [{ kind: 'tokens', least: 55 }, { kind: 'bumps', most: 2 }],
     before: [
       { who: 'Gus', text: 'Everybody who ever got a high score is at the window. Look at the road!' },
       { who: 'Dot', text: 'It is raining tokens. And rain. Mostly rain.' },
