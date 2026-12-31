@@ -46,6 +46,64 @@ test('it drives by keys and by finger', async ({ page, hasTouch }) => {
   expect(errors).toEqual([]);
 });
 
+test('a run lasts as long as its clock, tells how it went, and the next is a press away', async ({ page }) => {
+  test.slow();
+  const errors = listen(page);
+  await page.clock.install();
+  await page.goto('/drive/?stage=0');
+  await expect(street(page)).toHaveAttribute('data-stage', '0');
+  /** The street takes at most a tenth of a second at a time, however long it has been. */
+  const pass = async (seconds) => {
+    for (let tenth = 0; tenth < seconds * 10; tenth += 1) {
+      await page.clock.fastForward(100);
+    }
+  };
+  const run = page.locator('[data-run]');
+  const result = page.getByRole('dialog');
+  await pass(1);
+  await expect(run).toHaveAttribute('data-state', 'ready');
+  await expect(page.locator('[data-clock]')).toHaveText('38');
+
+  await page.keyboard.press('Space');
+  await pass(0.5);
+  await expect(run).toHaveAttribute('data-state', 'on');
+  await expect(page.locator('[data-turbo]')).toHaveAttribute('data-burns', '');
+  await expect(result).toBeHidden();
+  // Standing still it comes to no gate, so the time it has is all it gets.
+  await page.keyboard.down('ArrowDown');
+  await pass(39);
+  await page.keyboard.up('ArrowDown');
+  await expect(result).toBeVisible();
+  await expect(result.getByText('Checkpoints')).toBeVisible();
+  await expect(result.getByRole('button', { name: 'Drive again' })).toBeFocused();
+
+  await result.getByRole('button', { name: 'Just cruise' }).click();
+  await pass(0.3);
+  await expect(result).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Start a run' })).toBeVisible();
+  await expect(page.locator('[data-turbo]')).toBeHidden();
+  await expect(page.locator('[data-points]')).toBeHidden();
+  await page.keyboard.press('Enter');
+  await pass(0.3);
+  await expect(run).toHaveAttribute('data-state', 'on');
+  expect(errors).toEqual([]);
+});
+
+test('a finger held on the road is the throttle, and nothing written over it is under another', async ({ page }) => {
+  await page.goto('/drive/?stage=0');
+  await expect(street(page)).toHaveAttribute('data-stage', '0');
+  const { width, height } = page.viewportSize();
+  await page.mouse.move(width * 0.4, height * 0.6);
+  await page.mouse.down();
+  await expect.poll(() => speed(page), { timeout: 15_000 }).toBeGreaterThan(100);
+  await page.mouse.up();
+
+  const boxes = await Promise.all(['.back', '.stages', '.run', '.tunes', '.turbo', '.dials', '.news'].map((name) => page.locator(name).first().boundingBox()));
+  const apart = (one, other) => one.x + one.width <= other.x + 0.5 || other.x + other.width <= one.x + 0.5 || one.y + one.height <= other.y + 0.5 || other.y + other.height <= one.y + 0.5;
+  boxes.forEach((box, at) => boxes.slice(at + 1).forEach((other, next) => expect(apart(box, other), `${at} and ${at + 1 + next}`).toBe(true)));
+  expect(Math.min(boxes[4].width, boxes[4].height)).toBeGreaterThanOrEqual(44);
+});
+
 test('a reload keeps the stage', async ({ page }) => {
   const errors = listen(page);
   await page.goto('/drive/?stage=0');

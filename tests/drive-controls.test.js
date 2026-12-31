@@ -55,13 +55,13 @@ test('T, Q, M and N ask for what is beside the drive, once to a press', () => {
   const window = new EventTarget();
   const controls = new Controls({ window, road: new EventTarget(), onStage: () => {}, onWish: (wish) => wishes.push(wish) });
 
-  for (const code of ['KeyT', 'KeyQ', 'KeyM', 'KeyN']) {
+  for (const code of ['KeyT', 'KeyQ', 'KeyM', 'KeyN', 'Enter']) {
     window.dispatchEvent(Object.assign(new Event('keydown'), { code }));
     window.dispatchEvent(Object.assign(new Event('keydown'), { code, repeat: true }));
   }
 
-  assert.deepEqual(wishes, ['times', 'sound', 'music', 'next']);
-  assert.deepEqual(controls.read(), { throttle: 0, shift: 0 });
+  assert.deepEqual(wishes, ['times', 'sound', 'music', 'next', 'again']);
+  assert.deepEqual(controls.read(), { throttle: 0, shift: 0, fire: false });
 });
 
 test('digits 0 to 6 choose the stage; others and shortcuts do nothing', () => {
@@ -71,7 +71,7 @@ test('digits 0 to 6 choose the stage; others and shortcuts do nothing', () => {
   key('Digit4', { ctrlKey: true });
   assert.equal(key('KeyQ').defaultPrevented, false);
   assert.deepEqual(stages, [0, 6, 3]);
-  assert.deepEqual(controls.read(), { throttle: 0, shift: 0 });
+  assert.deepEqual(controls.read(), { throttle: 0, shift: 0, fire: false });
 });
 
 test('leaving the page lets go of everything', () => {
@@ -110,7 +110,7 @@ test('a finger held up the road is speed, down it the brake, until it is lifted'
   finger('move', 200, 600);
   assert.equal(controls.read().throttle, -1);
   finger('up', 200, 600);
-  assert.deepEqual(controls.read(), { throttle: 0, shift: 0 });
+  assert.deepEqual(controls.read(), { throttle: 0, shift: 0, fire: false });
 });
 
 test('a second finger does not take the wheel, and a touch taken away is no tap', () => {
@@ -120,10 +120,37 @@ test('a second finger does not take the wheel, and a touch taken away is no tap'
   finger('move', 300, 100, 2);
   finger('up', 300, 100, 2);
   finger('cancel', 200, 400);
-  assert.deepEqual(controls.read(), { throttle: 0, shift: 0 });
+  assert.deepEqual(controls.read(), { throttle: 0, shift: 0, fire: false });
 });
 
-test('the panel tells the speed, the overtakes and the stage', () => {
+test('a finger that stays is the throttle, but not while it may still be a tap', () => {
+  const { controls, finger } = setUp();
+  finger('down', 200, 400);
+  const { at } = controls.finger;
+  assert.deepEqual([at + 100, at + 400].map((now) => controls.read(now).throttle), [0, 1]);
+  finger('move', 200, 600);
+  assert.equal(controls.read(at + 500).throttle, -1, 'pulled down it brakes');
+  finger('up', 200, 600);
+  assert.equal(controls.read(at + 600).throttle, 0);
+});
+
+test('Space, Shift and the button fire the turbo, once to a press', () => {
+  const { controls, key, window } = setUp();
+
+  for (const code of ['Space', 'ShiftLeft', 'ShiftRight']) {
+    assert.ok(key(code).defaultPrevented);
+    key(code, { repeat: true });
+    assert.deepEqual([controls.read().fire, controls.read().fire], [true, false]);
+  }
+
+  controls.fire();
+  assert.deepEqual(controls.read(), { throttle: 0, shift: 0, fire: true });
+  controls.fire();
+  window.dispatchEvent(new Event('blur'));
+  assert.equal(controls.read().fire, false);
+});
+
+test('the panel tells the speed and the stage', () => {
   const element = () => Object.assign(new EventTarget(), {
     dataset: {}, textContent: '', attributes: {}, children: [],
     setAttribute(name, value) { this.attributes[name] = value; },
@@ -148,7 +175,7 @@ test('the panel tells the speed, the overtakes and the stage', () => {
   panel.tellStage(4);
   assert.match(news.textContent, /not built yet: it looks like stage 1/);
   panel.update({ speed: 10, overtaken: 3, streak: 2, lane: 1 }, { calls: 31, triangles: 162_400 }, 1);
-  assert.deepEqual(['speed', 'overtaken', 'streak'].map((name) => parts.get(`[data-${name}]`).textContent), ['36', '3', '2 in a row']);
+  assert.deepEqual(['speed'].map((name) => parts.get(`[data-${name}]`).textContent), ['36']);
   assert.equal(parts.get('[data-cost]').textContent, '31 draw calls · 162k triangles');
   assert.notEqual(news.textContent, '');
   panel.update({ speed: 10, overtaken: 3, streak: 0, lane: 1 }, { calls: 31, triangles: 162_400 }, 5);

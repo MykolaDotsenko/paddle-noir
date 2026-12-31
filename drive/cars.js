@@ -2,9 +2,9 @@ import { Color, InstancedBufferAttribute, InstancedMesh, Matrix4, Quaternion, Ve
 
 import { modelOf } from './car-models.js';
 import { TRAFFIC } from './materials.js';
-import { laneX, PACE } from './rules.js';
+import { PACE, rush } from './rules.js';
 import { flame } from './shapes.js';
-import { reaches } from './world.js';
+import { blinks, reaches, turnOf } from './world.js';
 
 /**
  * Every car on the street. Cars of one model are drawn in one call, and those a long way off by a
@@ -16,7 +16,7 @@ import { reaches } from './world.js';
  *
  * @typedef {{ mesh: InstancedMesh, pose: InstancedBufferAttribute, life: InstancedBufferAttribute, pipe: readonly [number, number, number], all: number }} Row `all` is how many it holds, `count` of its mesh how many of them are drawn
  * @typedef {{ roll?: number, pitch?: number, steer?: number, spin: number }} Pose
- * @typedef {{ seed: number, braking?: boolean, heat: number, speed: number }} Life
+ * @typedef {{ seed: number, braking?: boolean, signal?: number, heat: number, speed: number }} Life
  */
 
 /** The traffic, and no more of it than this. */
@@ -128,7 +128,7 @@ export class Cars {
         const rows = /** @type {{ near: Row, far: Row }} */ (this.traffic[modelFor(car)]);
 
         for (const row of near ? [rows.near, rows.far] : [rows.far]) {
-          this.#add(row, laneX(car.lane), z, 0, this.paints[car.paint], { spin: car.z }, { seed: car.id * 1.31 + car.paint, heat: 0.1, speed: car.speed });
+          this.#add(row, car.x, z, turnOf(car), this.paints[car.paint], { spin: car.z }, { seed: car.id * 1.31 + car.paint, signal: blinks(car), heat: 0.1, speed: car.speed });
         }
 
         this.#burn(rows.near, 0.12, 0.3);
@@ -141,7 +141,7 @@ export class Cars {
     this.#add(this.own, drive.x, 0, turn, this.ownPaint, { roll: feel.roll, pitch: feel.pitch, steer: turn * 1.6, spin: drive.distance }, { seed: 0.37, braking, heat: feel.open, speed: drive.speed });
     // It licks out and back, too fast and too little to be a flashing light.
     const lick = 1 + 0.1 * Math.sin(drive.distance * 2.3) + 0.06 * Math.sin(drive.distance * 5.1);
-    this.#burn(this.own, (0.16 + 0.75 * feel.open) * lick, 0.4 + 0.75 * feel.open);
+    this.#burn(this.own, (0.16 + 0.75 * feel.open + 1.1 * rush(drive.speed)) * lick, 0.4 + 0.75 * feel.open + 0.9 * rush(drive.speed));
 
     for (const { mesh, pose, life } of this.rows) {
       [mesh.instanceMatrix, /** @type {InstancedBufferAttribute} */ (mesh.instanceColor), pose, life].forEach((attribute) => {
@@ -159,13 +159,14 @@ export class Cars {
   }
 
   /** @param {Row} row @param {number} x @param {number} z @param {number} turn @param {Color} paint @param {Pose} pose @param {Life} life */
-  #add(row, x, z, turn, paint, { roll = 0, pitch = 0, steer = 0, spin }, { seed, braking = false, heat, speed }) {
+  #add(row, x, z, turn, paint, { roll = 0, pitch = 0, steer = 0, spin }, { seed, braking = false, signal = 0, heat, speed }) {
     const { mesh, pose, life, all } = row;
     this.whole.compose(this.at.set(x, 0, z), this.turned.setFromAxisAngle(UP, turn), this.size.set(1, 1, 1));
     mesh.setMatrixAt(all, this.whole);
     mesh.setColorAt(all, paint);
     pose.setXYZW(all, roll, pitch, steer, ((spin % ROUND) / ROUND) * Math.PI * 2);
-    life.setXYZW(all, seed, braking ? 1 : 0, heat, speed);
+    // One number for both: 1 for the brakes, 2 more for a signal to the left or 4 to the right.
+    life.setXYZW(all, seed, (braking ? 1 : 0) + (signal < 0 ? 2 : signal > 0 ? 4 : 0), heat, speed);
     row.all += 1;
   }
 

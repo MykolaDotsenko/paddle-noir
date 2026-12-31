@@ -10,7 +10,7 @@ import { loadPhotos } from '../drive/photos.js';
 import { createDrive, laneX, SIZES } from '../drive/rules.js';
 import { fakeHost } from './support/drive-host.js';
 
-const car = (id, lane, z, kind = 'car') => ({ id, kind, paint: 1, lane, z, speed: 12, pace: 12, passed: false });
+const car = (id, lane, z, kind = 'car') => ({ id, kind, paint: 1, lane, x: laneX(lane), z, speed: 12, pace: 12, passed: false, signal: 0, wait: 0, brink: Infinity });
 
 async function storm() {
   const host = fakeHost();

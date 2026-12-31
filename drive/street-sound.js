@@ -3,7 +3,7 @@ import { engineName } from './bakery.js';
 import { TURNS } from './engine-note.js';
 import { Gearbox, IDLE, RED } from './gearbox.js';
 import { LOOPS } from './noises.js';
-import { laneX, PACE } from './rules.js';
+import { PACE } from './rules.js';
 
 /**
  * What is heard on the street: the player's engine and tires, the wind, the cars about, the weather,
@@ -11,6 +11,7 @@ import { laneX, PACE } from './rules.js';
  *
  * @import { Bank } from './bakery.js'
  * @import { Drive, DriveEvent, Intent, TrafficCar } from './rules.js'
+ * @import { RunEvent } from './run.js'
  *
  * @typedef {object} Loop
  * @property {AudioBufferSourceNode} source
@@ -131,7 +132,7 @@ export class StreetSound {
   /**
    * @param {Drive} drive
    * @param {Intent} intent
-   * @param {readonly DriveEvent[]} events since the last time
+   * @param {readonly (DriveEvent | RunEvent)[]} events since the last time
    * @param {number} stage of the picture, which tells the weather
    * @param {number} seconds since the last time
    */
@@ -142,6 +143,8 @@ export class StreetSound {
     for (const event of events) {
       if (event.type === 'bump') {
         this.bump(drive, event);
+      } else {
+        this.tell(event);
       }
     }
 
@@ -150,6 +153,29 @@ export class StreetSound {
     this.pass(drive, stage);
     this.weather(stage, seconds);
     this.speed = drive.speed;
+  }
+
+  /** How the run goes. @param {DriveEvent | RunEvent} event */
+  tell(event) {
+    if (event.type === 'close') {
+      this.once('zip', 0.34, { rate: 0.95 + this.random() * 0.12, right: event.side * 0.7, echo: 0.12 });
+    } else if (event.type === 'thread') {
+      this.once('zip', 0.3, { right: -0.8 });
+      this.once('zip', 0.3, { rate: 1.12, right: 0.8, after: 0.07 });
+    } else if (event.type === 'turbo') {
+      this.once('turbo', 0.42, { echo: 0.14 });
+    } else if (event.type === 'filled') {
+      this.once('ready', 0.16);
+    } else if (event.type === 'gate' || event.type === 'start') {
+      this.once('gate', event.type === 'gate' ? 0.36 : 0.24, { rate: event.type === 'gate' ? 1 : 0.75, echo: 0.2 });
+    } else if (event.type === 'dare') {
+      this.once('ready', 0.26, { rate: 0.75 });
+      this.once('ready', 0.26, { after: 0.12 });
+    } else if (event.type === 'tick') {
+      this.once('tick', 0.24, { rate: event.left <= 1 ? 1.335 : 1 });
+    } else if (event.type === 'over') {
+      this.once('over', 0.4, { echo: 0.25 });
+    }
   }
 
   /** The player's engine. @param {number} speed @param {number} throttle @param {number} seconds */
@@ -214,7 +240,7 @@ export class StreetSound {
   /** The cars about. @param {Drive} drive @param {number} stage */
   pass(drive, stage) {
     const near = drive.cars
-      .map((car) => ({ car, ahead: car.z - drive.distance, right: laneX(car.lane) - drive.x }))
+      .map((car) => ({ car, ahead: car.z - drive.distance, right: car.x - drive.x }))
       .filter(({ ahead }) => Math.abs(ahead) < HEARD)
       .sort((one, other) => Math.abs(one.ahead) - Math.abs(other.ahead))
       .slice(0, NEIGHBORS);
@@ -264,7 +290,7 @@ export class StreetSound {
   bump(drive, { id, side }) {
     const { context, random } = this;
     const car = drive.cars.find((one) => one.id === id);
-    const right = car ? clamp((laneX(car.lane) - drive.x) / 3, -1) : 0;
+    const right = car ? clamp((car.x - drive.x) / 3, -1) : 0;
     const hard = clamp((this.speed - (car?.speed ?? 0)) / 22, 0.35);
     this.once(side ? 'scrape' : 'crash', 0.42 + 0.4 * hard, { rate: 1.08 - 0.16 * hard + random() * 0.08, right: side ? right * 0.6 : 0, echo: 0.22 });
 

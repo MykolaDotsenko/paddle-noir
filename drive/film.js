@@ -3,7 +3,7 @@ import { HalfFloatType, LinearFilter, Matrix4, Vector2, Vector4, WebGLRenderTarg
 import { beams } from './beams.js';
 import { bloom } from './bloom.js';
 import { corners } from './corners.js';
-import { laneX, SIZES } from './rules.js';
+import { SIZES } from './rules.js';
 import { pass, screen } from './screen.js';
 import { wetStreet } from './wet.js';
 
@@ -165,7 +165,7 @@ export function film({ renderer, camera, still = false }) {
         if (at === 0) {
           mover.set(x, 0, SIZES.car.long / 2 + 0.2, 0);
         } else if (other) {
-          mover.set(laneX(other.car.lane), other.z, SIZES[other.car.kind].long / 2 + 0.2, (speed - other.car.speed) * open);
+          mover.set(other.car.x, other.z, SIZES[other.car.kind].long / 2 + 0.2, (speed - other.car.speed) * open);
         } else {
           mover.set(0, 0, 0, 0);
         }

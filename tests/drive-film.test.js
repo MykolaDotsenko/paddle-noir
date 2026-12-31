@@ -10,7 +10,7 @@ import { loadPhotos } from '../drive/photos.js';
 import { createDrive, laneX } from '../drive/rules.js';
 import { fakeHost } from './support/drive-host.js';
 
-const car = (id, lane, z, speed, kind = 'car') => ({ id, kind, paint: 1, lane, z, speed, pace: speed, passed: false });
+const car = (id, lane, z, speed, kind = 'car') => ({ id, kind, paint: 1, lane, x: laneX(lane), z, speed, pace: speed, passed: false, signal: 0, wait: 0, brink: Infinity });
 
 async function setUp(draw, still) {
   const host = fakeHost();

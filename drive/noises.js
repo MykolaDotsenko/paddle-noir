@@ -1,4 +1,4 @@
-import { add, chain, draw, even, filter, looped, pipe, RATE, saw, seeded, shot, silence, sine, white } from './dsp.js';
+import { add, chain, draw, even, filter, looped, pipe, pitch, RATE, saw, seeded, shot, silence, sine, white } from './dsp.js';
 
 /**
  * Everything on the street that is heard besides the engine and the music: tires, wind, rain, horns
@@ -227,6 +227,74 @@ function whoosh() {
   }));
 }
 
+/** Air torn very close by: shorter and sharper than a whoosh. */
+function zip() {
+  const random = seeded(74);
+  return shot([0, 1].map(() => {
+    const air = white(random);
+    const open = sweeper();
+    const thin = filter('high', 500);
+    return draw(0.42, (now) => {
+      const near = Math.min(1, now / 0.05) * Math.exp(-Math.max(0, now - 0.05) * 11);
+      return thin(open(air(), 700 + 7600 * near)) * near;
+    });
+  }));
+}
+
+/** The turbo: a thump, then a flame that roars and dies down, with a turbine that winds up in it. */
+function turbo() {
+  return shot([75, 76].map((seed) => {
+    const random = seeded(seed);
+    const [air, thump, one, two] = [pink(random), sine(), saw(random()), saw(random())];
+    const open = sweeper();
+    const throat = chain(pipe(0.0075, -0.5, 0.3), filter('peak', 130, 1, 6));
+    const whine = filter('band', 1500, 0.9);
+    return draw(3, (now) => {
+      const loud = Math.min(1, now / 0.05) * Math.exp(-Math.max(0, now - 0.5) * 1.15);
+      const note = 190 + 420 * (1 - Math.exp(-now * 2.2));
+      const flame = throat(open(air(), 500 + 5200 * loud) * (0.85 + 0.15 * Math.sin(TAU * 31 * now)));
+      return Math.tanh(1.5 * (flame * loud * 2.2 + thump(42 + 120 * Math.exp(-now * 26)) * Math.exp(-now * 9) + whine(one(note) + two(note * 1.007)) * loud * 0.16));
+    });
+  }), 0.3);
+}
+
+/**
+ * Notes of a bell that is half a glass, one after another.
+ *
+ * @param {readonly number[]} notes @param {number} apart in seconds @param {number} dies how fast
+ */
+const bells = (notes, apart, dies) => () => {
+  const long = apart * notes.length + 5 / dies;
+  const made = [silence(long), silence(long)];
+
+  notes.forEach((note, at) => {
+    const base = pitch(note);
+    const [low, high, top] = [sine(), sine(), sine()];
+    const rung = draw(5 / dies, (now) => (low(base) + 0.45 * high(base * 2.004) * Math.exp(-now * dies) + 0.22 * top(base * 3.01) * Math.exp(-now * dies * 2.5)) * Math.min(1, now / 0.003) * Math.exp(-now * dies));
+    made.forEach((side, ear) => add(side, rung, at * apart + ear * 0.004, ear === at % 2 ? 1 : 0.7));
+  });
+  return shot(made, 0.05);
+};
+
+/** One of the last seconds. */
+function tick() {
+  const [one, two] = [sine(), sine()];
+  return shot([draw(0.13, (now) => (one(988) + 0.3 * two(1976)) * Math.min(1, now / 0.002) * Math.exp(-now * 30))]);
+}
+
+/** The time is up: a brass chord that sinks. */
+function over() {
+  const voices = [45, 52, 57, 60].map((note, at) => ({ base: pitch(note), one: saw(at * 0.21), two: saw(at * 0.37 + 0.1) }));
+  return shot([0.997, 1.003].map((off) => {
+    const open = sweeper();
+    return draw(1.7, (now) => {
+      const sinks = 2 ** ((-5 * Math.max(0, now - 0.25) ** 1.5) / 12);
+      const all = voices.reduce((sum, { base, one, two }) => sum + one(base * sinks * off) + two(base * sinks * off * 1.006), 0);
+      return open(all, 300 + 2600 * Math.exp(-now * 2.4)) * Math.min(1, now / 0.02) * Math.exp(-now * 1.5);
+    });
+  }), 0.2);
+}
+
 /** A low-pass whose edge moves, without a whistle. */
 function sweeper() {
   let [one, two] = [0, 0];
@@ -293,6 +361,12 @@ export const NOISES = {
   valve,
   gear,
   whoosh,
+  zip,
+  turbo,
+  tick,
+  over,
+  gate: bells([69, 73, 76, 81], 0.075, 3.4),
+  ready: bells([81, 88], 0.07, 6),
   thunder,
   // House fronts sixteen meters apart, so an echo from each side and back again.
   street: room(1.5, [0.021, 0.034, 0.055, 0.083, 0.117], 3.2),

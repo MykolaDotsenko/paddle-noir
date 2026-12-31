@@ -3,7 +3,7 @@ import { AddEquation, BufferAttribute, CustomBlending, InstancedBufferAttribute,
 import { AIRLIGHT, lightHeads } from './air-light.js';
 import { nightCity } from './city.js';
 import { HALF_ROAD, seeded } from './city-plan.js';
-import { laneX, PACE, SIZES } from './rules.js';
+import { PACE, SIZES } from './rules.js';
 
 /**
  * Stage 5 of the world: it pours. Thousands of thin streaks fall round the camera, drops burst on
@@ -221,7 +221,7 @@ export function rainyCity(scene, materials) {
         if (at === 0) {
           wake.set(drive.x, SIZES.car.long * 0.4, drive.speed, 1);
         } else if (other) {
-          wake.set(laneX(other.car.lane), other.z + SIZES[other.car.kind].long * 0.4, other.car.speed + 6, Math.max(0, Math.min(1, (70 + other.z) / 20)));
+          wake.set(other.car.x, other.z + SIZES[other.car.kind].long * 0.4, other.car.speed + 6, Math.max(0, Math.min(1, (70 + other.z) / 20)));
         } else {
           wake.set(0, 0, 0, 0);
         }
