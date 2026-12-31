@@ -1,18 +1,24 @@
 import { WebGLRenderer } from 'three';
 
 import { Controls } from './controls.js';
+import { lower, Opening } from './opening.js';
 import { Pace } from './pace.js';
 import { Panel } from './panel.js';
 import { Picture, TABLES } from './picture.js';
 import { advance, createDrive } from './rules.js';
-import { LAST_STAGE } from './stages.js';
 import { Times } from './times.js';
 
 // The composition root: the only file here that touches the browser's globals.
 
 const canvas = /** @type {HTMLCanvasElement} */ (document.querySelector('[data-road]'));
-const panel = new Panel(document, TABLES, choose);
-const controls = new Controls({ window, road: canvas, onStage: choose, onWish: wish });
+const root = /** @type {HTMLElement} */ (document.querySelector('[data-drive]'));
+const panel = new Panel(document, TABLES, pick);
+const controls = new Controls({ window, road: canvas, onStage: pick, onWish: wish });
+const opening = new Opening(() => window.localStorage);
+/** The stage the page has chosen by itself, until the player picks one. @type {number | null} */
+let own = null;
+/** The road is out of sight, and nothing moves, until the stage the street opens with is up. */
+let veiled = false;
 const drive = createDrive(Math.random);
 const picture = start();
 const times = picture && new Times(document, picture.watch);
@@ -40,6 +46,14 @@ function start() {
     };
     const made = new Picture(renderer, host, (stage, error) => {
       console.error(`Stage ${stage} failed`, error);
+
+      if (stage === own && lower(stage) > 0) {
+        // Nobody asked for just this one, so the next best will do.
+        window.setTimeout(() => own === stage && take(lower(stage)));
+        return;
+      }
+
+      own = null;
       settle();
       panel.say(`Stage ${stage} failed, back to stage 0`, 6);
     });
@@ -122,8 +136,21 @@ function wish(what) {
   switches?.show();
 }
 
+/** @param {number} stage the player's own choice */
+function pick(stage) {
+  own = null;
+  return choose(stage);
+}
+
+/** @param {number} stage the page's choice */
+function take(stage) {
+  own = stage;
+  return choose(stage);
+}
+
 /** @param {number} stage */
 async function choose(stage) {
+  opening.try(stage);
   // The textures of a stage may take a while over a slow line; the drive goes on meanwhile.
   const wait = window.setTimeout(() => panel.say(`Loading stage ${stage}…`, 60), 300);
   await picture?.choose(stage);
@@ -132,8 +159,23 @@ async function choose(stage) {
 
   if (picture?.stage === stage && picture.wanted === stage) {
     settle();
-    panel.tellStage(stage);
+
+    if (stage === own) {
+      hint();
+    } else {
+      panel.tellStage(stage);
+    }
   }
+}
+
+function hint() {
+  panel.say(window.matchMedia('(pointer: coarse)').matches ? 'Swipe or tap a side to change lanes · slide up for speed, down to brake' : '← → change lanes · ↑ speed · ↓ brake · 0–6 graphics', 7);
+}
+
+/** @param {boolean} on */
+function veil(on) {
+  veiled = on;
+  root.toggleAttribute('data-veiled', on);
 }
 
 function fit() {
@@ -142,19 +184,28 @@ function fit() {
 }
 
 if (picture) {
-  const asked = Number(new URL(window.location.href).searchParams.get('stage'));
+  const first = opening.begin(new URL(window.location.href).searchParams.get('stage'));
   fit();
   window.addEventListener('resize', fit);
   panel.showStage(0);
 
-  if (Number.isInteger(asked) && asked > 0 && asked <= LAST_STAGE) {
-    choose(asked);
+  if (first > 0) {
+    veil(true);
+    // Over a slow line it is better to drive through stage 0 than to look at nothing.
+    window.setTimeout(veil, 10_000, false);
+    take(first);
   } else {
-    panel.say(window.matchMedia('(pointer: coarse)').matches ? 'Swipe or tap a side to change lanes · slide up for speed, down to brake' : '← → change lanes · ↑ speed · ↓ brake · 0–6 stages', 7);
+    hint();
   }
 
-  // A phone may take the graphics away; stage 0 asks the least of it when they come back.
-  canvas.addEventListener('webglcontextrestored', () => choose(0));
+  // A phone may take the graphics away. From a page nobody looks at it takes them from any stage; otherwise it was too much.
+  let after = 0;
+  canvas.addEventListener('webglcontextlost', () => {
+    after = document.hidden ? picture.stage : lower(picture.stage);
+  });
+  canvas.addEventListener('webglcontextrestored', () => take(after));
+  window.addEventListener('pagehide', () => opening.leave());
+  document.addEventListener('visibilitychange', () => document.hidden && opening.leave());
 
   listen();
   let last = 0;
@@ -163,6 +214,11 @@ if (picture) {
     const took = last === 0 ? 0 : now - last;
     const seconds = Math.min(0.1, took / 1000);
     last = now;
+
+    if (veiled && own !== null && picture.stage !== own) {
+      return;
+    }
+
     const intent = controls.read();
     // Nor is a frame to be judged that the table of times holds up.
     const eased = full || picture.watch.slows ? null : pace.tell(took);
@@ -181,6 +237,13 @@ if (picture) {
 
     sound?.update(drive, intent, events, picture.stage, seconds);
     picture.watch.run(() => picture.draw(drive, intent.throttle < 0, seconds));
+
+    if (veiled) {
+      // The first picture has been drawn, however long that took.
+      veil(false);
+    }
+
+    opening.drive(picture.stage, seconds);
     panel.update(drive, picture.cost, seconds);
     times?.update(took, picture.eased);
   });
