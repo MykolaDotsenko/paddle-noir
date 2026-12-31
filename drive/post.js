@@ -35,6 +35,7 @@ export const POST_STEPS = Object.freeze({
   2: later(async () => (await import('./corners.js')).corners),
   3: later(async () => (await import('./wet.js')).wetStreet),
   4: later(async () => (await import('./bloom.js')).glowing),
+  5: later(async () => (await import('./beams.js')).pouring),
 });
 
 /** @param {number} stage @param {View} view @returns {Post} */

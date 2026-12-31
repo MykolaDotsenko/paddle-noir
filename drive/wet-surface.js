@@ -25,11 +25,18 @@ uniform float rain;
   const vec3 GLINT = HIGH;
 #endif
 
+/** How often a drop falls on a spot, how many of the spots are hit, and how high the rings are. */
+#ifdef POURING
+  const vec3 SHOWER = vec3(1.5, 1.0, 1.5);
+#else
+  const vec3 SHOWER = vec3(0.75, 0.72, 1.0);
+#endif
+
 /** The slope of the rings that drops make, one at a time to a square, never past its edge. */
 vec2 rings(vec2 p, float size, float salt) {
   vec2 cell = floor(p / size);
   vec2 lot = vec2(cell.x, ring(cell.y * size + 0.001) / size) + salt;
-  float beat = rain * 0.75 + hash(lot) * 7.0;
+  float beat = rain * SHOWER.x + hash(lot) * 7.0;
   float turn = floor(beat);
   float age = beat - turn;
   vec2 at = (cell + 0.5 + (vec2(hash(lot + turn * 1.7), hash(lot + turn * 2.3 + 5.0)) - 0.5) * 0.3) * size;
@@ -39,7 +46,7 @@ vec2 rings(vec2 p, float size, float salt) {
   float behind = age * 0.33 * size - away;
   float width = 0.034 * size;
   float wave = sin(behind / width * 2.8) * smoothstep(-0.6, 0.4, behind / width) * exp(-max(behind, 0.0) / (width * 1.7)) * (1.0 - age);
-  return from / max(away, 0.004) * wave * step(hash(lot + turn * 3.1 + 9.0), 0.72);
+  return from / max(away, 0.004) * wave * step(hash(lot + turn * 3.1 + 9.0), SHOWER.y) * SHOWER.z;
 }
 
 /** How deep water stands here, 0 to 1: in hollows of the road and along the kerb. */

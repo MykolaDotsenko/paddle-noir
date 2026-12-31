@@ -349,6 +349,10 @@ Bricks was tuned with the same bots, steering for whichever ball will land first
 | `night.js` | the night sky, the lamps' spotlights and the car's beams |
 | `night-surface.js` | the lamps' light and the rooms' in the shaders, and the flame of an exhaust |
 | `bloom.js` | the glow round whatever is brighter than white |
+| `air-light.js` | stage 5: how much light of the lamps and headlights falls on a speck in the air |
+| `beams.js` | that light added up along each look, at half the size |
+| `downpour.js` | the rain, its splashes and the spray off the wheels |
+| `lens.js` | the drops on the lens |
 | `screen.js` | a shader run over a whole picture |
 | `pace.js` | what a slow device gives up, and when |
 | `stages.js`, `picture.js` | which step of each table a stage takes, and the scene put together from them |
@@ -366,7 +370,9 @@ Stage 3 draws the street more than once. `mirror.js` turns the camera over in th
 
 Stage 4 is night. What shines does so through `madeGlow` in the same shaders, under `#ifdef NIGHT`, in numbers up to 30: the target is half-float, so they last until the tone mapping. `bloom.js` keeps of the picture what is above `THRESHOLD`, halves it again and again and adds the copies up on the way back. Lamps and exposure are set so that nothing merely lit gets that far, not even the red car right under a lamp; if a light is made stronger, look at the glow by itself again. Only four street lamps are `SpotLight`s, for each draws a shadow map. The rest are worked out in the shader by the same formula, and `lampsAlong` says how much of each lamp is real: it goes from 0 to 1 over nine meters while the shader's share goes the other way, so nothing is seen to switch on. By day the houses throw the shadows; at night only what stands under the lamps does.
 
-`Pace` watches how long frames take. When they are too long it gives up some sharpness, then the shade in the corners, and takes a step back if it did not help. `?quality=full` turns it off, for pictures.
+In stage 5 it pours. `airlight` answers one question, how much light a speck at some place gets, and everything in the air asks it: the haze, each streak of rain and each puff of spray, so the rain lights up just where a beam is seen. `beams.js` goes from the eye through each pixel in 20 steps up to whatever stands there, no higher than the lamps hang, and adds up that light by the thickness of the haze, which is noise that stays with the street and is denser by the road. Each pixel begins elsewhere within the first step, and elsewhere again each frame; two smoothing passes take out the grain that leaves. All that is at half the size; the finishing pass picks, of the larger pixels about each one, those as far off as itself, so no light runs over an edge. The beams are added after the glow is taken from the picture, or the whole street would glow, and fade out right before the eye, or it would throb with each lamp driven under. The cone in the air is narrower than the light on the road, since one as wide would not read as a cone, and nothing throws a shadow in it. The rain and the spray are worked out in vertex shaders from a few random numbers to a speck, in one draw call each; both are left out of the mirrors.
+
+`Pace` watches how long frames take. When they are too long it gives up some sharpness, then the shade in the corners and the drops on the lens, and takes a step back if it did not help. `?quality=full` turns it off, for pictures.
 
 The player's car stays at the middle of the scene and the street comes to it, so a long drive never runs out of a float's precision. The copy of three.js in `drive/vendor` must be the installed one, which `check-project.mjs` compares byte for byte.
 

@@ -1,5 +1,6 @@
 import { AdditiveBlending, Color, MeshPhysicalMaterial, MeshStandardMaterial, ShaderMaterial, Vector2, Vector3 } from 'three';
 
+import { storming } from './air-light.js';
 import { SLOTS } from './lamps.js';
 import { plain } from './materials.js';
 import { FLAME, NEON } from './night-surface.js';
@@ -14,11 +15,12 @@ import { wetness } from './wet.js';
 /**
  * Stage 2 of the materials: photographs of real brick, concrete, asphalt and paving, windows with
  * rooms behind them, and what the weather and the traffic have done to it all. In stage 3 it has rained, and in stage 4
- * it is night and whatever has a lamp in it shines.
+ * it is night and whatever has a lamp in it shines. In stage 5 it pours.
  *
  * @import { IUniform } from 'three'
  * @import { Host, Lamplit, Materials } from './materials.js'
  * @import { loadPhotos, Photo } from './photos.js'
+ * @import { Storm } from './air-light.js'
  * @import { Wet } from './wet.js'
  */
 
@@ -27,9 +29,10 @@ import { wetness } from './wet.js';
  * @param {Awaited<ReturnType<typeof loadPhotos>>} images
  * @param {Wet} [wet] after the rain
  * @param {Lamplit} [night] when the lamps are on
+ * @param {Storm} [storm] while it pours
  * @returns {Materials}
  */
-export function photographed(host, images, wet, night) {
+export function photographed(host, images, wet, night, storm) {
   const photos = photosOf(images);
   const [noise, marks, signs] = [noiseTexture(), marksTexture(host.canvas), paintSigns(host.canvas)];
   /** How far round the ring of blocks the street has come: the world keeps it. */
@@ -55,7 +58,7 @@ export function photographed(host, images, wet, night) {
   const pane = (ior = 1.95) => new MeshPhysicalMaterial({ ior });
   /** What lies flat in the rain. @param {string} name @param {string} make @param {(make: string) => string} soaked @param {Record<string, IUniform>} uniforms */
   const ground = (name, make, soaked, uniforms) => (wet
-    ? dress(new MeshStandardMaterial(), `wet ${name}`, soaked(make), { ...uniforms, ...wet }, { WET: '' })
+    ? dress(new MeshStandardMaterial(), `wet ${name}`, soaked(make), { ...uniforms, ...wet }, { WET: '', ...(storm ? { POURING: '' } : {}) })
     : dress(new MeshStandardMaterial(), name, make, uniforms));
   const bodywork = (/** @type {number} */ rough, /** @type {number} */ scratched, /** @type {number} */ soiled, lit = 0, material = new MeshStandardMaterial()) => dress(
     material, `${wet ? 'mirroring ' : ''}body ${material.type}`, wet ? `${AROUND}${BODYWORK}` : BODYWORK, { ...shared, ...wet, rough: { value: rough }, scratched: { value: scratched }, soiled: { value: soiled }, lit: { value: lit } }, { BODY: '', ...(wet ? { MIRRORS: '' } : {}) },
@@ -75,6 +78,7 @@ export function photographed(host, images, wet, night) {
     along,
     wet,
     night,
+    storm,
     textures: [noise, marks, ...(neon ? [neon] : []), ...Object.values(photos).flatMap(({ color, relief, rough }) => [color, relief, rough])],
     city: {
       brick: dress(new MeshStandardMaterial(), 'brick', BRICK, wearing(photos.brick)),
@@ -112,5 +116,11 @@ export function photographed(host, images, wet, night) {
 /** Stage 3: the same street, wet. @type {typeof photographed} */
 export const rainedOn = (host, images) => photographed(host, images, wetness());
 
+/** @returns {Lamplit} */
+const lampsOn = () => ({ lamps: { value: Array.from({ length: SLOTS }, () => new Vector2()) }, lampsFrom: { value: 0 } });
+
 /** Stage 4: the same at night. @type {typeof photographed} */
-export const lampLit = (host, images) => photographed(host, images, wetness(), { lamps: { value: Array.from({ length: SLOTS }, () => new Vector2()) }, lampsFrom: { value: 0 } });
+export const lampLit = (host, images) => photographed(host, images, wetness(), lampsOn());
+
+/** Stage 5: and it pours. @type {typeof photographed} */
+export const pouredOn = (host, images) => photographed(host, images, wetness(), lampsOn(), storming());

@@ -227,6 +227,7 @@ export const WORLD_STEPS = Object.freeze({
   1: later(async () => (await import('./city.js')).city),
   2: later(async () => (await import('./city.js')).deepCity),
   4: later(async () => (await import('./city.js')).nightCity),
+  5: later(async () => (await import('./downpour.js')).rainyCity),
 });
 
 /** @param {number} stage @param {Scene} scene @param {Materials} materials @returns {World} */

@@ -1,9 +1,9 @@
 /**
  * Keeps the drive smooth. When frames take too long the picture gives up what is missed least:
- * first some of its sharpness, then the shading in the corners. If a step does not help, because
+ * first some of its sharpness, then the shading in the corners and the drops on the lens. If a step does not help, because
  * it was not the picture that held the frames up, it is taken back and nothing more is given up.
  *
- * @typedef {{ sharp: number, spare: boolean }} Ease how many of the pixels to a side, and whether to spare the corners
+ * @typedef {{ sharp: number, spare: boolean }} Ease how many of the pixels to a side, and whether to spare the corners and the lens
  */
 
 /** @type {readonly Ease[]} */

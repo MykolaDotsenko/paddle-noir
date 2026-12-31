@@ -95,7 +95,7 @@ test.describe('the stages that take long to draw', () => {
   test.slow();
 
   // One stage to a test, each with the draw calls it may take. Those not yet written look like the last that is.
-  const calls = { 1: '[23]\\d', 2: '[56]\\d', 3: '(9|10|11)\\d', 4: '1[234]\\d', 5: '1[234]\\d', 6: '1[234]\\d' };
+  const calls = { 1: '[23]\\d', 2: '[56]\\d', 3: '(9|10|11)\\d', 4: '1[234]\\d', 5: '1[345]\\d', 6: '1[345]\\d' };
 
   for (const [stage, few] of Object.entries(calls)) {
     test(`its digit brings up stage ${stage}`, async ({ page }) => {
