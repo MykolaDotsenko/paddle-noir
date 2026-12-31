@@ -191,6 +191,7 @@ if (picture) {
 
   if (first > 0) {
     veil(true);
+    panel.say('Loading the street…', 60);
     // Over a slow line it is better to drive through stage 0 than to look at nothing.
     window.setTimeout(veil, 10_000, false);
     take(first);

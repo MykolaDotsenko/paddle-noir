@@ -162,7 +162,17 @@ test.describe('the stages that take long to draw', () => {
 
   test('the street opens with its best stage when none is asked for', async ({ page }) => {
     const errors = listen(page);
+    // Held back, so that what is shown meanwhile can be seen.
+    let go;
+    const held = new Promise((resolve) => { go = resolve; });
+    await page.route('**/drive/film.js', async (route) => {
+      await held;
+      await route.continue();
+    });
     await page.goto('/drive/index.html');
+    await expect(news(page)).toContainText('Loading');
+    await expect(street(page)).toHaveAttribute('data-veiled');
+    go();
     await expect(street(page)).toHaveAttribute('data-stage', '6', SLOWLY);
     await expect(street(page)).not.toHaveAttribute('data-veiled', /.*/, SLOWLY);
     expect(errors).toEqual([]);
