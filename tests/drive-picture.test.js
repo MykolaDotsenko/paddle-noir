@@ -4,28 +4,31 @@ import { InstancedMesh, NoToneMapping } from 'three';
 
 import { createLight, LIGHT_STEPS } from '../drive/light.js';
 import { createMaterials, MATERIAL_STEPS } from '../drive/materials.js';
-import { Picture } from '../drive/picture.js';
+import { Picture, TABLES } from '../drive/picture.js';
 import { createPost, POST_STEPS } from '../drive/post.js';
 import { createDrive, laneX } from '../drive/rules.js';
-import { looksLike, STAGES, stepFor } from '../drive/stages.js';
+import { later, looksLike, ready, STAGES, stepFor } from '../drive/stages.js';
 import { createWorld, WORLD_STEPS } from '../drive/world.js';
+import { fakeHost } from './support/drive-host.js';
 
 const MAKERS = { createMaterials, createLight, createWorld, createPost };
+/** With the world and materials of stage 0 at every stage: nothing to load. */
+const PLAIN = { ...MAKERS, createMaterials: () => createMaterials(0), createWorld: (_, ...rest) => createWorld(0, ...rest) };
 
 function fakeRenderer() {
   return {
-    debug: {}, shadowMap: {}, drawn: 0, toneMapping: 'something', sizes: [],
-    render() { this.drawn += 1; },
+    debug: {}, shadowMap: {}, drawn: 0, info: { render: { calls: 0, triangles: 0 }, reset() { this.render.calls = 0; } }, toneMapping: 'something', sizes: [],
+    render() { this.drawn += 1; this.info.render.calls += 1; },
     setRenderTarget() {},
     setPixelRatio() {},
     setSize(...size) { this.sizes.push(size); },
   };
 }
 
-function setUp(makers = MAKERS) {
+function setUp(makers = MAKERS, load = async () => {}) {
   const renderer = fakeRenderer();
   const failures = [];
-  const picture = new Picture(renderer, (stage, error) => failures.push([stage, error.message]), makers);
+  const picture = new Picture(renderer, fakeHost(), (stage, error) => failures.push([stage, error.message]), makers, load);
   picture.resize(390, 844, 2);
   const drive = createDrive(() => 0.4);
   return { renderer, failures, picture, drive };
@@ -45,22 +48,59 @@ test('every part of the picture has a step 0', () => {
   }
 });
 
-test('every stage can be shown and drawn, in any order', () => {
-  const { picture, renderer, drive, failures } = setUp();
+test('every stage can be shown and drawn, in any order', async () => {
+  const { picture, renderer, drive, failures } = setUp(MAKERS, ready);
 
   for (const stage of [...STAGES, ...STAGES.toReversed()]) {
-    picture.show(stage);
+    await picture.choose(stage);
     picture.draw(drive, false, 1 / 60);
     assert.equal(picture.stage, stage);
+    assert.equal(picture.cost.calls, 1, 'counted anew each frame');
   }
 
   assert.equal(renderer.drawn, STAGES.length * 2);
   assert.deepEqual(failures, []);
 });
 
+test('a step in a file of its own waits for the file', async () => {
+  let fetched = 0;
+  const step = later(async () => { fetched += 1; return (/** @type {number} */ x) => x * 2; });
+  assert.throws(() => step(1), /not been loaded/);
+  await ready([{ 0: () => 0, 2: step }], 1);
+  assert.equal(fetched, 0, 'a stage that does without it does not fetch it');
+  await ready([{ 0: () => 0, 2: step }], 5);
+  await ready([{ 0: () => 0, 2: step }], 2);
+  assert.equal(fetched, 1);
+  assert.equal(step(4), 8);
+});
+
+test('a stage whose file does not load gives way to stage 0', async () => {
+  const { picture, failures } = setUp(MAKERS, async (tables, stage) => {
+    assert.equal(tables, TABLES);
+    if (stage === 1) throw new Error('404');
+  });
+  picture.show(0);
+  await picture.choose(1);
+  assert.equal(picture.stage, 0);
+  assert.deepEqual(failures, [[1, '404']]);
+});
+
+test('of two stages asked for in a hurry the last one is shown, whichever loads first', async () => {
+  const waiting = new Map();
+  const { picture, failures } = setUp(PLAIN, (_, stage) => new Promise((resolve, reject) => { waiting.set(stage, { resolve, reject }); }));
+  picture.show(0);
+  const asked = [picture.choose(1), picture.choose(2), picture.choose(3)];
+  waiting.get(3).resolve();
+  waiting.get(2).resolve();
+  waiting.get(1).reject(new Error('late'));
+  await Promise.all(asked);
+  assert.equal(picture.stage, 3);
+  assert.deepEqual(failures, []);
+});
+
 test('a stage that cannot be built gives way to stage 0', () => {
   const { picture, renderer, drive, failures } = setUp({
-    ...MAKERS,
+    ...PLAIN,
     createLight(stage, scene, renderer) {
       if (stage === 3) {
         renderer.toneMapping = 'its own';
@@ -79,7 +119,7 @@ test('a stage that cannot be built gives way to stage 0', () => {
 
 test('a stage that breaks while it is drawn, and again as it is taken down, still gives way', () => {
   const { picture, renderer, drive, failures } = setUp({
-    ...MAKERS,
+    ...PLAIN,
     createPost: (stage, view) => (stage === 6
       ? { render() { throw new Error('lost'); }, resize() {}, dispose() { throw new Error('twice'); } }
       : createPost(stage, view)),

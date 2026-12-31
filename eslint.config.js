@@ -94,6 +94,11 @@ export default [
     languageOptions: { globals: { ...browserGlobals, URL: 'readonly', console: 'readonly' } },
   },
   {
+    // The city comes out of its seed the same every time.
+    files: ['drive/city-plan.js'],
+    rules: deterministicCoreRules,
+  },
+  {
     // The street's rules are a core of their own: no picture, no clock, no randomness.
     files: ['drive/rules.js'],
     rules: {

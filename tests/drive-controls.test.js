@@ -133,9 +133,10 @@ test('the panel tells the speed, the overtakes and the stage', () => {
   assert.equal(news.textContent, 'Stage 1');
   panel.tellStage(4);
   assert.match(news.textContent, /not built yet: it looks like stage 1/);
-  panel.update({ speed: 10, overtaken: 3, streak: 2, lane: 1 }, 1);
+  panel.update({ speed: 10, overtaken: 3, streak: 2, lane: 1 }, { calls: 31, triangles: 162_400 }, 1);
   assert.deepEqual(['speed', 'overtaken', 'streak'].map((name) => parts.get(`[data-${name}]`).textContent), ['36', '3', '2 in a row']);
+  assert.equal(parts.get('[data-cost]').textContent, '31 draw calls · 162k triangles');
   assert.notEqual(news.textContent, '');
-  panel.update({ speed: 10, overtaken: 3, streak: 0, lane: 1 }, 5);
+  panel.update({ speed: 10, overtaken: 3, streak: 0, lane: 1 }, { calls: 31, triangles: 162_400 }, 5);
   assert.equal(news.textContent, '');
 });

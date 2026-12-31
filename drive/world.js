@@ -2,7 +2,7 @@ import { BoxGeometry, Group, InstancedMesh, Matrix4, Mesh } from 'three';
 
 import { SIGHT } from './light.js';
 import { laneX, ROAD, SIZES } from './rules.js';
-import { stepFor } from './stages.js';
+import { later, stepFor } from './stages.js';
 
 /**
  * What stands on the street: the road, the houses and the cars. The player's car is always at the
@@ -18,6 +18,9 @@ import { stepFor } from './stages.js';
  * @property {() => void} dispose
  *
  * @typedef {{ mesh: Mesh, number: number }} House
+ *
+ * @typedef {'paint' | 'glass' | 'dark' | 'brake' | 'lamp'} CarRole what a part of a car is made of
+ * @typedef {{ role: CarRole, size: [number, number, number], at: [number, number, number] }} CarPart
  */
 
 const HALF_ROAD = (ROAD.lanes * ROAD.laneWidth) / 2 + 0.8;
@@ -27,12 +30,44 @@ const TAIL = 24;
 const LONG = SIGHT + TAIL + 16;
 const DASH = Object.freeze({ long: 3, every: 9 });
 const PLOT = 17;
+/** Cars are drawn this far back and ahead. */
+export const reaches = Object.freeze({ behind: TAIL, ahead: SIGHT + 10 });
 
 /** @param {number} number @param {number} salt @returns {number} 0 to 1, always the same for the same two */
 export function chance(number, salt) {
   let mixed = Math.imul(number, 374761393) + Math.imul(salt, 668265263);
   mixed = Math.imul(mixed ^ (mixed >>> 13), 1274126177);
   return ((mixed ^ (mixed >>> 16)) >>> 0) / 4294967296;
+}
+
+/** @param {CarKind} kind @returns {CarPart[]} the boxes it is made of, its nose toward -z */
+export function carParts(kind) {
+  const { wide, long } = SIZES[kind];
+  const van = kind === 'van';
+  const [sill, roof] = van ? [1.05, 2.15] : [0.78, 1.36];
+  /** @type {CarPart[]} */
+  const parts = [
+    { role: 'paint', size: [wide, sill - 0.28, long], at: [0, (sill + 0.28) / 2, 0] },
+    { role: van ? 'paint' : 'glass', size: [wide * 0.88, roof - sill, long * (van ? 0.72 : 0.5)], at: [0, (roof + sill) / 2, long * (van ? 0.13 : 0.06)] },
+  ];
+
+  if (van) {
+    parts.push({ role: 'glass', size: [wide * 0.86, (roof - sill) * 0.72, long * 0.14], at: [0, sill + (roof - sill) * 0.36, -long * 0.29] });
+    parts.push({ role: 'glass', size: [wide * 0.7, (roof - sill) * 0.42, 0.06], at: [0, roof - 0.42, long * 0.49] });
+  } else {
+    parts.push({ role: 'paint', size: [wide * 0.84, 0.07, long * 0.42], at: [0, roof + 0.03, long * 0.06] });
+  }
+
+  for (const side of [-1, 1]) {
+    parts.push({ role: 'brake', size: [0.42, 0.16, 0.08], at: [side * (wide / 2 - 0.3), sill - 0.16, long / 2] });
+    parts.push({ role: 'lamp', size: [0.4, 0.15, 0.08], at: [side * (wide / 2 - 0.3), sill - 0.2, -long / 2] });
+
+    for (const end of [-1, 1]) {
+      parts.push({ role: 'dark', size: [0.26, 0.62, 0.62], at: [side * (wide / 2 - 0.1), 0.31, end * long * 0.31] });
+    }
+  }
+
+  return parts;
 }
 
 /**
@@ -121,36 +156,20 @@ function boxes(scene, materials) {
 
   /** @param {CarKind} kind @param {Material} paint @param {Material} brake */
   const build = (kind, paint, brake) => {
-    const { wide, long } = SIZES[kind];
     const car = new Group();
-    const van = kind === 'van';
-    const [sill, roof] = van ? [1.05, 2.15] : [0.78, 1.36];
-    const body = block(paint, [wide, sill - 0.28, long], [0, (sill + 0.28) / 2, 0], car);
-    block(van ? paint : materials.glass, [wide * 0.88, roof - sill, long * (van ? 0.72 : 0.5)], [0, (roof + sill) / 2, van ? long * 0.13 : long * 0.06], car);
+    const wear = { paint, brake, glass: materials.glass, dark: materials.wheel, lamp: materials.lamp };
 
-    if (van) {
-      block(materials.glass, [wide * 0.86, (roof - sill) * 0.72, long * 0.14], [0, sill + (roof - sill) * 0.36, -long * 0.29], car);
-      block(materials.glass, [wide * 0.7, (roof - sill) * 0.42, 0.06], [0, roof - 0.42, long * 0.49], car);
-    } else {
-      block(paint, [wide * 0.84, 0.07, long * 0.42], [0, roof + 0.03, long * 0.06], car);
-    }
-
-    for (const side of [-1, 1]) {
-      block(brake, [0.42, 0.16, 0.08], [side * (wide / 2 - 0.3), sill - 0.16, long / 2], car);
-      block(materials.lamp, [0.4, 0.15, 0.08], [side * (wide / 2 - 0.3), sill - 0.2, -long / 2], car);
-
-      for (const end of [-1, 1]) {
-        block(materials.wheel, [0.26, 0.62, 0.62], [side * (wide / 2 - 0.1), 0.31, end * long * 0.31], car);
-      }
+    for (const { role, size, at } of carParts(kind)) {
+      block(wear[role], size, at, car).userData.role = role;
     }
 
     scene.add(car);
-    return { car, body };
+    return car;
   };
 
   // The player's own brake lights go on and off by themselves.
   const brake = materials.brake.clone();
-  const own = build('car', materials.own, brake).car;
+  const own = build('car', materials.own, brake);
   const dark = 'color' in brake ? /** @type {import('three').MeshLambertMaterial} */ (brake).color.clone() : null;
   /** @type {Map<string, Group>} */
   const parked = new Map();
@@ -159,7 +178,7 @@ function boxes(scene, materials) {
   const carOf = (id, kind, paint) => {
     // Each place in the traffic keeps one car of each kind, painted as it comes round.
     const key = `${id} ${kind}`;
-    const kept = parked.get(key) ?? build(kind, materials.paints[paint], materials.brake).car;
+    const kept = parked.get(key) ?? build(kind, materials.paints[paint], materials.brake);
     parked.set(key, kept);
     return kept;
   };
@@ -182,13 +201,10 @@ function boxes(scene, materials) {
 
       for (const { id, kind, paint, lane, z } of drive.cars) {
         const car = carOf(id, kind, paint);
-        const [body] = car.children;
-        const worn = /** @type {Mesh} */ (body).material;
 
-        if (worn !== materials.paints[paint]) {
-          for (const part of car.children) {
-            const mesh = /** @type {Mesh} */ (part);
-            mesh.material = mesh.material === worn ? materials.paints[paint] : mesh.material;
+        for (const part of car.children) {
+          if (part.userData.role === 'paint') {
+            /** @type {Mesh} */ (part).material = materials.paints[paint];
           }
         }
 
@@ -205,7 +221,10 @@ function boxes(scene, materials) {
 }
 
 /** @type {Readonly<Record<number, (scene: Scene, materials: Materials) => World>>} */
-export const WORLD_STEPS = Object.freeze({ 0: boxes });
+export const WORLD_STEPS = Object.freeze({
+  0: boxes,
+  1: later(async () => (await import('./city.js')).city),
+});
 
 /** @param {number} stage @param {Scene} scene @param {Materials} materials @returns {World} */
 export const createWorld = (stage, scene, materials) => stepFor(WORLD_STEPS, stage)(scene, materials);

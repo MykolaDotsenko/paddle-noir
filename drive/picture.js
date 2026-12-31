@@ -1,18 +1,19 @@
 import { NoToneMapping, PCFShadowMap, PerspectiveCamera, Scene } from 'three';
 
-import { createLight } from './light.js';
-import { createMaterials, disposeMaterials } from './materials.js';
-import { createPost } from './post.js';
-import { createWorld } from './world.js';
+import { createLight, LIGHT_STEPS } from './light.js';
+import { createMaterials, disposeMaterials, MATERIAL_STEPS } from './materials.js';
+import { createPost, POST_STEPS } from './post.js';
+import { ready } from './stages.js';
+import { createWorld, WORLD_STEPS } from './world.js';
 
 /**
  * The picture at one stage: the scene put together from the four files that make it, and the
- * camera behind the car. A stage that fails, while it is built or while it is drawn, gives way
+ * camera behind the car. A stage that fails, as it is loaded, built or drawn, gives way
  * to stage 0, so a mistake in a new one never stops the drive.
  *
  * @import { WebGLRenderer } from 'three'
  * @import { Light } from './light.js'
- * @import { Materials } from './materials.js'
+ * @import { Host, Materials } from './materials.js'
  * @import { Post } from './post.js'
  * @import { Drive } from './rules.js'
  * @import { World } from './world.js'
@@ -21,6 +22,7 @@ import { createWorld } from './world.js';
  * @typedef {{ stage: number, scene: Scene, materials: Materials, light: Light, world: World, post: Post }} Built
  */
 
+export const TABLES = Object.freeze([WORLD_STEPS, MATERIAL_STEPS, LIGHT_STEPS, POST_STEPS]);
 const MAKERS = Object.freeze({ createMaterials, createLight, createWorld, createPost });
 /** Behind the car and a little above it. A tall screen sees less to the sides, so there it stands farther back. */
 const EYE = Object.freeze({ up: 3.5, back: 8.2, tallUp: 4.8, tallBack: 11.5, ahead: 14 });
@@ -28,18 +30,27 @@ const EYE = Object.freeze({ up: 3.5, back: 8.2, tallUp: 4.8, tallBack: 11.5, ahe
 export class Picture {
   /**
    * @param {WebGLRenderer} renderer
+   * @param {Host} host
    * @param {(stage: number, error: unknown) => void} onFail told when a stage gave way to stage 0
    * @param {Makers} [makers]
+   * @param {typeof ready} [load]
    */
-  constructor(renderer, onFail, makers = MAKERS) {
+  constructor(renderer, host, onFail, makers = MAKERS, load = ready) {
     this.renderer = renderer;
+    this.host = host;
     this.onFail = onFail;
     this.makers = makers;
-    this.camera = new PerspectiveCamera(55, 1, 0.1, 600);
+    this.load = load;
+    /** The stage asked for last: one still loading gives way to it. */
+    this.wanted = 0;
+    this.camera = new PerspectiveCamera(55, 1, 0.5, 600);
     this.size = { width: 1, height: 1, ratio: 1 };
     /** @type {Built | null} */
     this.built = null;
     this.eyeX = 0;
+    /** What the last frame took of the graphics card, all its passes together. */
+    this.cost = { calls: 0, triangles: 0 };
+    renderer.info.autoReset = false;
 
     // A shader that does not compile is only logged, and what it paints goes missing. Here it counts as a failure.
     renderer.debug.onShaderError = (gl, _program, vertex, fragment) => {
@@ -52,7 +63,31 @@ export class Picture {
     return this.built?.stage ?? 0;
   }
 
-  /** @param {number} stage */
+  /**
+   * Shows a stage as soon as what it needs has loaded; until then the one before stays up.
+   *
+   * @param {number} stage
+   */
+  async choose(stage) {
+    this.wanted = stage;
+
+    try {
+      await this.load(TABLES, stage);
+    } catch (error) {
+      if (this.wanted === stage) {
+        this.show(0);
+        this.onFail(stage, error);
+      }
+
+      return;
+    }
+
+    if (this.wanted === stage) {
+      this.show(stage);
+    }
+  }
+
+  /** @param {number} stage whose files are there */
   show(stage) {
     try {
       this.build(stage);
@@ -74,7 +109,7 @@ export class Picture {
     /** @type {Partial<Built>} so that whatever was made before a failure can be let go of */
     const parts = { stage, scene };
     this.built = /** @type {Built} */ (parts);
-    parts.materials = makers.createMaterials(stage);
+    parts.materials = makers.createMaterials(stage, this.host);
     parts.light = makers.createLight(stage, scene, renderer);
     parts.world = makers.createWorld(stage, scene, parts.materials);
     parts.post = makers.createPost(stage, { renderer, scene, camera });
@@ -140,8 +175,11 @@ export class Picture {
     camera.position.set(this.eyeX, tall ? EYE.tallUp : EYE.up, tall ? EYE.tallBack : EYE.back);
     camera.lookAt(this.eyeX, 1, -EYE.ahead);
 
+    const { info } = this.renderer;
+    info.reset();
     built?.world.update(drive, braking);
     built?.post.render(seconds);
+    this.cost = { calls: info.render.calls, triangles: info.render.triangles };
   }
 }
 

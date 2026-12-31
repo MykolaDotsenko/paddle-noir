@@ -11,6 +11,40 @@ export const LAST_STAGE = 6;
 export const STAGES = Object.freeze(Array.from({ length: LAST_STAGE + 1 }, (_, stage) => stage));
 
 /**
+ * A step written in a file of its own, which is fetched the first time a stage asks for it. Should
+ * the file not load, or not even parse, only the stages that need it are lost.
+ *
+ * @template {(...args: any[]) => any} Step
+ * @param {() => Promise<Step>} fetch
+ * @returns {Step & { load: () => Promise<void> }}
+ */
+export function later(fetch) {
+  /** @type {Step | null} */
+  let made = null;
+  const step = (/** @type {any[]} */ ...args) => {
+    if (!made) {
+      throw new Error('This step has not been loaded');
+    }
+
+    return made(...args);
+  };
+  const load = async () => {
+    made ??= await fetch();
+  };
+  return /** @type {Step & { load: () => Promise<void> }} */ (Object.assign(step, { load }));
+}
+
+/**
+ * Loads whatever a stage needs and is not there yet.
+ *
+ * @param {readonly Readonly<Record<number, unknown>>[]} tables
+ * @param {number} stage
+ */
+export async function ready(tables, stage) {
+  await Promise.all(tables.map((steps) => /** @type {{ load?: () => Promise<void> }} */ (stepFor(steps, stage)).load?.()));
+}
+
+/**
  * @template T
  * @param {Readonly<Record<number, T>>} steps by the stage each begins at
  * @param {number} stage

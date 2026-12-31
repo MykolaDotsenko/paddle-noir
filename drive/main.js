@@ -1,19 +1,15 @@
 import { WebGLRenderer } from 'three';
 
 import { Controls } from './controls.js';
-import { LIGHT_STEPS } from './light.js';
-import { MATERIAL_STEPS } from './materials.js';
 import { Panel } from './panel.js';
-import { Picture } from './picture.js';
-import { POST_STEPS } from './post.js';
+import { Picture, TABLES } from './picture.js';
 import { advance, createDrive } from './rules.js';
 import { LAST_STAGE } from './stages.js';
-import { WORLD_STEPS } from './world.js';
 
 // The composition root: the only file here that touches the browser's globals.
 
 const canvas = /** @type {HTMLCanvasElement} */ (document.querySelector('[data-road]'));
-const panel = new Panel(document, [WORLD_STEPS, MATERIAL_STEPS, LIGHT_STEPS, POST_STEPS], choose);
+const panel = new Panel(document, TABLES, choose);
 const controls = new Controls({ window, road: canvas, onStage: choose });
 const drive = createDrive(Math.random);
 const picture = start();
@@ -21,7 +17,11 @@ const picture = start();
 /** @returns {Picture | null} null where the browser has no WebGL */
 function start() {
   try {
-    const made = new Picture(new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }), (stage, error) => {
+    const renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+    const host = {
+      canvas: (/** @type {number} */ width, /** @type {number} */ height) => Object.assign(document.createElement('canvas'), { width, height }),
+    };
+    const made = new Picture(renderer, host, (stage, error) => {
       console.error(`Stage ${stage} failed`, error);
       settle();
       panel.say(`Stage ${stage} failed, back to stage 0`, 6);
@@ -46,14 +46,12 @@ function settle() {
 }
 
 /** @param {number} stage */
-function choose(stage) {
-  if (picture) {
-    picture.show(stage);
+async function choose(stage) {
+  await picture?.choose(stage);
 
-    if (picture.stage === stage) {
-      settle();
-      panel.tellStage(stage);
-    }
+  if (picture?.stage === stage && picture.wanted === stage) {
+    settle();
+    panel.tellStage(stage);
   }
 }
 
@@ -91,6 +89,6 @@ if (picture) {
     }
 
     picture.draw(drive, intent.throttle < 0, seconds);
-    panel.update(drive, seconds);
+    panel.update(drive, picture.cost, seconds);
   });
 }

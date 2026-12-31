@@ -61,6 +61,24 @@ test('digits and buttons change the stage, and a reload keeps it', async ({ page
   expect(errors).toEqual([]);
 });
 
+test('stage 1 is a whole city in a few dozen draw calls', async ({ page }) => {
+  const errors = listen(page);
+  await page.goto('/drive/?stage=1');
+  await expect(street(page)).toHaveAttribute('data-stage', '1', { timeout: 15_000 });
+  await expect(page.locator('[data-cost]')).toHaveText(/^[23]\d draw calls · 1\d\dk triangles$/);
+  expect(errors).toEqual([]);
+});
+
+test('a stage whose file is broken falls back to stage 0', async ({ page }) => {
+  await page.route('**/drive/city.js', (route) => route.fulfill({ contentType: 'text/javascript', body: 'export const city = {{{' }));
+  await page.goto('/drive/');
+  await page.keyboard.press('Digit1');
+  await expect(news(page)).toContainText('Stage 1 failed');
+  await expect(street(page)).toHaveAttribute('data-stage', '0');
+  await page.keyboard.press('KeyA');
+  await expect(street(page)).toHaveAttribute('data-lane', '1');
+});
+
 test('a stage with a broken shader falls back to stage 0, and the drive goes on', async ({ page }) => {
   await page.route('**/drive/materials.js', async (route) => {
     const body = await (await route.fetch()).text();
@@ -68,7 +86,7 @@ test('a stage with a broken shader falls back to stage 0, and the drive goes on'
       contentType: 'text/javascript',
       body: body
         .replace("import { Color,", "import { ShaderMaterial, Color,")
-        .replace('{ 0: plain }', "{ 0: plain, 2: () => ({ ...plain(), road: new ShaderMaterial({ fragmentShader: 'void main() { nonsense }' }) }) }"),
+        .replace('  1: later(', "  2: () => ({ ...plain(), road: new ShaderMaterial({ fragmentShader: 'void main() { nonsense }' }) }),\n  1: later("),
     });
   });
   await page.goto('/drive/');

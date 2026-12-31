@@ -335,12 +335,17 @@ Bricks was tuned with the same bots, steering for whichever ball will land first
 | `light.js` | the sky, the sun and the haze |
 | `post.js` | what happens to the picture between the scene and the screen |
 | `controls.js` | keys, a finger, and the digits of the stages |
+| `city-plan.js` | stage 1: the plan of eight blocks out of a fixed seed, as plain lists of parts |
+| `city.js`, `shapes.js` | the plan drawn through `InstancedMesh`, and the shapes it repeats, each glued into one geometry |
+| `city-materials.js`, `signs.js` | what the city is made of, and the sheet its signs are painted on |
 | `stages.js`, `picture.js` | which step of each table a stage takes, and the scene put together from them |
 | `panel.js`, `main.js` | the dials and buttons over the street, and the composition root |
 
 The graphics grow in stages, 0 to 6. `world.js`, `materials.js`, `light.js` and `post.js` each end in a table of steps, such as `LIGHT_STEPS = { 0: daylight }`. To add to stage 3, write a function and put it in the table of the file it belongs to under `3`; a file with no step of its own at a stage keeps its last one before it. The rules know nothing of stages, so the street plays the same at each.
 
-Stage 0 always works. Every table has a step 0 that leans on no other. `Picture` takes a stage down whole before it puts up the next and sets the renderer back; a stage that throws while it is built or drawn, or whose shader does not compile, gives way to stage 0 within the same frame, and the panel says so. What it cannot catch is a file that does not load at all, so a step that needs another file should import it when it is asked for.
+Stage 0 always works. Every table has a step 0 that leans on no other. `Picture` takes a stage down whole before it puts up the next and sets the renderer back; a stage that throws while it is built or drawn, or whose shader does not compile, gives way to stage 0 within the same frame, and the panel says so. A step with a file of its own is put in its table through `later(() => import(...))`: the file is fetched when a stage first asks for it, and if it does not load, or not even parse, that too only costs the stage. Stage 0 itself needs none of them.
+
+Stage 1 is a city. `planCity` lays out eight blocks of 100 meters, six houses to a side and a crossing, from a seed of its own to each block, so a change to one leaves the others alone. It knows nothing of three.js. `city.js` turns each block's parts into ready lists of matrices and colors, one to a kind, and keeps the four blocks between the camera and the haze in one `InstancedMesh` to a kind. As the player passes into the next block the lists are copied over again, well under a millisecond once in 100 meters, and nothing else is done to the city as it goes by. The words of a block are glued into one mesh. That is about 30 draw calls, which the panel shows, for some 7,500 parts. Each kind of part has a material of its own name, for later stages to change.
 
 The player's car stays at the middle of the scene and the street comes to it, so a long drive never runs out of a float's precision. The copy of three.js in `drive/vendor` must be the installed one, which `check-project.mjs` compares byte for byte.
 
