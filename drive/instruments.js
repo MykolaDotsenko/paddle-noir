@@ -37,7 +37,7 @@ function clap() {
 }
 
 /** Metal: six square waves that fit no scale, and hiss. @param {number} seconds @param {number} dies @param {number} low where it begins */
-const cymbal = (seconds, dies, low) => () => shot([6, 7].map((seed) => {
+const metal = (seconds, dies, low) => () => shot([6, 7].map((seed) => {
   const random = seeded(seed);
   const hiss = white(random);
   const plates = [263, 400, 421, 474, 587, 845].map((note) => ({ note: note * (1 + random() * 0.01), voice: sine(random()) }));
@@ -71,9 +71,9 @@ export const DRUMS = {
   snare: snare(188, 15),
   crack: snare(225, 21),
   clap,
-  hat: cymbal(0.09, 60, 7200),
-  open: cymbal(0.4, 9, 6400),
-  crash: cymbal(2.6, 1.7, 3300),
+  hat: metal(0.09, 60, 7200),
+  open: metal(0.4, 9, 6400),
+  cymbal: metal(2.6, 1.7, 3300),
   riser,
   boom,
 };

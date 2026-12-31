@@ -136,6 +136,7 @@ test('the drums hit at once and die away', () => {
 
 test('the bakery knows every name, and the bank keeps what it is given', () => {
   assert.equal(new Set(STREET).size, STREET.length);
+  assert.deepEqual(Object.keys(DRUMS).filter((name) => STREET.includes(name)), [], 'no drum goes by the name of something on the street');
   assert.equal(STREET[0], engineName(TURNS[0], 0));
   assert.ok(bake(engineName(1000, 1))[0].length > RATE);
   assert.equal(bake('traffic').length, 1);

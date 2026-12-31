@@ -89,6 +89,8 @@ async function listen() {
     });
     sound = made;
     switches = new Switches(document, choices, wish);
+    // Switched in another tab; the choices have heard of it by now.
+    window.addEventListener('storage', () => switches?.show());
 
     if (touched) {
       made.wake();

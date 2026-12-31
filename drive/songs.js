@@ -22,7 +22,7 @@
  * @property {number} bars
  * @property {Partial<Record<DrumName, string>>} [drums]
  * @property {Partial<Record<PartName, string>>} [lines] by the name of a line of the song
- * @property {'riser' | 'crash' | 'boom'} [begins] what it begins with
+ * @property {'riser' | 'cymbal' | 'boom'} [begins] what it begins with
  * @property {boolean} [rises] whether it leads up to the next one
  * @property {number} [open] how far the sound is open at its beginning, 0 to 1; it opens to its end
  *
@@ -83,13 +83,13 @@ const WRITTEN = [
     },
     sections: [
       { bars: 4, drums: { kick: FOUR, hat: OFF }, lines: { bass: 'drive', guitar: 'hits' }, begins: 'boom', rises: true, open: 0.35 },
-      { bars: 8, drums: { kick: FOUR, snare: BACK, hat: EIGHTHS, open: '..............x.' }, lines: { bass: 'gallop', guitar: 'chug', figure: 'run' }, begins: 'crash', open: 0.8 },
+      { bars: 8, drums: { kick: FOUR, snare: BACK, hat: EIGHTHS, open: '..............x.' }, lines: { bass: 'gallop', guitar: 'chug', figure: 'run' }, begins: 'cymbal', open: 0.8 },
       { bars: 4, drums: { kick: HELD, snare: ROLL, hat: SIXTEENTHS }, lines: { bass: 'drive', chords: 'held', figure: 'run' }, rises: true, open: 0.35 },
-      { bars: 16, drums: { kick: FOUR, snare: BACK, clap: BACK, hat: SIXTEENTHS, open: OFF }, lines: { bass: 'gallop', guitar: 'hits', chords: 'stabs', tune: 'hook' }, begins: 'crash' },
-      { bars: 8, drums: { kick: 'x..x..x...x.x...', snare: BACK, hat: EIGHTHS }, lines: { bass: 'gallop', guitar: 'chug', tune: 'call' }, begins: 'crash' },
+      { bars: 16, drums: { kick: FOUR, snare: BACK, clap: BACK, hat: SIXTEENTHS, open: OFF }, lines: { bass: 'gallop', guitar: 'hits', chords: 'stabs', tune: 'hook' }, begins: 'cymbal' },
+      { bars: 8, drums: { kick: 'x..x..x...x.x...', snare: BACK, hat: EIGHTHS }, lines: { bass: 'gallop', guitar: 'chug', tune: 'call' }, begins: 'cymbal' },
       { bars: 4, drums: { hat: EIGHTHS, clap: BACK }, lines: { chords: 'held', figure: 'run' }, open: 0.6 },
       { bars: 4, drums: { kick: HELD, snare: ROLL, hat: SIXTEENTHS }, lines: { bass: 'drive', chords: 'held', figure: 'run' }, rises: true, open: 0.35 },
-      { bars: 16, drums: { kick: FOUR, snare: BACK, clap: BACK, hat: SIXTEENTHS, open: OFF }, lines: { bass: 'gallop', guitar: 'hits', chords: 'stabs', figure: 'run', tune: 'hook' }, begins: 'crash' },
+      { bars: 16, drums: { kick: FOUR, snare: BACK, clap: BACK, hat: SIXTEENTHS, open: OFF }, lines: { bass: 'gallop', guitar: 'hits', chords: 'stabs', figure: 'run', tune: 'hook' }, begins: 'cymbal' },
     ],
     from: 1,
   },
@@ -121,13 +121,13 @@ const WRITTEN = [
     },
     sections: [
       { bars: 4, drums: { hat: SIXTEENTHS, thud: 'x...............' }, lines: { guitar: 'steps', figure: 'run' }, begins: 'boom', rises: true, open: 0.35 },
-      { bars: 16, drums: { thud: 'x.........x..... x.........x..o..', crack: '....x..o.o..x..o', hat: EIGHTHS }, lines: { bass: 'growl', figure: 'skip', chords: 'off' }, begins: 'crash', open: 0.85 },
+      { bars: 16, drums: { thud: 'x.........x..... x.........x..o..', crack: '....x..o.o..x..o', hat: EIGHTHS }, lines: { bass: 'growl', figure: 'skip', chords: 'off' }, begins: 'cymbal', open: 0.85 },
       { bars: 8, drums: { thud: 'x.......x.......', hat: OFF, clap: BACK }, lines: { guitar: 'steps', chords: 'held', figure: 'run' }, open: 0.5 },
       { bars: 4, drums: { thud: HELD, crack: ROLL, hat: SIXTEENTHS }, lines: { guitar: 'steps', chords: 'held', figure: 'run' }, rises: true, open: 0.35 },
-      { bars: 16, drums: { thud: 'x.........x..... x..x......x..o..', crack: '....x..o.o..x..o', hat: SIXTEENTHS, open: OFF }, lines: { bass: 'growl', chords: 'off', figure: 'skip', tune: 'soar' }, begins: 'crash' },
+      { bars: 16, drums: { thud: 'x.........x..... x..x......x..o..', crack: '....x..o.o..x..o', hat: SIXTEENTHS, open: OFF }, lines: { bass: 'growl', chords: 'off', figure: 'skip', tune: 'soar' }, begins: 'cymbal' },
       { bars: 8, drums: { thud: 'x.........x.....', clap: '........x.......', hat: EIGHTHS }, lines: { bass: 'growl', tune: 'soar' }, begins: 'boom', open: 0.7 },
       { bars: 4, drums: { thud: HELD, crack: ROLL, hat: SIXTEENTHS }, lines: { guitar: 'steps', chords: 'held', figure: 'run' }, rises: true, open: 0.35 },
-      { bars: 16, drums: { thud: 'x.........x..... x..x......x..o..', crack: '....x..o.o..x..o', hat: SIXTEENTHS, open: OFF, clap: BACK }, lines: { bass: 'growl', guitar: 'steps', chords: 'off', figure: 'run', tune: 'soar' }, begins: 'crash' },
+      { bars: 16, drums: { thud: 'x.........x..... x..x......x..o..', crack: '....x..o.o..x..o', hat: SIXTEENTHS, open: OFF, clap: BACK }, lines: { bass: 'growl', guitar: 'steps', chords: 'off', figure: 'run', tune: 'soar' }, begins: 'cymbal' },
     ],
     from: 1,
   },
@@ -157,13 +157,13 @@ const WRITTEN = [
     },
     sections: [
       { bars: 4, drums: { kick: FOUR }, lines: { guitar: 'riff' }, begins: 'boom', rises: true, open: 0.35 },
-      { bars: 8, drums: { kick: 'x..x..x...x.....', snare: BACK, hat: EIGHTHS, open: '......x.......x.' }, lines: { bass: 'push', guitar: 'riff' }, begins: 'crash' },
-      { bars: 8, drums: { kick: FOUR, snare: BACK, hat: SIXTEENTHS }, lines: { bass: 'eights', figure: 'squelch', chords: 'stabs' }, begins: 'crash', open: 0.5 },
+      { bars: 8, drums: { kick: 'x..x..x...x.....', snare: BACK, hat: EIGHTHS, open: '......x.......x.' }, lines: { bass: 'push', guitar: 'riff' }, begins: 'cymbal' },
+      { bars: 8, drums: { kick: FOUR, snare: BACK, hat: SIXTEENTHS }, lines: { bass: 'eights', figure: 'squelch', chords: 'stabs' }, begins: 'cymbal', open: 0.5 },
       { bars: 4, drums: { kick: HELD, snare: ROLL }, lines: { bass: 'eights', figure: 'squelch' }, rises: true, open: 0.4 },
-      { bars: 16, drums: { kick: FOUR, snare: BACK, clap: BACK, hat: SIXTEENTHS, open: OFF }, lines: { bass: 'push', guitar: 'riff', chords: 'stabs', tune: 'shout' }, begins: 'crash' },
+      { bars: 16, drums: { kick: FOUR, snare: BACK, clap: BACK, hat: SIXTEENTHS, open: OFF }, lines: { bass: 'push', guitar: 'riff', chords: 'stabs', tune: 'shout' }, begins: 'cymbal' },
       { bars: 8, drums: { kick: 'x..x..x...x.....', snare: BACK, hat: EIGHTHS }, lines: { bass: 'push', guitar: 'riff', figure: 'squelch' }, begins: 'boom', open: 0.7 },
       { bars: 4, drums: { kick: HELD, snare: ROLL, hat: SIXTEENTHS }, lines: { bass: 'eights', chords: 'held', figure: 'squelch' }, rises: true, open: 0.35 },
-      { bars: 16, drums: { kick: FOUR, snare: BACK, clap: BACK, hat: SIXTEENTHS, open: OFF }, lines: { bass: 'push', guitar: 'riff', chords: 'stabs', figure: 'squelch', tune: 'shout' }, begins: 'crash' },
+      { bars: 16, drums: { kick: FOUR, snare: BACK, clap: BACK, hat: SIXTEENTHS, open: OFF }, lines: { bass: 'push', guitar: 'riff', chords: 'stabs', figure: 'squelch', tune: 'shout' }, begins: 'cymbal' },
     ],
     from: 1,
   },

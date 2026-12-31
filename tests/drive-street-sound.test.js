@@ -242,6 +242,19 @@ test('the switches turn each off by itself, and are kept', () => {
   assert.equal(sound.band.song, SONGS[1]);
 });
 
+test('what another tab switches is heard here as well', () => {
+  const { sound, run, on } = whole({ on: { sound: true, music: false } });
+  sound.wake();
+  run();
+  const { sound: street, music } = sound.buses;
+  run();
+  assert.equal(street.gain.told.length + music.gain.told.length, 0, 'nothing to do');
+  Object.assign(on, { sound: false, music: true });
+  run();
+  assert.equal(street.gain.value, 0);
+  assert.ok(music.gain.value > 0 && sound.band.song);
+});
+
 test('a song that is not ready is not put on', () => {
   const { sound, run, songs } = whole();
   sound.wake();

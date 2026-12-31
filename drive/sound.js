@@ -42,6 +42,8 @@ export class Sound {
     /** @type {Band | null} */
     this.band = null;
     this.broken = means.open === null;
+    /** What the switches were when they were last looked at. @type {Switches} */
+    this.on = { sound: true, music: true };
     this.hidden = false;
     // Another one first each time.
     this.at = Math.floor(means.random() * SONGS.length);
@@ -86,7 +88,8 @@ export class Sound {
 
   /** @param {BaseAudioContext} context */
   connect(context) {
-    const { sound, music } = this.choices.get();
+    this.on = this.choices.get();
+    const { sound, music } = this.on;
     // However much happens at once, it never gets past the top.
     const limiter = limiterOf(context, context.destination);
     this.buses = { sound: gainOf(context, sound ? LEVELS.sound : 0), music: gainOf(context, music ? LEVELS.music : 0) };
@@ -119,6 +122,7 @@ export class Sound {
         this.band = new Band(context, buses.music, this.bank);
       }
 
+      this.settle();
       this.street?.update(drive, intent, events, stage, seconds);
       this.lead(drive, events, seconds);
     });
@@ -169,12 +173,26 @@ export class Sound {
   toggle(which) {
     const on = !this.choices.get()[which];
     this.choices.set({ [which]: on });
-    this.try(() => {
-      if (this.context && this.buses) {
-        this.buses[which].gain.setTargetAtTime(on ? LEVELS[which] : 0, this.context.currentTime, 0.04);
-      }
-    });
+    this.try(() => this.settle());
     return on;
+  }
+
+  /** Turns up or down whatever has been switched since the last time, be it here or in another tab of the arcade. */
+  settle() {
+    const { context, buses } = this;
+    const { sound, music } = this.choices.get();
+
+    if (!context || !buses) {
+      return;
+    }
+
+    for (const [which, on] of /** @type {[keyof Switches, boolean][]} */ ([['sound', sound], ['music', music]])) {
+      if (on !== this.on[which]) {
+        buses[which].gain.setTargetAtTime(on ? LEVELS[which] : 0, context.currentTime, 0.04);
+      }
+    }
+
+    this.on = { sound, music };
   }
 
   /** Puts on the next song, and the music with it if it was off. */

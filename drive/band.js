@@ -20,7 +20,7 @@ const DRUMS = Object.freeze({
   kick: { gain: 0.62, right: 0 }, thud: { gain: 0.6, right: 0 }, snare: { gain: 0.46, right: 0 }, crack: { gain: 0.5, right: 0 },
   clap: { gain: 0.34, right: 0 }, hat: { gain: 0.24, right: 0.18 }, open: { gain: 0.24, right: -0.16 },
 });
-const MARKS = Object.freeze({ crash: 0.42, boom: 0.5, riser: 0.3 });
+const MARKS = Object.freeze({ cymbal: 0.42, boom: 0.5, riser: 0.3 });
 /** How much of each part goes to the hall and to the echo. @type {Readonly<Record<PartName, readonly [hall: number, echo: number]>>} */
 const AWAY = Object.freeze({ bass: [0, 0], guitar: [0.05, 0], chords: [0.22, 0], figure: [0.16, 0.3], tune: [0.24, 0.26] });
 

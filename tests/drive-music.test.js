@@ -91,7 +91,7 @@ test('it writes a little ahead, on the beat, and goes on after a hold-up without
   assert.ok(late.length < before * 1.7);
   assert.ok(late.every(({ started }) => started.time >= 9));
   run(6);
-  assert.equal(played(context, 'crash').length, 1);
+  assert.equal(played(context, 'cymbal').length, 1);
 });
 
 test('the kick pushes the others down, and the sound opens up to the drop', () => {
@@ -106,7 +106,7 @@ test('the kick pushes the others down, and the sound opens up to the drop', () =
   const [riser] = played(context, 'riser');
   const drop = 0.05 + (4 * 240) / SONGS[0].bpm;
   assert.ok(Math.abs(riser.started.time + riser.buffer.duration / riser.playbackRate.value - drop) < 1e-6);
-  assert.ok(Math.abs(played(context, 'crash')[0].started.time - drop) < 1e-6);
+  assert.ok(Math.abs(played(context, 'cymbal')[0].started.time - drop) < 1e-6);
 });
 
 test('when a song ends the next begins, or it goes round again', () => {
