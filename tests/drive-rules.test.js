@@ -19,7 +19,7 @@ function source(seed) {
 function street(cars, lane = 1) {
   const drive = createDrive(source(1));
   Object.assign(drive, { lane, x: laneX(lane), speed: PACE.cruise });
-  drive.cars = cars.map(({ lane: at, ahead, speed, kind = 'car' }, id) => ({ id, kind, paint: 0, lane: at, z: ahead, speed, pace: speed, passed: false }));
+  drive.cars = cars.map(({ lane: at, ahead, speed, kind = 'car' }, id) => ({ id, kind, paint: 0, lane: at, x: laneX(at), z: ahead, speed, pace: speed, passed: false, signal: 0, wait: 0, brink: Infinity }));
   return drive;
 }
 

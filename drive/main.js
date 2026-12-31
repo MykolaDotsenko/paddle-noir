@@ -1,25 +1,31 @@
 import { WebGLRenderer } from 'three';
 
 import { Controls } from './controls.js';
+import { Hud } from './hud.js';
 import { lower, Opening } from './opening.js';
 import { Pace } from './pace.js';
 import { Panel } from './panel.js';
 import { Picture, TABLES } from './picture.js';
-import { advance, createDrive } from './rules.js';
+import { keepBest, readBest } from './record.js';
+import { createDrive } from './rules.js';
+import { Run } from './run.js';
 import { Times } from './times.js';
 
 // The composition root: the only file here that touches the browser's globals.
 
+const store = () => window.localStorage;
 const canvas = /** @type {HTMLCanvasElement} */ (document.querySelector('[data-road]'));
 const root = /** @type {HTMLElement} */ (document.querySelector('[data-drive]'));
 const panel = new Panel(document, TABLES, pick);
 const controls = new Controls({ window, road: canvas, onStage: pick, onWish: wish });
-const opening = new Opening(() => window.localStorage);
+const opening = new Opening(store);
 /** The stage the page has chosen by itself, until the player picks one. @type {number | null} */
 let own = null;
 /** The road is out of sight, and nothing moves, until the stage the street opens with is up. */
 let veiled = false;
 const drive = createDrive(Math.random);
+const run = new Run(drive, readBest(store));
+const hud = new Hud(document, { onFire: () => controls.fire(), onAgain: again, onRoam: () => run.roam(), say: (text, seconds) => panel.say(text, seconds) });
 const picture = start();
 const times = picture && new Times(document, picture.watch);
 const pace = new Pace();
@@ -122,8 +128,21 @@ function silence(error) {
   /** @type {HTMLElement} */ (document.querySelector('[data-tunes]')).hidden = true;
 }
 
+/** Another run, if none is on. */
+function again() {
+  if (run.state === 'over' || run.state === 'free') {
+    run.again = true;
+    /** @type {HTMLElement | null} */ (document.activeElement)?.blur();
+  }
+}
+
 /** @param {import('./controls.js').Wish} what */
 function wish(what) {
+  if (what === 'again') {
+    again();
+    return;
+  }
+
   if (what === 'times') {
     times?.toggle();
   } else if (what === 'next') {
@@ -169,7 +188,7 @@ async function choose(stage) {
 }
 
 function hint() {
-  panel.say(window.matchMedia('(pointer: coarse)').matches ? 'Swipe or tap a side to change lanes · slide up for speed, down to brake' : '← → change lanes · ↑ speed · ↓ brake · 0–6 graphics', 7);
+  panel.say(window.matchMedia('(pointer: coarse)').matches ? 'Hold for speed · tap or swipe to change lanes · pull down to brake' : '← → lanes · ↑ speed · ↓ brake · Space turbo · 0–6 graphics', 9);
 }
 
 /** @param {boolean} on */
@@ -220,7 +239,9 @@ if (picture) {
       return;
     }
 
-    const intent = controls.read();
+    const asked = controls.read(now);
+    // With the run over the car drives itself.
+    const intent = run.state === 'over' ? { throttle: 0, shift: 0 } : { ...asked, throttle: drive.turbo > 0 ? 1 : asked.throttle };
     // Nor is a frame to be judged that the table of times holds up.
     const eased = full || picture.watch.slows ? null : pace.tell(took);
 
@@ -228,10 +249,12 @@ if (picture) {
       picture.ease(eased);
     }
 
-    const events = advance(drive, seconds, intent);
+    const events = run.go(seconds, intent);
 
     for (const event of events) {
-      if (event.type === 'bump') {
+      if (event.type === 'over' && event.record) {
+        keepBest(store, run.points);
+      } else if (event.type === 'bump' && run.state !== 'on') {
         panel.say('Bump! Overtake from another lane');
       }
     }
@@ -246,6 +269,8 @@ if (picture) {
 
     opening.drive(picture.stage, seconds);
     panel.update(drive, picture.cost, seconds);
+    hud.tell(events, run);
+    hud.update(run, seconds);
     times?.update(took, picture.eased);
   });
 }

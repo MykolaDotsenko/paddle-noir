@@ -19,7 +19,7 @@ async function night() {
   const materials = lampLit(host, await loadPhotos(host));
   const scene = new Scene();
   const drive = createDrive(() => 0.4);
-  drive.cars = [{ id: 1, kind: 'van', paint: 2, lane: 0, z: 20, speed: 10, pace: 10, passed: false }];
+  drive.cars = [{ id: 1, kind: 'van', paint: 2, lane: 0, x: -3.4, z: 20, speed: 10, pace: 10, passed: false, signal: 0, wait: 0, brink: Infinity }];
   return { materials, scene, drive, world: nightCity(scene, materials) };
 }
 

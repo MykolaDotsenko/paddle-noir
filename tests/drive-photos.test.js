@@ -127,7 +127,7 @@ test('patterns stay on the street, and on a car on its body, as they move', asyn
   const world = deepCity(scene, materials);
   const drive = createDrive(() => 0.4);
   drive.distance = 330;
-  drive.cars = [{ id: 1, kind: 'van', paint: 2, lane: 0, z: 370, speed: 10, pace: 10, passed: false }];
+  drive.cars = [{ id: 1, kind: 'van', paint: 2, lane: 0, x: -3.4, z: 370, speed: 10, pace: 10, passed: false, signal: 0, wait: 0, brink: Infinity }];
   world.update(drive, false);
   assert.equal(materials.along.value, 3 * BLOCK);
 

@@ -1,9 +1,12 @@
 import { NoToneMapping, PCFShadowMap, PerspectiveCamera, Scene } from 'three';
 
+import { Arrows } from './arrows.js';
+import { Gate } from './gate.js';
 import { createLight, LIGHT_STEPS } from './light.js';
 import { createMaterials, disposeMaterials, MATERIAL_STEPS } from './materials.js';
 import { createPost, POST_STEPS } from './post.js';
 import { EASES } from './pace.js';
+import { rush } from './rules.js';
 import { ready } from './stages.js';
 import { Stopwatch } from './stopwatch.js';
 import { createWorld, WORLD_STEPS } from './world.js';
@@ -22,13 +25,16 @@ import { createWorld, WORLD_STEPS } from './world.js';
  * @import { World } from './world.js'
  *
  * @typedef {{ createMaterials: typeof createMaterials, createLight: typeof createLight, createWorld: typeof createWorld, createPost: typeof createPost }} Makers
- * @typedef {{ stage: number, scene: Scene, materials: Materials, light: Light, world: World, post: Post }} Built
+ * @typedef {{ stage: number, scene: Scene, materials: Materials, light: Light, world: World, gate: Gate, arrows: Arrows, post: Post }} Built
  */
 
 export const TABLES = Object.freeze([WORLD_STEPS, MATERIAL_STEPS, LIGHT_STEPS, POST_STEPS]);
 const MAKERS = Object.freeze({ createMaterials, createLight, createWorld, createPost });
 /** Behind the car and a little above it. A tall screen sees less to the sides, so there it stands farther back. */
 const EYE = Object.freeze({ up: 3.5, back: 8.2, tallUp: 4.8, tallBack: 11.5, ahead: 14 });
+/** How much wider it sees with the turbo on, in degrees, and how far a bump throws it, in meters. */
+const WIDER = 11;
+const THROWN = 0.16;
 
 export class Picture {
   /**
@@ -53,6 +59,8 @@ export class Picture {
     /** @type {Built | null} */
     this.built = null;
     this.eyeX = 0;
+    this.angle = 55;
+    this.time = 0;
     /** What the last frame took of the graphics card, all its passes together. */
     this.cost = { calls: 0, triangles: 0 };
     this.watch = new Stopwatch(renderer);
@@ -118,6 +126,8 @@ export class Picture {
     parts.materials = makers.createMaterials(stage, this.host);
     parts.light = makers.createLight(stage, scene, renderer);
     parts.world = makers.createWorld(stage, scene, parts.materials);
+    parts.gate = new Gate(stage, scene, this.host);
+    parts.arrows = new Arrows(stage, scene);
     parts.post = makers.createPost(stage, { renderer, scene, camera, materials: parts.materials, world: parts.world, time: this.watch.time, still: this.host.still });
     this.eased = EASES[0];
     this.resize(size.width, size.height, size.ratio);
@@ -128,7 +138,7 @@ export class Picture {
     const { built, renderer } = this;
     this.built = null;
 
-    for (const part of [built?.post, built?.world, built?.light]) {
+    for (const part of [built?.post, built?.gate, built?.arrows, built?.world, built?.light]) {
       attempt(() => part?.dispose());
     }
 
@@ -153,7 +163,8 @@ export class Picture {
     this.renderer.setPixelRatio(drawn);
     this.renderer.setSize(width, height, false);
     this.camera.aspect = width / height;
-    this.camera.fov = width < height ? 68 : 55;
+    this.angle = width < height ? 68 : 55;
+    this.camera.fov = this.angle;
     this.camera.updateProjectionMatrix();
     this.built?.post?.resize(width, height, drawn);
   }
@@ -192,10 +203,26 @@ export class Picture {
     camera.position.set(this.eyeX, tall ? EYE.tallUp : EYE.up, tall ? EYE.tallBack : EYE.back);
     camera.lookAt(this.eyeX, 1, -EYE.ahead);
 
+    // Someone who asks for less motion is spared both.
+    if (!this.host.still) {
+      this.time += seconds;
+      const thrown = THROWN * Math.max(0, drive.shaken - 0.6) ** 2;
+      camera.position.x += thrown * Math.sin(this.time * 71);
+      camera.position.y += thrown * Math.sin(this.time * 93 + 1);
+      const angle = this.angle + WIDER * rush(drive.speed);
+
+      if (Math.abs(angle - camera.fov) > 0.01) {
+        camera.fov = angle;
+        camera.updateProjectionMatrix();
+      }
+    }
+
     const { info } = this.renderer;
     info.reset();
     built?.light.update?.(drive);
     built?.world.update(drive, braking);
+    built?.gate.update(drive);
+    built?.arrows.update(drive);
     built?.post.render(seconds, drive);
     this.cost = { calls: info.render.calls, triangles: info.render.triangles };
   }

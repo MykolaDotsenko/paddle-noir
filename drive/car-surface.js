@@ -17,8 +17,13 @@ attribute float stuff;
 attribute vec4 hub;
 /** How much the body rolls and pitches, how far the wheels are steered, and how far they have turned. */
 attribute vec4 pose;
-/** Which marks it bears, whether it brakes, how hot its exhaust is, and how fast it goes. */
+/** Which marks it bears, whether it brakes and signals, how hot its exhaust is, and how fast it goes. */
 attribute vec4 life;
+
+/** Brakes, 0 or 1. */
+float brakesOf(float told) { return clamp(told - 2.0 * floor((told + 0.5) / 2.0), 0.0, 1.0); }
+/** 1 at the end of a lamp that signals: 2 told means the left, 4 the right. */
+float signalOf(float told, float x) { return told < 1.5 ? 0.0 : step(0.52, told < 3.5 ? -x : x); }
 
 vec3 posedWay(vec3 way) {
   if (hub.w > 0.0) {
@@ -51,7 +56,7 @@ export function matteCar() {
           if (what == PAINT) { return paint; }
           if (what == GLASS) { return vec3(0.02, 0.035, 0.05); }
           if (what == RIM || what == METAL) { return vec3(0.3, 0.31, 0.33); }
-          if (what == TAIL) { return mix(vec3(0.42, 0.012, 0.01), vec3(3.2, 0.16, 0.09), life.y); }
+          if (what == TAIL) { return mix(vec3(0.42, 0.012, 0.01), vec3(3.2, 0.16, 0.09), brakesOf(life.y)) + signalOf(life.y, position.x) * vec3(3.0, 1.2, 0.0); }
           if (what == HEAD) { return vec3(0.95, 0.93, 0.85); }
           if (what == RING) { return vec3(1.0, 0.42, 0.12); }
           if (what == ACCENT) { return vec3(0.3, 0.8, 1.0); }
@@ -68,6 +73,9 @@ export function matteCar() {
 /** A car's outside, by what it is made of: paint takes scratches, everything takes the dirt off the road. */
 export const BODYWORK = /* glsl */ `
 ${NAMES}
+
+float brakesOf(float told) { return clamp(told - 2.0 * floor((told + 0.5) / 2.0), 0.0, 1.0); }
+float signalOf(float told, float x) { return told < 1.5 ? 0.0 : step(0.52, told < 3.5 ? -x : x); }
 
 /** Fades a pattern out where it is finer than what the screen can show. */
 float fineness(float size) { return 1.0 - smoothstep(0.25, 0.7, length(fwidth(vPlace)) / size); }
@@ -223,12 +231,12 @@ void make(vec3 paint) {
   // What shines. The lamps are rows of cells behind one glass.
   float cells = mix(1.0, 0.62 + 0.38 * smoothstep(0.5, 0.38, abs(fract(vPlace.x / 0.028) - 0.5)), fineness(0.06));
   #ifdef NIGHT
-    if (what == TAIL) { madeGlow = mix(vec3(4.6, 0.13, 0.06), vec3(10.5, 0.6, 0.3), vLife.y) * cells; }
+    if (what == TAIL) { madeGlow = mix(vec3(4.6, 0.13, 0.06), vec3(10.5, 0.6, 0.3), brakesOf(vLife.y)) * cells; madeGlow = mix(madeGlow, vec3(15.0, 5.6, 0.25), signalOf(vLife.y, vPlace.x)); }
     else if (what == HEAD) { madeGlow = vec3(13.0, 13.4, 14.0) * cells; }
     else if (what == RING) { madeGlow = mix(vec3(3.4, 0.72, 0.08), vec3(8.0, 2.9, 0.7), vLife.z); }
     else if (what == ACCENT) { madeGlow = vec3(0.4, 2.6, 4.2); }
   #else
-    if (what == TAIL) { madeGlow = mix(vec3(0.85, 0.025, 0.012), vec3(3.4, 0.22, 0.12), vLife.y) * cells; }
+    if (what == TAIL) { madeGlow = mix(vec3(0.85, 0.025, 0.012), vec3(3.4, 0.22, 0.12), brakesOf(vLife.y)) * cells; madeGlow = mix(madeGlow, vec3(4.6, 1.8, 0.08), signalOf(vLife.y, vPlace.x)); }
     else if (what == HEAD) { madeGlow = vec3(1.5, 1.52, 1.55) * cells; }
     else if (what == RING) { madeGlow = mix(vec3(1.5, 0.42, 0.07), vec3(3.4, 1.5, 0.5), vLife.z); }
     else if (what == ACCENT) { madeGlow = vec3(0.1, 0.7, 1.1); }

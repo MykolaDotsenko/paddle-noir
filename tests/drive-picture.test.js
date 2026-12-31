@@ -175,8 +175,8 @@ test('the camera stands behind and above the car, and farther back on a tall scr
 test('the world shows each car where the rules have it', () => {
   const { picture, drive } = setUp();
   drive.cars = [
-    { id: 0, kind: 'car', paint: 1, lane: 0, z: 50, speed: 10, pace: 10, passed: false },
-    { id: 1, kind: 'van', paint: 2, lane: 2, z: 5000, speed: 10, pace: 10, passed: false },
+    { id: 0, kind: 'car', paint: 1, lane: 0, x: -3.4, z: 50, speed: 10, pace: 10, passed: false, signal: 0, wait: 0, brink: Infinity },
+    { id: 1, kind: 'van', paint: 2, lane: 2, x: 3.4, z: 5000, speed: 10, pace: 10, passed: false, signal: 0, wait: 0, brink: Infinity },
   ];
   picture.show(0);
   picture.draw(drive, false, 0);

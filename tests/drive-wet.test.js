@@ -137,7 +137,7 @@ test('the street round the car is taken a side at a time, and each side knows wh
 test('the road is not in its own mirror, nor the car in what it mirrors', async () => {
   const { materials, scene, world } = await wetCity();
   const drive = createDrive(() => 0.4);
-  drive.cars = [{ id: 1, kind: 'car', paint: 2, lane: 0, z: 20, speed: 10, pace: 10, passed: false }];
+  drive.cars = [{ id: 1, kind: 'car', paint: 2, lane: 0, x: -3.4, z: 20, speed: 10, pace: 10, passed: false, signal: 0, wait: 0, brink: Infinity }];
   world.update(drive, false);
   const meshOf = (kind) => scene.children.find((mesh) => mesh.material === materials.city[kind]);
   const state = () => ['road', 'line', 'walk', 'wire', 'brick'].map((kind) => meshOf(kind).visible);

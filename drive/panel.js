@@ -1,7 +1,7 @@
 import { looksLike, STAGES } from './stages.js';
 
 /**
- * What is written over the street: the speed, the overtakes, the stages to choose from and a
+ * What is written over the street at any time: the speed, the stages to choose from and a
  * line of news.
  *
  * @import { Drive } from './rules.js'
@@ -20,8 +20,6 @@ export class Panel {
     this.tables = tables;
     this.root = find('drive');
     this.speed = find('speed');
-    this.overtaken = find('overtaken');
-    this.streak = find('streak');
     this.cost = find('cost');
     this.news = find('news');
     this.left = 0;
@@ -58,8 +56,6 @@ export class Panel {
   /** @param {Drive} drive @param {{ calls: number, triangles: number }} cost of the frame @param {number} seconds since the last one */
   update(drive, { calls, triangles }, seconds) {
     write(this.speed, String(Math.round(drive.speed * 3.6)));
-    write(this.overtaken, String(drive.overtaken));
-    write(this.streak, drive.streak > 1 ? `${drive.streak} in a row` : '');
     write(this.cost, `${calls} draw calls · ${Math.round(triangles / 1000)}k triangles`);
     this.root.dataset.lane = String(drive.lane);
 
@@ -74,7 +70,7 @@ export class Panel {
 }
 
 /** @param {HTMLElement} element @param {string} text */
-function write(element, text) {
+export function write(element, text) {
   if (element.textContent !== text) {
     element.textContent = text;
   }

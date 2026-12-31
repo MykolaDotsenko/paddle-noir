@@ -137,7 +137,7 @@ const street = () => {
   const materials = matte(fakeHost());
   const cars = new Cars(materials.city);
   const drive = createDrive(() => 0.4);
-  const car = { id: 1, kind: 'car', paint: 1, lane: 0, z: 20, speed: 10, pace: 10, passed: false };
+  const car = { id: 1, kind: 'car', paint: 1, lane: 0, x: -3.4, z: 20, speed: 10, pace: 10, passed: false, signal: 0, wait: 0, brink: Infinity };
   drive.cars = [car, { ...car, id: 2, z: FAR + 20 }, { ...car, id: 3, kind: 'van', z: 30 - 1 }];
   return { cars, drive, count: () => cars.rows.map(({ mesh }) => (mesh.visible ? mesh.count : 0)) };
 };

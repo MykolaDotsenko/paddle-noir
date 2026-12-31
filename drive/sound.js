@@ -11,6 +11,7 @@ import { StreetSound } from './street-sound.js';
  * have it. Whatever goes wrong here, the drive goes on in silence.
  *
  * @import { Drive, DriveEvent, Intent } from './rules.js'
+ * @import { RunEvent } from './run.js'
  * @import { Song } from './songs.js'
  *
  * @typedef {{ sound: boolean, music: boolean }} Switches
@@ -105,7 +106,7 @@ export class Sound {
   /**
    * @param {Drive} drive
    * @param {Intent} intent
-   * @param {readonly DriveEvent[]} events
+   * @param {readonly (DriveEvent | RunEvent)[]} events
    * @param {number} stage
    * @param {number} seconds
    */
@@ -128,7 +129,7 @@ export class Sound {
     });
   }
 
-  /** @param {Drive} drive @param {readonly DriveEvent[]} events @param {number} seconds */
+  /** @param {Drive} drive @param {readonly (DriveEvent | RunEvent)[]} events @param {number} seconds */
   lead(drive, events, seconds) {
     const { band } = this;
 
@@ -148,7 +149,7 @@ export class Sound {
     for (const event of events) {
       if (event.type === 'bump') {
         band.stumble();
-      } else {
+      } else if (event.type === 'overtake') {
         band.ring(drive.streak);
       }
     }

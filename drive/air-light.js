@@ -1,7 +1,7 @@
 import { Vector4 } from 'three';
 
 import { APART, BULB, SLOTS } from './lamps.js';
-import { laneX, SIZES } from './rules.js';
+import { SIZES } from './rules.js';
 
 /**
  * Stage 5: how much light falls on a speck in the air, be it haze, a drop of rain or the spray
@@ -30,7 +30,7 @@ export function lightHeads({ heads }, { distance, x, drift, speed, cars }) {
     const near = ahead[at - 1];
     // It fades in with the distance, so none is seen to switch on.
     heads.value[at].set(...(near
-      ? /** @type {const} */ ([laneX(near.car.lane), near.z - SIZES[near.car.kind].long / 2, 0, 0.7 * Math.min(1, (SEEN + near.z) / 20)])
+      ? /** @type {const} */ ([near.car.x, near.z - SIZES[near.car.kind].long / 2, 0, 0.7 * Math.min(1, (SEEN + near.z) / 20)])
       : /** @type {const} */ ([0, 0, 0, 0])));
   }
 }

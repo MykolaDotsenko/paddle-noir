@@ -25,7 +25,14 @@
         <button type="button" class="tune" data-music aria-label="Music" title="Music (M)" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 17.5V6.6l9.5-2v10.9"/><path class="solid" d="M9 17.5a2.4 2.4 0 1 1-4.8 0 2.4 2.4 0 0 1 4.8 0m9.5-2a2.4 2.4 0 1 1-4.8 0 2.4 2.4 0 0 1 4.8 0"/><path class="off" d="m4.5 4.5 15 15"/></svg></button>
         <button type="button" class="tune" data-next aria-label="Next song" title="Next song (N)"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="solid" d="M5.5 6v12l8.5-6z"/><path d="M17.5 6v12"/></svg></button>
       </div>
+      <section class="run" data-run data-state="ready" aria-label="The run">
+        <p class="clock"><span class="visually-hidden">Seconds left </span><strong data-clock>38</strong></p>
+        <div class="way" data-way aria-hidden="true"></div>
+        <p class="dare" data-dare></p>
+        <button type="button" class="begin" data-begin>Start a run</button>
+      </section>
       <p class="news" role="status" data-news></p>
+      <p class="cheer" data-cheer aria-hidden="true"></p>
       <table class="times" id="times" data-times hidden>
         <caption data-times-head></caption>
         <thead><tr><th scope="col">Pass</th><th scope="col">ms</th><th scope="col">share</th><th scope="col">calls</th></tr></thead>
@@ -34,8 +41,23 @@
       <button class="cost" type="button" title="Time of each pass (T)" aria-controls="times" aria-expanded="false" data-cost></button>
       <div class="dials">
         <p class="dial"><strong data-speed>0</strong> <span>km/h</span></p>
-        <p class="dial dial--right"><strong data-overtaken>0</strong> <span>overtaken</span> <em data-streak></em></p>
+        <p class="dial dial--right"><strong data-points>0</strong> <span class="worth" data-worth>×1</span></p>
       </div>
+      <button type="button" class="turbo" data-turbo aria-label="Turbo" title="Turbo (Space)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13.4 2.5 5.5 13.6h5.2L9.6 21.5l8.9-11.9h-5.6z"/></svg></button>
+      <section class="result" data-result role="dialog" aria-labelledby="result-title" hidden>
+        <h2 id="result-title" data-result-title>Time’s up</h2>
+        <p class="result__points"><strong data-result-points>0</strong> points</p>
+        <p class="result__best" data-result-best></p>
+        <dl>
+          <div><dt>Checkpoints</dt><dd data-result-gates>0</dd></div>
+          <div><dt>Distance</dt><dd data-result-way-long>0</dd></div>
+          <div><dt>Overtaken</dt><dd data-result-passed>0</dd></div>
+          <div><dt>Close calls</dt><dd data-result-closes>0</dd></div>
+          <div><dt>Longest chain</dt><dd data-result-chain>0</dd></div>
+        </dl>
+        <button type="button" class="result__again" data-again>Drive again</button>
+        <button type="button" class="result__roam" data-roam>Just cruise</button>
+      </section>
       <noscript><p class="news">The game needs JavaScript.</p></noscript>
     </main>
     <script type="module" src="main.js"></script>

@@ -141,8 +141,8 @@ test('tires cry under hard brakes and when thrown across at speed', () => {
 test('cars are heard from their side, higher as they come and lower as they go', () => {
   const { sound, drive, once, run } = street();
   Object.assign(drive, { speed: 30, distance: 100, x: 0, drift: 0 });
-  const car = { id: 7, kind: 'car', paint: 0, lane: 2, z: 112, speed: 14, pace: 14, passed: false };
-  drive.cars = [car, { ...car, id: 8, kind: 'van', lane: 0, z: 118 }, { ...car, id: 9, z: 300 }];
+  const car = { id: 7, kind: 'car', paint: 0, lane: 2, x: 3.4, z: 112, speed: 14, pace: 14, passed: false, signal: 0, wait: 0, brink: Infinity };
+  drive.cars = [car, { ...car, id: 8, kind: 'van', lane: 0, x: -3.4, z: 118 }, { ...car, id: 9, z: 300 }];
   run(0.05);
   const [one, other, ...rest] = sound.neighbors;
   assert.deepEqual([one.id, other.id, ...rest.map(({ id }) => id)], [7, 8, null, null]);
@@ -170,7 +170,7 @@ test('cars are heard from their side, higher as they come and lower as they go',
 test('a bump is a crash and a scrape is not, and the other one sounds the horn', () => {
   const { drive, once, run } = street();
   Object.assign(drive, { speed: 30, distance: 100 });
-  drive.cars = [{ id: 1, kind: 'van', paint: 0, lane: 2, z: 105, speed: 12, pace: 12, passed: false }];
+  drive.cars = [{ id: 1, kind: 'van', paint: 0, lane: 2, x: 3.4, z: 105, speed: 12, pace: 12, passed: false, signal: 0, wait: 0, brink: Infinity }];
   run(0.05);
   run(0.05, CRUISE, 0, [{ type: 'bump', id: 1, side: false }, { type: 'overtake', id: 2 }]);
   assert.deepEqual([once('crash').length, once('scrape').length, once('horn-low').length], [1, 0, 2]);

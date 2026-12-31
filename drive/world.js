@@ -11,7 +11,7 @@ import { later, stepFor } from './stages.js';
  *
  * @import { BufferGeometry, Material, Scene } from 'three'
  * @import { Materials } from './materials.js'
- * @import { CarKind, Drive } from './rules.js'
+ * @import { CarKind, Drive, TrafficCar } from './rules.js'
  *
  * @typedef {object} World
  * @property {(drive: Drive, braking: boolean) => void} update
@@ -23,6 +23,12 @@ import { later, stepFor } from './stages.js';
  * @typedef {'paint' | 'glass' | 'dark' | 'brake' | 'lamp'} CarRole what a part of a car is made of
  * @typedef {{ role: CarRole, size: [number, number, number], at: [number, number, number] }} CarPart
  */
+
+/** @param {TrafficCar} car @returns {number} how far it is turned as it changes lanes */
+export const turnOf = ({ x, lane, speed }) => Math.max(-1, Math.min(1, x - laneX(lane))) * Math.min(0.13, 1.6 / Math.max(6, speed));
+
+/** @param {TrafficCar} car @returns {number} its signal while it is lit: it goes on and off by how far the car has come */
+export const blinks = ({ signal, z }) => (signal !== 0 && (z / 8) % 1 < 0.6 ? signal : 0);
 
 const HALF_ROAD = (ROAD.lanes * ROAD.laneWidth) / 2 + 0.8;
 const WALK = 3.6;
@@ -171,6 +177,12 @@ function boxes(scene, materials) {
   // The player's own brake lights go on and off by themselves.
   const brake = materials.brake.clone();
   const own = build('car', materials.own, brake);
+  const amber = materials.brake.clone();
+
+  if ('color' in amber) {
+    /** @type {import('three').MeshLambertMaterial} */ (amber).color.setRGB(3.4, 1.3, 0.05);
+  }
+
   const dark = 'color' in brake ? /** @type {import('three').MeshLambertMaterial} */ (brake).color.clone() : null;
   /** @type {Map<string, Group>} */
   const parked = new Map();
@@ -200,22 +212,28 @@ function boxes(scene, materials) {
         car.visible = false;
       }
 
-      for (const { id, kind, paint, lane, z } of drive.cars) {
+      for (const one of drive.cars) {
+        const { id, kind, paint, x, z } = one;
         const car = carOf(id, kind, paint);
+        const signal = blinks(one);
 
         for (const part of car.children) {
           if (part.userData.role === 'paint') {
             /** @type {Mesh} */ (part).material = materials.paints[paint];
+          } else if (part.userData.role === 'brake') {
+            /** @type {Mesh} */ (part).material = signal !== 0 && Math.sign(part.position.x) === signal ? amber : materials.brake;
           }
         }
 
         car.visible = drive.distance - z < TAIL && z - drive.distance < SIGHT + 10;
-        car.position.set(laneX(lane), 0, drive.distance - z);
+        car.position.set(x, 0, drive.distance - z);
+        car.rotation.y = turnOf(one);
       }
     },
     dispose() {
       box.dispose();
       brake.dispose();
+      amber.dispose();
       rows.forEach((row) => row.dispose());
     },
   };
