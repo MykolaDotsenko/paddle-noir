@@ -9,7 +9,6 @@ import { deepCity } from '../drive/city.js';
 import { corners } from '../drive/corners.js';
 import { daytime, skyPicture, streetPicture, SUN } from '../drive/daylight.js';
 import { disposeMaterials } from '../drive/materials.js';
-import { EASES, Pace } from '../drive/pace.js';
 import { photographed } from '../drive/photo-materials.js';
 import { fitRing, loadPhotos, PHOTOS, photosOf, photoUrl, RING } from '../drive/photos.js';
 import { createDrive } from '../drive/rules.js';
@@ -89,7 +88,7 @@ test('cracks go to the red of the sheet and scratches to the green', () => {
 test('there is a material to every part of the city, each with a shader of its own', async () => {
   const { materials } = await wear();
 
-  for (const kind of [...PART_KINDS, 'signs', 'carPaint', 'carGlass', 'carDark', 'carLamp']) {
+  for (const kind of [...PART_KINDS, 'signs', 'car']) {
     assert.ok(materials.city[kind] instanceof MeshStandardMaterial, kind);
   }
 
@@ -115,7 +114,9 @@ test('what is added to three\'s shader finds its place there', () => {
   assert.equal(shader.uniforms.along.value, 5);
   assert.match(shader.vertexShader, /varying vec3 vPlace;[\s\S]*void main\(\)[\s\S]*vPlace = /);
 
-  for (const piece of ['make(vColor.rgb);', 'float roughnessFactor = madeRough;', 'bodyToView(madeNormal)', 'totalEmissiveRadiance += madeGlow;', 'material.clearcoat *= madeGloss;', 'void make(vec3 paint) {}']) {
+  assert.ok(['posedWay(objectNormal)', 'transformed = posed(transformed);', 'fract(stuff)'].every((piece) => shader.vertexShader.includes(piece)));
+
+  for (const piece of ['make(vColor.rgb);', 'float roughnessFactor = madeRough;', 'bodyToView(madeNormal)', 'totalEmissiveRadiance += madeGlow;', 'material.clearcoat *= madeGloss;', 'metalnessFactor = madeMetal;', 'material.specularColor = vec3(madeShine);', 'void make(vec3 paint) {}']) {
     assert.ok(shader.fragmentShader.includes(piece), piece);
   }
 });
@@ -130,8 +131,8 @@ test('patterns stay on the street, and on a car on its body, as they move', asyn
   world.update(drive, false);
   assert.equal(materials.along.value, 3 * BLOCK);
 
-  const paint = scene.children.find((mesh) => mesh.material === materials.city.carPaint);
-  const marks = () => ['bodyAt', 'bodySize', 'bodySeed'].map((name) => [...paint.geometry.attributes[name].array.slice(0, 12)]);
+  const paint = scene.children.find((mesh) => mesh.material === materials.city.car && mesh.visible);
+  const marks = () => [[...paint.geometry.attributes.position.array.slice(0, 12)], paint.geometry.attributes.life.getX(0)];
   const before = marks();
   drive.x += 2;
   drive.distance += 5;
@@ -199,42 +200,4 @@ test('the corners are shaded at half the size, unless a slow device is spared', 
   post.render(0);
   assert.equal(targets.length, 2);
   post.dispose();
-});
-
-/** @returns the levels it went through */
-function run(pace, frames) {
-  const seen = [];
-  frames.forEach(([count, took]) => {
-    for (let frame = 0; frame < count; frame += 1) {
-      const eased = pace.tell(typeof took === 'function' ? took() : took);
-      if (eased) seen.push(EASES.indexOf(eased));
-    }
-  });
-  return seen;
-}
-
-test('a fast device gives up nothing, and a pause is no slow frame', () => {
-  assert.deepEqual(run(new Pace(), [[500, 16.7], [5, 60_000], [500, 16.7]]), []);
-});
-
-test('a slow device gives up one thing after another until it keeps pace', () => {
-  const pace = new Pace();
-  const costs = [40, 30, 17, 9];
-  assert.deepEqual(run(pace, [[1000, () => costs[pace.level]]]), [1, 2]);
-  // Later on, in a heavier street, it can still give up the rest.
-  assert.deepEqual(run(pace, [[200, () => [40, 30, 28, 15][pace.level]]]), [3]);
-  assert.deepEqual(run(pace, [[300, 30]]), [], 'and there is nothing more');
-});
-
-test('where giving up does not help it is taken back', () => {
-  // Such as a phone that saves its battery by drawing 30 frames a second, whatever they cost.
-  assert.deepEqual(run(new Pace(), [[1000, 33.3]]), [1, 0]);
-});
-
-test('a device that crawls goes to the last ease at once, and starts over at another stage', () => {
-  const pace = new Pace();
-  assert.deepEqual(run(pace, [[10, 700]]), [3]);
-  pace.reset();
-  assert.equal(pace.level, 0);
-  assert.deepEqual(run(pace, [[10, 700]]), [3]);
 });

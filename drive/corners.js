@@ -1,6 +1,7 @@
 import { DepthTexture, HalfFloatType, LinearFilter, UnsignedIntType, Vector2, WebGLRenderTarget } from 'three';
 
 import { pass, screen } from './screen.js';
+import { untimed } from './stopwatch.js';
 
 /**
  * Stage 2 of the post-processing: corners go dark. From how far away each pixel is, one tells how
@@ -164,7 +165,7 @@ void main() {
 const GLOW = '0.85';
 
 /** @param {View} view @param {ReturnType<typeof bloom>} [lights] what glows, from stage 4 on @param {ReturnType<typeof beams>} [haze] what is lit in the air, from stage 5 on @param {ReturnType<typeof film>} [last] what the picture is put on instead of the screen, in stage 6 @returns {Post} */
-export function corners({ renderer, scene, camera }, lights, haze, last) {
+export function corners({ renderer, scene, camera, time = untimed }, lights, haze, last) {
   const eye = /** @type {PerspectiveCamera} */ (camera);
   const depth = new DepthTexture(1, 1, UnsignedIntType);
   const picture = new WebGLRenderTarget(1, 1, { type: HalfFloatType, samples: 4, depthTexture: depth, magFilter: LinearFilter, minFilter: LinearFilter });
@@ -187,21 +188,31 @@ export function corners({ renderer, scene, camera }, lights, haze, last) {
 
   return {
     render(_, drive) {
-      renderer.setRenderTarget(picture);
-      renderer.render(scene, camera);
+      time('Street', () => {
+        renderer.setRenderTarget(picture);
+        renderer.render(scene, camera);
+      });
 
       const tangent = Math.tan((eye.fov * Math.PI) / 360);
       slope.value.set(tangent * eye.aspect, tangent);
 
       if (deep.value > 0) {
-        run(steps.shade, rough);
-        run(steps.smooth, fine);
+        time('Corner shade', () => {
+          run(steps.shade, rough);
+          run(steps.smooth, fine);
+        });
       }
 
-      lights?.render(picture);
+      if (lights) {
+        time('Bloom', () => lights.render(picture));
+      }
+
       haze?.render(depth, drive, deep.value === 0);
-      run(steps.finish, last?.picture ?? null);
-      last?.render({ depth, drops: haze?.drops ?? null }, drive, deep.value === 0);
+      time('Put together', () => run(steps.finish, last?.picture ?? null));
+
+      if (last) {
+        time('Film', () => last.render({ depth, drops: haze?.drops ?? null }, drive, deep.value === 0));
+      }
     },
     resize(width, height, ratio) {
       const [across, tall] = [Math.max(1, Math.floor(width * ratio)), Math.max(1, Math.floor(height * ratio))];

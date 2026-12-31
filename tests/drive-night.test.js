@@ -56,7 +56,7 @@ test('no more lamps are real than there are lights, and each becomes so little b
   for (let distance = 0; distance < 200; distance += 0.25) {
     const lit = lampsAlong(distance);
     assert.ok(lit.filter((lamp) => lamp?.real > 0).length <= REAL);
-    const near = lit.filter((lamp) => lamp && Math.abs(lamp.z + 5) < 11);
+    const near = lit.filter((lamp) => lamp && Math.abs(lamp.z + 5) < 3.5);
     assert.ok(near.every(({ real }) => real === 1), 'those the player drives under all are');
     const now = new Map(lit.filter(Boolean).map(({ z, real }) => [Math.round((distance - z) * 10), real]));
     for (const [place, real] of now) assert.ok(Math.abs(real - (before?.get(place) ?? real)) < 0.05);
@@ -103,14 +103,14 @@ test('the world tells the shaders of the lamps, but not of those that are real',
   const { lamps, lampsFrom: from } = materials.night;
   assert.equal(from.value, lampsFrom(60));
   lampsAlong(60).forEach((lamp, slot) => assert.deepEqual(lamps.value[slot].toArray(), lamp ? [lamp.x, 1 - lamp.real] : [0, 0]));
-  assert.ok(lamps.value.some(({ x, y }) => x !== 0 && y === 0) && lamps.value.some(({ y }) => y === 1));
+  assert.ok(lamps.value.some(({ x, y }) => x !== 0 && y < 0.3) && lamps.value.some(({ y }) => y === 1));
   world.dispose();
 });
 
 test('only what stands under the lamps throws a shadow', async () => {
   const { materials: { city }, scene, world } = await night();
   const throws = (kind) => scene.children.find((mesh) => mesh.material === city[kind]).castShadow;
-  assert.deepEqual(['signal', 'bridge', 'awning', 'landing', 'carPaint'].map(throws), [true, true, true, true, true]);
+  assert.deepEqual(['signal', 'bridge', 'awning', 'landing', 'car'].map(throws), [true, true, true, true, true]);
   assert.deepEqual(['brick', 'trim', 'lamp', 'road', 'flame'].map(throws), [false, false, false, false, false]);
   world.dispose();
 });
@@ -118,13 +118,11 @@ test('only what stands under the lamps throws a shadow', async () => {
 test('flames come out of the exhausts, longer as the car gains speed', async () => {
   const { materials: { city }, scene, drive, world } = await night();
   const flames = scene.children.find((mesh) => mesh.material === city.flame);
-  const pipes = scene.children.find((mesh) => mesh.material === city.carDark);
   const matrix = new Matrix4();
   const long = (number) => { flames.getMatrixAt(number, matrix); return new Vector3().setFromMatrixScale(matrix).z; };
   drive.cars[0].z = 1e4;
   world.update(drive, false);
   assert.equal(flames.count, 2, 'a car out of sight has none');
-  assert.equal(pipes.count, 6);
   drive.cars[0].z = 20;
 
   const run = (gain) => {

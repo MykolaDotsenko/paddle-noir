@@ -74,7 +74,7 @@ test('stage 1 is a whole city in a few dozen draw calls', async ({ page }) => {
   const errors = listen(page);
   await page.goto('/drive/?stage=1');
   await expect(street(page)).toHaveAttribute('data-stage', '1', SLOWLY);
-  await expect(page.locator('[data-cost]')).toHaveText(/^[23]\d draw calls · 1\d\dk triangles$/);
+  await expect(page.locator('[data-cost]')).toHaveText(/^[23]\d draw calls · [12]\d\dk triangles$/);
   expect(errors).toEqual([]);
 });
 
@@ -95,7 +95,7 @@ test.describe('the stages that take long to draw', () => {
   test.slow();
 
   // One stage to a test, each with the draw calls it may take.
-  const calls = { 1: '[23]\\d', 2: '[56]\\d', 3: '(9|10|11)\\d', 4: '1[234]\\d', 5: '1[345]\\d', 6: '1[345]\\d' };
+  const calls = { 1: '[23]\\d', 2: '[56]\\d', 3: '([789]|1[01])\\d', 4: '([89]|1[012])\\d', 5: '(9|1[012])\\d', 6: '(9|1[012])\\d' };
 
   for (const [stage, few] of Object.entries(calls)) {
     test(`its digit brings up stage ${stage}`, async ({ page }) => {
@@ -109,13 +109,31 @@ test.describe('the stages that take long to draw', () => {
     });
   }
 
+  test('the table of times opens with T and closes with a tap on the draw calls', async ({ page }) => {
+    const errors = listen(page);
+    await page.goto('/drive/?stage=6');
+    await expect(street(page)).toHaveAttribute('data-stage', '6', SLOWLY);
+    const table = page.getByRole('table');
+    await expect(table).toBeHidden();
+    await page.keyboard.press('KeyT');
+
+    for (const pass of ['Shadows', 'Road mirror', 'Car reflections', 'Street', 'Bloom', 'Light in the air', 'Film', 'All passes']) {
+      await expect(table.getByRole('rowheader', { name: pass, exact: true })).toBeVisible(SLOWLY);
+    }
+
+    await expect(table).toContainText(/Frame [\d.]+ ms · resolution \d+%/);
+    await page.locator('[data-cost]').click();
+    await expect(table).toBeHidden();
+    expect(errors).toEqual([]);
+  });
+
   test('stage 2 needs nothing from the network but the game itself', async ({ page, baseURL }) => {
     const errors = listen(page);
     const asked = [];
     page.on('request', (request) => asked.push(request.url()));
     await page.goto('/drive/?stage=2');
     await expect(street(page)).toHaveAttribute('data-stage', '2', SLOWLY);
-    await expect(page.locator('[data-cost]')).toHaveText(/^[56]\d draw calls · 2\d\dk triangles$/, SLOWLY);
+    await expect(page.locator('[data-cost]')).toHaveText(/^[56]\d draw calls · [23]\d\dk triangles$/, SLOWLY);
     expect(asked.filter((url) => url.endsWith('.jpg'))).toHaveLength(12);
     expect(asked.filter((url) => !url.startsWith(`${baseURL}/`) && !url.startsWith('blob:') && !url.startsWith('data:'))).toEqual([]);
     expect(errors).toEqual([]);

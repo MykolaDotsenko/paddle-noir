@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { MeshStandardMaterial, PerspectiveCamera, Scene, ShaderLib, Vector3, Vector4 } from 'three';
 
-import { around, TURNS } from '../drive/around.js';
+import { around, FADE, ROUND, TURNS } from '../drive/around.js';
 import { deepCity } from '../drive/city.js';
 import { mirror, turnOver } from '../drive/mirror.js';
 import { rainedOn } from '../drive/photo-materials.js';
@@ -89,25 +89,47 @@ test('the street round the car is taken a side at a time, and each side knows wh
 
   for (let side = 0; side < 6; side += 1) {
     assert.equal(wet.aroundOn.value, 0, 'the cars mirror the sky until all sides are there');
-    street.render(drive, false);
+    street.render(drive);
     drive.distance += 1;
   }
 
-  assert.deepEqual(drawn.map(({ face }) => face), [0, 1, 2, 3, 4, 5]);
+  assert.deepEqual(drawn.map(({ face }) => face), [...TURNS]);
+  assert.deepEqual([...TURNS].sort(), [0, 1, 2, 3, 4, 5]);
   assert.equal(wet.aroundOn.value, 1);
   assert.ok(drawn.every((pass) => pass.around === null));
 
-  street.render(drive, false);
-  assert.equal(drawn.length, 6, 'a slow device makes do with what there is');
-  assert.deepEqual(wet.aroundAt.value.map(({ x, z }) => [x, z]), [6, 5, 4, 3, 2, 1].map((z) => [1.5, z]));
+  assert.equal(wet.aroundMix.value, 0, 'the first map is shown at once');
 
-  TURNS.forEach(() => street.render(drive, true));
-  assert.deepEqual(drawn.slice(6).map(({ face }) => face), [...TURNS]);
-  assert.deepEqual([...new Set(TURNS)].sort(), [0, 1, 2, 3, 4, 5]);
+  street.render(drive);
+  assert.equal(drawn.length, 6, 'then they last a while');
+  assert.deepEqual(TURNS.map((face) => [wet.aroundAt.value[face].x, wet.aroundAt.value[face].z]), [6, 5, 4, 3, 2, 1].map((z) => [1.5, z]));
+
+  // Until the second map is whole the first is all there is to see.
+  for (let frame = 2; frame < ROUND - FADE; frame += 1) {
+    street.render(drive);
+    assert.equal(wet.aroundMix.value, 0);
+  }
+  street.render(drive);
+  assert.equal(drawn.length, 12);
+
+  // From then on each side is taken once in 45 frames, never two at a time, and not on a map that is seen.
+  let [count, mix] = [drawn.length, wet.aroundMix.value];
+  for (let round = 0; round < 3; round += 1) {
+    for (let frame = 0; frame < ROUND; frame += 1) {
+      street.render(drive);
+      const onto = drawn.at(-1).target;
+      assert.ok(drawn.length - count <= 1);
+      assert.ok(Math.abs(wet.aroundMix.value - mix) < 0.08, 'nothing changes with a jerk');
+      if (drawn.length > count) assert.equal(mix, onto.texture === wet.around.value ? 1 : 0);
+      [count, mix] = [drawn.length, wet.aroundMix.value];
+    }
+    assert.equal(drawn.length, 18 + round * 6);
+  }
+  assert.deepEqual(drawn.map(({ face }) => face), Array.from({ length: 5 }, () => [...TURNS]).flat());
   assert.ok(wet.aroundAt.value.every(({ z }) => z === 0));
 
   // Each side looks its own way.
-  const looks = drawn.slice(0, 6).map(({ camera }) => camera.getWorldDirection(new Vector3()).toArray().map(Math.round));
+  const looks = drawn.slice(0, 6).sort((one, other) => one.face - other.face).map(({ camera }) => camera.getWorldDirection(new Vector3()).toArray().map(Math.round));
   assert.deepEqual(looks.map((way) => way.map((part) => part + 0)), [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]]);
   street.dispose();
 });
@@ -119,27 +141,26 @@ test('the road is not in its own mirror, nor the car in what it mirrors', async 
   world.update(drive, false);
   const meshOf = (kind) => scene.children.find((mesh) => mesh.material === materials.city[kind]);
   const state = () => ['road', 'line', 'walk', 'wire', 'brick'].map((kind) => meshOf(kind).visible);
-  const paints = () => meshOf('carPaint').count;
+  const cars = scene.children.filter((mesh) => mesh.material === materials.city.car);
+  const drawn = () => cars.filter((mesh) => mesh.visible).map((mesh) => [mesh.count, mesh.instanceMatrix.array[14]]);
   assert.deepEqual(state(), [true, true, true, true, true]);
-  assert.equal(paints(), 4);
+  assert.deepEqual(drawn(), [[1, 0], [1, -20]]);
 
   world.leave('road');
   assert.deepEqual(state(), [false, false, true, true, true]);
-  assert.equal(paints(), 4);
+  assert.equal(drawn().length, 2);
 
   world.leave('car');
   assert.deepEqual(state(), [true, false, true, false, true]);
-  assert.equal(paints(), 2);
-  // The one left is the other car, 20 meters ahead.
-  assert.equal(meshOf('carPaint').instanceMatrix.array[14], -20);
+  assert.deepEqual(drawn(), [[1, -20]], 'the one left is the other car, 20 meters ahead');
 
   drive.cars = [];
   world.update(drive, false);
   world.leave('car');
-  assert.equal(meshOf('carPaint').visible, false);
+  assert.deepEqual(drawn(), []);
   world.leave(null);
   assert.deepEqual(state(), [true, true, true, true, true]);
-  assert.equal(paints(), 2);
+  assert.deepEqual(drawn(), [[1, 0]]);
   world.dispose();
 });
 
@@ -153,18 +174,16 @@ test('a frame draws the shadows once, the mirrors first and the street last', as
   post.render(0.25, drive);
   const street = drawn.filter((pass) => pass.scene === scene);
   assert.deepEqual(street.map(({ shadows }) => shadows), [true, false, false]);
-  assert.deepEqual(street.map(({ target }) => target.width), [400, 256, 800], 'the mirror needs no more than a pixel to one of CSS');
+  assert.deepEqual(street.map(({ target }) => target.width), [400, 256, 800], 'the mirror is half as wide as the picture');
   assert.equal(street[2].mirror, street[0].target.texture);
   assert.equal(drawn.length, 8);
   assert.equal(renderer.shadowMap.autoUpdate, true);
   assert.equal(materials.wet.rain.value, 0.25);
 
-  for (let side = 0; side < 5; side += 1) post.render(0, drive);
-  post.ease(true);
+  post.resize(400, 300, 1);
   drawn.length = 0;
-  for (let frame = 0; frame < 3; frame += 1) post.render(0, drive);
-  assert.equal(drawn.filter(({ target }) => target?.isWebGLCubeRenderTarget).length, 1, 'spared, it takes a side every third frame');
-  assert.equal(drawn[0].target.width, 240);
+  post.render(0, drive);
+  assert.equal(drawn[0].target.width, 200, 'and goes down with it');
   post.dispose();
   world.dispose();
 });
@@ -190,10 +209,10 @@ test('water lies on the dry surfaces of stage 2, and the cars look round the str
     assert.ok(fragmentShader.includes('radiance = vec3(0.0);'));
   }
 
-  for (const kind of ['carPaint', 'carGlass']) {
+  for (const kind of ['car']) {
     const { fragmentShader, uniforms } = shaderOf(city[kind]);
     assert.ok('MIRRORS' in city[kind].defines);
-    assert.equal(uniforms.aroundAt.value.length, 6);
+    assert.equal(uniforms.aroundAt.value.length, 12);
     assert.ok(fragmentShader.includes('clearcoatRadiance = streetFrom('));
   }
 

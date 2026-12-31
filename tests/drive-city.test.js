@@ -200,18 +200,18 @@ test('eight blocks go round: 800 meters on the street is the same, and nothing j
 test('cars are drawn with the rest, and the player\'s brake lights light up', () => {
   const { scene, materials, drive, at } = build();
   at(0);
-  const paint = scene.children.find((mesh) => mesh.material === materials.city.carPaint);
-  const many = paint.count;
+  const cars = scene.children.filter((mesh) => mesh.material === materials.city.car);
+  const many = () => cars.reduce((sum, mesh) => sum + (mesh.visible ? mesh.count : 0), 0);
+  const before = many();
   drive.cars.shift();
   at(0);
-  assert.ok(paint.count < many);
+  assert.equal(many(), before - 1);
 
-  const brakes = scene.children.find((mesh) => mesh.material === materials.city.carLamp);
-  // The player's car comes last.
-  const last = () => brakes.instanceColor.array[(brakes.count - 1) * 3];
-  const dark = last();
+  // The player's car is the first model.
+  const brakes = () => cars[0].geometry.attributes.life.getY(0);
+  assert.equal(brakes(), 0);
   at(0, true);
-  assert.ok(last() > dark * 2);
+  assert.equal(brakes(), 1);
 });
 
 test('the city needs materials of its own, and lets go of all it made', () => {

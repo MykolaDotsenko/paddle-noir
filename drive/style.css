@@ -54,7 +54,7 @@ body {
 .stage { flex: 1 1 0; min-width: 0; padding: 0; background: none; }
 .stage[aria-pressed="true"] { color: #14181d; background: #ffd24a; }
 
-.back:focus-visible, .stage:focus-visible { outline: 3px solid #ffd24a; outline-offset: -3px; }
+.back:focus-visible, .stage:focus-visible, .cost:focus-visible { outline: 3px solid #ffd24a; outline-offset: -3px; }
 .stage[aria-pressed="true"]:focus-visible { outline-color: #14181d; }
 
 .news {
@@ -79,13 +79,42 @@ body {
   left: 50%;
   padding: 4px 10px;
   border-radius: 9px;
-  font-size: 12px;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   background: var(--plate);
   translate: -50% 0;
+  border: 0;
+  font: inherit;
+  font-size: 12px;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+/* Small to look at, large enough for a finger. */
+.cost::after { content: ""; position: absolute; inset: -11px 0; }
+.cost:empty { visibility: hidden; }
+
+/* The road stays free to drive on under it. */
+.times {
+  position: absolute;
+  top: calc(max(10px, env(safe-area-inset-top)) + 56px);
+  left: var(--edge);
+  padding: 8px 10px;
+  border-radius: 12px;
+  border-spacing: 0;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.5;
+  white-space: nowrap;
+  background: var(--plate);
   pointer-events: none;
 }
+
+.times caption { padding: 8px 10px 0; border-radius: 12px 12px 0 0; text-align: left; background: var(--plate); }
+.times:not([hidden]) { border-top-left-radius: 0; border-top-right-radius: 0; }
+.times th { font-weight: 600; text-align: left; }
+.times td, .times thead th + th { padding-left: 12px; text-align: right; }
+.times thead { opacity: 0.7; }
 
 /* On a narrow screen the two dials take the bottom, so it goes above them. */
 @media (max-width: 560px) {
