@@ -2,6 +2,8 @@ import { expect, test } from '@playwright/test';
 
 const street = (page) => page.locator('[data-drive]');
 const news = (page) => page.locator('[data-news]');
+/** For a stage to load, build and draw without a graphics card. */
+const SLOWLY = { timeout: 15_000 };
 const speed = async (page) => Number(await page.locator('[data-speed]').textContent());
 
 /** Errors the page throws or logs, which none of these tests should cause unless it says so. */
@@ -44,27 +46,39 @@ test('it drives by keys and by finger', async ({ page, hasTouch }) => {
   expect(errors).toEqual([]);
 });
 
-test('digits and buttons change the stage, and a reload keeps it', async ({ page }) => {
+// One stage to a test: each builds a whole street, which takes seconds where the processor does the drawing.
+for (const stage of [1, 2, 3, 4, 5, 6]) {
+  test(`its digit brings up stage ${stage}, and a reload keeps it`, async ({ page }) => {
+    const errors = listen(page);
+    await page.goto('/drive/');
+    await page.keyboard.press(`Digit${stage}`);
+    await expect(street(page)).toHaveAttribute('data-stage', String(stage), SLOWLY);
+    await expect(news(page)).toContainText(`Stage ${stage}`);
+
+    await page.reload();
+    await expect(street(page)).toHaveAttribute('data-stage', String(stage), SLOWLY);
+    await expect(page.getByRole('button', { name: `Stage ${stage}` })).toHaveAttribute('aria-pressed', 'true');
+    expect(errors).toEqual([]);
+  });
+}
+
+test('the buttons change the stage too, back to stage 0 as well', async ({ page }) => {
   const errors = listen(page);
   await page.goto('/drive/');
 
-  for (const stage of [1, 2, 3, 4, 5, 6, 0]) {
-    await page.keyboard.press(`Digit${stage}`);
-    await expect(street(page)).toHaveAttribute('data-stage', String(stage));
+  for (const stage of [1, 0]) {
+    await page.getByRole('button', { name: `Stage ${stage}` }).click();
+    await expect(street(page)).toHaveAttribute('data-stage', String(stage), SLOWLY);
     await expect(news(page)).toContainText(`Stage ${stage}`);
   }
 
-  await page.getByRole('button', { name: 'Stage 4' }).click();
-  await page.reload();
-  await expect(street(page)).toHaveAttribute('data-stage', '4');
-  await expect(page.getByRole('button', { name: 'Stage 4' })).toHaveAttribute('aria-pressed', 'true');
   expect(errors).toEqual([]);
 });
 
 test('stage 1 is a whole city in a few dozen draw calls', async ({ page }) => {
   const errors = listen(page);
   await page.goto('/drive/?stage=1');
-  await expect(street(page)).toHaveAttribute('data-stage', '1', { timeout: 15_000 });
+  await expect(street(page)).toHaveAttribute('data-stage', '1', SLOWLY);
   await expect(page.locator('[data-cost]')).toHaveText(/^[23]\d draw calls · 1\d\dk triangles$/);
   expect(errors).toEqual([]);
 });
