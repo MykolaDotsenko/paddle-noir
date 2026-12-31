@@ -73,14 +73,14 @@ void main() {
     at = vec3((spot.x - 0.5) * 18.0, 0.02, eye.z - 1.0 - ahead);
     at.y = abs(at.x) > ${(HALF_ROAD - 0.02).toFixed(2)} ? 0.17 : 0.02;
     end = at + vec3(0.0, 0.07 * (0.4 + lot.w) * sqrt(age), 0.0);
-    bright = (1.0 - age) * smoothstep(40.0, 28.0, ahead);
+    bright = 0.28 * (1.0 - age) * smoothstep(40.0, 28.0, ahead);
   }
 
   vec3 middle = mix(at, end, 0.5);
   float far = distance(eye, middle);
   vec3 side = normalize(cross(end - at, eye - middle));
   // Never thinner than a pixel, for it would flicker; what it is too wide by it is too faint by.
-  float real = kind > 1.5 ? 0.045 : 0.0035;
+  float real = kind > 1.5 ? 0.034 : 0.0035;
   float half_ = max(real, pixel * far * 0.6);
   vec3 place = mix(at, end, position.y) + side * position.x * half_;
   vLight = min((airlight(middle) * 2.2 + vec3(0.035, 0.04, 0.052)) * bright * min(1.0, real / half_ * 1.6), vec3(1.0));
@@ -91,9 +91,10 @@ const STREAK = /* glsl */ `
 varying vec2 vAt;
 varying vec3 vLight;
 void main() {
-  // It fades to both ends and both sides.
-  float across = 1.0 - vAt.x * vAt.x;
-  gl_FragColor = vec4(vLight * across * across * 5.0 * vAt.y * (1.0 - vAt.y), 0.0);
+  // It fades to both ends and both sides, and is round where it is short.
+  float along = vAt.y * 2.0 - 1.0;
+  float inside = max(1.0 - vAt.x * vAt.x - along * along, 0.0);
+  gl_FragColor = vec4(vLight * inside * sqrt(inside) * 1.3, 0.0);
 }`;
 
 const SPRAY = /* glsl */ `

@@ -10,6 +10,7 @@ import { pass, screen } from './screen.js';
  * @import { PerspectiveCamera } from 'three'
  * @import { bloom } from './bloom.js'
  * @import { beams } from './beams.js'
+ * @import { film } from './film.js'
  * @import { Post, View } from './post.js'
  */
 
@@ -151,17 +152,19 @@ void main() {
     color = seen(vUv);
   #endif
   gl_FragColor = vec4(color, 1.0);
+  #ifndef FILMED
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
   // A grain finer than the eye keeps the sky from banding.
   gl_FragColor.rgb += (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5) / 255.0;
+  #endif
 }`;
 
 /** How much of the glow is added. */
 const GLOW = '0.85';
 
-/** @param {View} view @param {ReturnType<typeof bloom>} [lights] what glows, from stage 4 on @param {ReturnType<typeof beams>} [haze] what is lit in the air, from stage 5 on @returns {Post} */
-export function corners({ renderer, scene, camera }, lights, haze) {
+/** @param {View} view @param {ReturnType<typeof bloom>} [lights] what glows, from stage 4 on @param {ReturnType<typeof beams>} [haze] what is lit in the air, from stage 5 on @param {ReturnType<typeof film>} [last] what the picture is put on instead of the screen, in stage 6 @returns {Post} */
+export function corners({ renderer, scene, camera }, lights, haze, last) {
   const eye = /** @type {PerspectiveCamera} */ (camera);
   const depth = new DepthTexture(1, 1, UnsignedIntType);
   const picture = new WebGLRenderTarget(1, 1, { type: HalfFloatType, samples: 4, depthTexture: depth, magFilter: LinearFilter, minFilter: LinearFilter });
@@ -177,7 +180,7 @@ export function corners({ renderer, scene, camera }, lights, haze) {
   };
 
   if (lights) {
-    steps.finish.defines = { GLOWING: GLOW, ...(haze ? { HAZY: '' } : {}) };
+    steps.finish.defines = { GLOWING: GLOW, ...(haze ? { HAZY: '' } : {}), ...(last ? { FILMED: '' } : {}) };
   }
 
   const { run, dispose } = screen(renderer);
@@ -197,7 +200,8 @@ export function corners({ renderer, scene, camera }, lights, haze) {
 
       lights?.render(picture);
       haze?.render(depth, drive, deep.value === 0);
-      run(steps.finish, null);
+      run(steps.finish, last?.picture ?? null);
+      last?.render({ depth, drops: haze?.drops ?? null }, drive, deep.value === 0);
     },
     resize(width, height, ratio) {
       const [across, tall] = [Math.max(1, Math.floor(width * ratio)), Math.max(1, Math.floor(height * ratio))];
@@ -209,6 +213,7 @@ export function corners({ renderer, scene, camera }, lights, haze) {
       seen.texel.value.set(1 / halfWide, 1 / halfTall);
       lights?.resize(across, tall);
       haze?.resize(across, tall);
+      last?.resize(across, tall, ratio);
     },
     ease(spare) {
       deep.value = spare ? 0 : 1;
@@ -217,6 +222,7 @@ export function corners({ renderer, scene, camera }, lights, haze) {
       dispose();
       lights?.dispose();
       haze?.dispose();
+      last?.dispose();
       [picture, rough, fine, depth, ...Object.values(steps)].forEach((thing) => thing.dispose());
     },
   };

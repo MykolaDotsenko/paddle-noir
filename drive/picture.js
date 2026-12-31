@@ -116,7 +116,7 @@ export class Picture {
     parts.materials = makers.createMaterials(stage, this.host);
     parts.light = makers.createLight(stage, scene, renderer);
     parts.world = makers.createWorld(stage, scene, parts.materials);
-    parts.post = makers.createPost(stage, { renderer, scene, camera, materials: parts.materials, world: parts.world });
+    parts.post = makers.createPost(stage, { renderer, scene, camera, materials: parts.materials, world: parts.world, still: this.host.still });
     this.eased = EASES[0];
     this.resize(size.width, size.height, size.ratio);
   }

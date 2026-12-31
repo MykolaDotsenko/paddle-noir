@@ -94,7 +94,7 @@ test.describe('the stages that take long to draw', () => {
   test.use({ viewport: { width: 360, height: 240 }, deviceScaleFactor: 1 });
   test.slow();
 
-  // One stage to a test, each with the draw calls it may take. Those not yet written look like the last that is.
+  // One stage to a test, each with the draw calls it may take.
   const calls = { 1: '[23]\\d', 2: '[56]\\d', 3: '(9|10|11)\\d', 4: '1[234]\\d', 5: '1[345]\\d', 6: '1[345]\\d' };
 
   for (const [stage, few] of Object.entries(calls)) {

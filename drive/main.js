@@ -23,6 +23,7 @@ function start() {
   try {
     const renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     const host = {
+      still: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
       canvas: (/** @type {number} */ width, /** @type {number} */ height) => Object.assign(document.createElement('canvas'), { width, height }),
       async image(/** @type {string} */ url) {
         const image = new Image();

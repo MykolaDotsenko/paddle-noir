@@ -353,6 +353,7 @@ Bricks was tuned with the same bots, steering for whichever ball will land first
 | `beams.js` | that light added up along each look, at half the size |
 | `downpour.js` | the rain, its splashes and the spray off the wheels |
 | `lens.js` | the drops on the lens |
+| `film.js` | stage 6: the smear, the lens, the tone mapping, the grade and the grain |
 | `screen.js` | a shader run over a whole picture |
 | `pace.js` | what a slow device gives up, and when |
 | `stages.js`, `picture.js` | which step of each table a stage takes, and the scene put together from them |
@@ -372,7 +373,9 @@ Stage 4 is night. What shines does so through `madeGlow` in the same shaders, un
 
 In stage 5 it pours. `airlight` answers one question, how much light a speck at some place gets, and everything in the air asks it: the haze, each streak of rain and each puff of spray, so the rain lights up just where a beam is seen. `beams.js` goes from the eye through each pixel in 20 steps up to whatever stands there, no higher than the lamps hang, and adds up that light by the thickness of the haze, which is noise that stays with the street and is denser by the road. Each pixel begins elsewhere within the first step, and elsewhere again each frame; two smoothing passes take out the grain that leaves. All that is at half the size; the finishing pass picks, of the larger pixels about each one, those as far off as itself, so no light runs over an edge. The beams are added after the glow is taken from the picture, or the whole street would glow, and fade out right before the eye, or it would throb with each lamp driven under. The cone in the air is narrower than the light on the road, since one as wide would not read as a cone, and nothing throws a shadow in it. The rain and the spray are worked out in vertex shaders from a few random numbers to a speck, in one draw call each; both are left out of the mirrors.
 
-`Pace` watches how long frames take. When they are too long it gives up some sharpness, then the shade in the corners and the drops on the lens, and takes a step back if it did not help. `?quality=full` turns it off, for pictures.
+Stage 6 is one more pass, the last. `corners.js` then leaves its picture in a half-float target with the lights as strong as they are, and `film.js` puts it on the screen. The order is that of a camera: what moves smears while the shutter is open, the lens parts the colors and darkens the rim, the lights are bent over and go through ACES, and only then, in the colors of the screen, come the S-curve, the teal and amber, and the grain. The smear is worked out from the depth: each pixel is a place on the street, and that moves by the player's speed, or on a car by the difference of the two. `movers` holds the boxes of the nearest cars for that. The player's car and the drops on the lens stand still before the camera, so they stay sharp and are not mixed into what is behind them. Black and white are moved in a little at the end, so nothing is quite either. With `prefers-reduced-motion` there is no smear and the grain stands still.
+
+`Pace` watches how long frames take. When they are too long it gives up some sharpness, then the shade in the corners and the drops on the lens and the smear, and takes a step back if it did not help. `?quality=full` turns it off, for pictures.
 
 The player's car stays at the middle of the scene and the street comes to it, so a long drive never runs out of a float's precision. The copy of three.js in `drive/vendor` must be the installed one, which `check-project.mjs` compares byte for byte.
 
