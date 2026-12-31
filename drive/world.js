@@ -176,7 +176,8 @@ function boxes(scene, materials) {
 
   // The player's own brake lights go on and off by themselves.
   const brake = materials.brake.clone();
-  const own = build('car', materials.own, brake);
+  const lacquer = /** @type {import('three').MeshLambertMaterial} */ (materials.own.clone());
+  const own = build('car', lacquer, brake);
   const amber = materials.brake.clone();
 
   if ('color' in amber) {
@@ -201,6 +202,7 @@ function boxes(scene, materials) {
       settle(drive.distance);
       dashes.position.z = drive.distance % DASH.every;
 
+      lacquer.color?.setHex(drive.livery);
       own.position.set(drive.x, drive.up, 0);
       own.rotation.x = drive.up > 0 ? drive.rise * 0.018 : 0;
       own.rotation.y = -Math.atan2(drive.drift, Math.max(9, drive.speed)) * 0.8;
@@ -236,6 +238,7 @@ function boxes(scene, materials) {
     dispose() {
       box.dispose();
       brake.dispose();
+      lacquer.dispose();
       amber.dispose();
       rows.forEach((row) => row.dispose());
     },

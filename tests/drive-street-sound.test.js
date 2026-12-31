@@ -314,7 +314,8 @@ test('whatever a run brings is heard', () => {
     [{ type: 'close', points: 150, side: 1 }, 'zip'], [{ type: 'thread', points: 300 }, 'zip'], [{ type: 'nitro', full: false }, 'nitro'], [{ type: 'nitro', full: true }, 'nitro'],
     [{ type: 'filled', full: false }, 'ready'], [{ type: 'filled', full: true }, 'ready'], [{ type: 'take', kind: 'shield' }, 'ready'], [{ type: 'dare', seconds: 5 }, 'ready'],
     [{ type: 'smash', id: 1, nitro: true }, 'crash'], [{ type: 'jump' }, 'spring'], [{ type: 'bounce', id: 1 }, 'spring'], [{ type: 'land', over: 2 }, 'landing'],
-    [{ type: 'gate', seconds: 20, leg: 'Rush hour' }, 'gate'], [{ type: 'start', leg: 'Downtown' }, 'gate'], [{ type: 'tick', left: 3 }, 'tick'], [{ type: 'tick', left: 1 }, 'tick'], [{ type: 'over', record: false }, 'over'],
+    [{ type: 'gate', seconds: 20, leg: 'Rush hour' }, 'gate'], [{ type: 'start', leg: 'Downtown' }, 'gate'], [{ type: 'tick', left: 3 }, 'tick'], [{ type: 'tick', left: 1 }, 'tick'], [{ type: 'over', record: false, won: false }, 'over'],
+    [{ type: 'over', record: false, won: true }, 'coin'], [{ type: 'take', kind: 'token' }, 'coin'], [{ type: 'ram', id: 90 }, 'crash'], [{ type: 'slip', saved: false }, 'slide'], [{ type: 'slip', saved: true }, 'ready'], [{ type: 'radio', who: 'Dot', text: 'Hello' }, 'radio'],
   ];
 
   for (const [event, name] of heard) {
@@ -325,4 +326,16 @@ test('whatever a run brings is heard', () => {
     run(0.05, CRUISE, 0, [event]);
     assert.ok(once(name).length > before, `${event.type}: ${name}`);
   }
+});
+
+test('tokens one after another ring up a scale, which begins again after a while', () => {
+  const { once, run } = street();
+  const coin = [{ type: 'take', kind: 'token' }];
+  run(0.1, CRUISE, 0, coin);
+  run(0.1, CRUISE, 0, coin);
+  run(3);
+  run(0.1, CRUISE, 0, coin);
+  const [first, second, third] = once('coin').map(({ playbackRate }) => playbackRate.value);
+  assert.ok(second > first);
+  assert.equal(third, first);
 });

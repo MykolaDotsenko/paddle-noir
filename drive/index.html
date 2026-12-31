@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-    <meta name="description" content="Paddle Noir: Street. Drive down a straight city street and overtake the traffic.">
+    <meta name="description" content="Paddle Noir: Street. One night, six deliveries and an arcade to save, down a city street full of traffic.">
     <meta name="theme-color" content="#b8cbdc">
     <title>Street · Paddle Noir</title>
     <link rel="icon" type="image/png" href="../favicon.png">
@@ -30,6 +30,7 @@
         <div class="way" data-way aria-hidden="true"></div>
         <p class="dare" data-dare></p>
         <button type="button" class="begin" data-begin>Start a run</button>
+        <button type="button" class="begin" data-menu>Menu</button>
       </section>
       <p class="news" role="status" data-news></p>
       <p class="cheer" data-cheer aria-hidden="true"></p>
@@ -57,6 +58,17 @@
         </dl>
         <button type="button" class="result__again" data-again>Drive again</button>
         <button type="button" class="result__roam" data-roam>Just cruise</button>
+        <button type="button" class="result__menu" data-menu>Menu</button>
+      </section>
+      <section class="scene" data-scene role="dialog" aria-labelledby="scene-title" hidden>
+        <p class="scene__kicker" data-scene-kicker></p>
+        <h2 id="scene-title" data-scene-title></h2>
+        <div class="scene__lines" data-scene-lines></div>
+        <p class="scene__text" data-scene-text></p>
+        <ul class="scene__goals" data-scene-goals></ul>
+        <div class="scene__chapters" role="group" aria-label="Chapters" data-scene-chapters></div>
+        <div class="scene__colors" role="group" aria-label="Color of the car" data-scene-colors></div>
+        <div class="scene__choices" data-scene-choices></div>
       </section>
       <noscript><p class="news">The game needs JavaScript.</p></noscript>
     </main>

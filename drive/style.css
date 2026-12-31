@@ -73,7 +73,7 @@ body {
 .tune[aria-pressed="false"] { opacity: 0.6; }
 .tune[aria-pressed="false"] .off { display: inline; stroke: #ff8d7a; }
 
-.back:focus-visible, .stage:focus-visible, .tune:focus-visible, .cost:focus-visible, .nitro:focus-visible, .result button:focus-visible, .begin:focus-visible { outline: 3px solid #ffd24a; outline-offset: -3px; }
+.back:focus-visible, .stage:focus-visible, .tune:focus-visible, .cost:focus-visible, .nitro:focus-visible, .result button:focus-visible, .scene button:focus-visible, .begin:focus-visible { outline: 3px solid #ffd24a; outline-offset: -3px; }
 .stage[aria-pressed="true"]:focus-visible { outline-color: #14181d; }
 
 .news {
@@ -174,16 +174,32 @@ body {
 
 .clock { font-size: 34px; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
 .run[data-low] .clock { color: #ff8d7a; }
+.run[data-hunted] { box-shadow: 0 0 0 2px rgba(255, 176, 46, 0.7); }
+.run[data-hunted][data-low] { box-shadow: 0 0 0 3px #ff5c43; }
 .way { height: 5px; margin: 5px 0 4px; border-radius: 3px; background: linear-gradient(90deg, #2fd8ff calc(var(--along, 0) * 100%), rgba(255, 255, 255, 0.2) 0); }
 .dare { font-size: 12px; line-height: 1.3; }
 .run[data-met] .dare { color: #8ff0b0; }
 .begin, .run[data-state="free"] > :not(.begin) { display: none; }
+.begin + .begin { margin-top: 6px; }
 .run[data-state="over"] { visibility: hidden; }
 .run[data-state="free"] { padding: 0; }
 .run[data-state="free"] .begin { display: block; width: 100%; height: 44px; border: 0; border-radius: 14px; font: inherit; color: #14181d; background: #ffd24a; cursor: pointer; pointer-events: auto; }
 
 /* No points and no nitro without a run. */
 .run[data-state="free"] ~ .dials .dial:last-child, .run:is([data-state="free"], [data-state="over"]) ~ .nitro { visibility: hidden; }
+
+/* Nothing of a run while there is something to choose. */
+[data-staged] :is(.run, .nitro, .cheer, .dials, .cost) { visibility: hidden; }
+[data-staged] .news { top: calc(max(10px, env(safe-area-inset-top)) + 54px); z-index: 1; }
+
+/* Who speaks over the radio, each in a color of their own. */
+[data-who="Dot"] { --who: #ffd24a; }
+[data-who="Gus"] { --who: #ffa36b; }
+[data-who="Kit"] { --who: #7be7ff; }
+[data-who="Vex"] { --who: #d79bff; }
+[data-who="Landlord"] { --who: #ff8d7a; }
+.news[data-who]:not([data-who=""]) { border-left: 4px solid var(--who); text-align: left; }
+.news[data-who]:not([data-who=""])::before { content: attr(data-who) ": "; color: var(--who); font-weight: 800; }
 
 .cheer {
   position: absolute;
@@ -252,7 +268,7 @@ body {
   translate: -50% -50%;
 }
 
-.result[hidden] { display: none; }
+.result[hidden], .scene[hidden] { display: none; }
 .result h2 { font-size: 22px; line-height: 1.15; }
 .result__points strong { font-size: 40px; line-height: 1; color: #ffd24a; font-variant-numeric: tabular-nums; }
 .result__best { font-size: 13px; opacity: 0.8; }
@@ -261,6 +277,47 @@ body {
 .result dd { font-variant-numeric: tabular-nums; }
 .result button { min-height: 48px; border: 0; border-radius: 14px; font: inherit; color: var(--ink); background: rgba(255, 255, 255, 0.12); cursor: pointer; }
 .result .result__again { color: #14181d; background: #ffd24a; }
+
+/* The menu, and who says what before and after a chapter. */
+.scene {
+  position: absolute;
+  top: calc(50% + 26px);
+  left: 50%;
+  display: grid;
+  gap: 10px;
+  width: min(440px, calc(100% - 24px));
+  max-height: calc(100% - 76px);
+  padding: 18px;
+  border-radius: 20px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  background: rgba(13, 17, 23, 0.9);
+  translate: -50% -50%;
+  animation: scene 0.3s both;
+}
+
+.scene > :empty { display: none; }
+.scene__kicker { font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; color: #ffd24a; }
+.scene h2 { margin-top: -6px; font-size: 28px; line-height: 1.1; }
+.scene__lines { display: grid; gap: 7px; }
+.scene__line { padding: 7px 11px; border-left: 4px solid var(--who); border-radius: 4px 12px 12px 4px; font-weight: 500; background: rgba(255, 255, 255, 0.07); animation: scene 0.35s calc(var(--at) * 0.28s) both; }
+.scene__line strong { color: var(--who); }
+.scene__goals { display: grid; gap: 2px; padding: 0; list-style: none; font-size: 14px; }
+.scene__goals li { display: flex; gap: 8px; }
+.scene__star { color: rgba(255, 255, 255, 0.5); }
+.scene__goals .is-met .scene__star { color: #ffd24a; }
+.scene button { min-height: 48px; border: 0; border-radius: 14px; font: inherit; color: var(--ink); background: rgba(255, 255, 255, 0.12); cursor: pointer; }
+.scene .scene__first { color: #14181d; background: #ffd24a; }
+.scene__choices { display: grid; gap: 8px; }
+.scene__chapters, .scene__colors { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
+.scene__chapters button { padding: 4px 0; line-height: 1.15; font-size: 17px; }
+.scene__chapters button::after { content: attr(data-stars); display: block; font-size: 11px; color: #ffd24a; }
+.scene button:disabled { opacity: 0.4; cursor: default; }
+.scene__colors button { min-height: 44px; font-size: 13px; background: var(--color); box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.18); }
+.scene__colors button::after { content: attr(data-takes); color: #fff; text-shadow: 0 1px 3px #000; }
+.scene__colors button[aria-pressed="true"] { box-shadow: inset 0 0 0 3px #14181d, 0 0 0 3px #fff; }
+
+@keyframes scene { from { opacity: 0; } }
 
 /* Under the clock. */
 .news { top: calc(max(10px, env(safe-area-inset-top)) + 84px); }
@@ -271,6 +328,7 @@ body {
 }
 
 @media (max-width: 599px) {
+  .news[data-who]:not([data-who=""]) { padding: 7px 11px; font-size: 14px; }
   .run { top: calc(max(10px, env(safe-area-inset-top)) + 54px); left: 50%; width: 172px; translate: -50% 0; }
   .news { top: calc(max(10px, env(safe-area-inset-top)) + 146px); }
   .times { top: calc(max(10px, env(safe-area-inset-top)) + 192px); }
@@ -282,14 +340,20 @@ body {
   .cheer { top: 50%; }
   .result { grid-template-columns: 1fr 1fr; column-gap: 18px; width: min(520px, calc(100% - 24px)); padding: 14px 18px; align-items: center; }
   .result dl { grid-column: 2; grid-row: 1 / 4; }
+  .result__menu { grid-column: 1 / 3; }
+  .scene { grid-template-columns: 1fr 1fr; column-gap: 18px; top: calc(50% + 24px); width: min(760px, calc(100% - 24px)); max-height: calc(100% - 66px); padding: 12px 16px; align-items: start; }
+  .scene__lines, .scene__chapters { grid-column: 1; }
+  .scene__choices { grid-column: 2; grid-row: 1 / 9; align-self: center; }
 }
 
 /* There the clock fits between the way back and the stages, and the news beside the nitro. */
 @media (max-height: 430px) and (min-width: 560px) {
   .run { top: max(10px, env(safe-area-inset-top)); left: calc(var(--edge) + 52px); width: 156px; translate: none; }
   .news { top: calc(max(10px, env(safe-area-inset-top)) + 84px); max-width: min(420px, calc(100% - 300px)); }
+  /* What is said on the radio stays off the road. */
+  .news[data-who]:not([data-who=""]) { left: calc(var(--edge) + 0px); max-width: 208px; font-size: 13px; translate: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .cheer.is-up { animation: none; }
+  .cheer.is-up, .scene, .scene__line { animation: none; }
 }

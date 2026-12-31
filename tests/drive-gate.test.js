@@ -110,7 +110,7 @@ test('what lies on the road is shown in its lane, by kind, and only what is in s
   const drive = createDrive(() => 0.4);
   Object.assign(drive, { distance: 100, items: [{ kind: 'nitro', lane: 0, z: 150 }, { kind: 'nitro', lane: 2, z: 180 }, { kind: 'jump', lane: 1, z: 160 }, { kind: 'time', lane: 1, z: 900 }] });
   items.update(drive);
-  assert.deepEqual(items.rows.map(({ kind, mesh }) => [kind, mesh.visible, mesh.count]), [['nitro', true, 2], ['shield', false, 0], ['time', false, 0], ['jump', true, 1]]);
+  assert.deepEqual(items.rows.map(({ kind, mesh }) => [kind, mesh.visible, mesh.count]), [['nitro', true, 2], ['shield', false, 0], ['time', false, 0], ['jump', true, 1], ['token', false, 0], ['oil', false, 0]]);
   const [first] = items.rows;
   assert.deepEqual([12, 14].map((at) => +first.mesh.instanceMatrix.array[at].toFixed(3)), [laneX(0), -50]);
   assert.equal(items.shield.visible, false);

@@ -98,7 +98,7 @@ export class Cars {
     }
 
     this.paints = TRAFFIC.map((color) => new Color(color));
-    this.ownPaint = new Color(0xe23b2e);
+    this.ownPaint = new Color();
     this.feel = new Feel();
     this.whole = new Matrix4();
     this.part = new Matrix4();
@@ -140,6 +140,7 @@ export class Cars {
 
     const { feel } = this;
     feel.take(drive);
+    this.ownPaint.setHex(drive.livery);
     const turn = -Math.atan2(drive.drift, Math.max(9, drive.speed)) * 0.8;
     this.#add(this.own, drive.x, 0, turn, this.ownPaint, { roll: feel.roll, pitch: feel.pitch, steer: turn * 1.6, spin: drive.distance }, { seed: 0.37, braking, heat: feel.open, speed: drive.speed }, { up: drive.up, nose: drive.up > 0 ? Math.max(-0.16, Math.min(0.2, drive.rise * 0.02)) : 0 });
     // It licks out and back, too fast and too little to be a flashing light.

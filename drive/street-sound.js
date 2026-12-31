@@ -32,6 +32,8 @@ const HEARD = 48;
 /** The speed of sound; the bend in pitch as a car goes by is drawn a little stronger than it is. */
 const SOUND = 343;
 const BEND = 2.4;
+/** Tokens one after another ring up a scale of five notes. */
+const COINS = Object.freeze([0, 2, 4, 7, 9, 12, 14, 16].map((note) => 2 ** (note / 12)));
 /** From here on the road is wet, and from here on it rains, by the stage of the picture. */
 export const WET = 3;
 export const RAIN = 5;
@@ -74,6 +76,8 @@ export class StreetSound {
     });
 
     this.time = 0;
+    this.coins = 0;
+    this.coined = -Infinity;
     this.speed = 0;
     /** How hard it brakes, to keep what was before a bump. */
     this.slowing = 0;
@@ -171,8 +175,20 @@ export class StreetSound {
       this.once('spring', event.type === 'jump' ? 0.34 : 0.28, { rate: event.type === 'jump' ? 1 : 1.3, echo: 0.2 });
     } else if (event.type === 'land') {
       this.once('landing', 0.55, { echo: 0.12 });
-    } else if (event.type === 'take') {
+    } else if (event.type === 'take' && event.kind === 'token') {
+      // Up a scale, for as long as one follows upon the other.
+      this.coins = this.time - this.coined < 1.2 ? Math.min(COINS.length - 1, this.coins + 1) : 0;
+      this.coined = this.time;
+      this.once('coin', 0.17, { rate: COINS[this.coins], echo: 0.1 });
+    } else if (event.type === 'take' && event.kind !== 'token') {
       this.once('ready', 0.24, { rate: { nitro: 1, shield: 0.8, time: 1.26 }[event.kind], echo: 0.15 });
+    } else if (event.type === 'ram') {
+      this.once('crash', 0.62, { rate: 0.9 + this.random() * 0.1, echo: 0.3 });
+      this.once('landing', 0.5);
+    } else if (event.type === 'slip') {
+      this.once(event.saved ? 'ready' : 'slide', event.saved ? 0.24 : 0.4, { rate: event.saved ? 0.7 : 1, echo: 0.12 });
+    } else if (event.type === 'radio') {
+      this.once('radio', 0.2);
     } else if (event.type === 'filled') {
       this.once('ready', 0.16, { rate: event.full ? 1.5 : 1 });
     } else if (event.type === 'gate' || event.type === 'start') {
@@ -182,6 +198,9 @@ export class StreetSound {
       this.once('ready', 0.26, { after: 0.12 });
     } else if (event.type === 'tick') {
       this.once('tick', 0.24, { rate: event.left <= 1 ? 1.335 : 1 });
+    } else if (event.type === 'over' && event.won) {
+      COINS.slice(0, 5).forEach((rate, at) => this.once('coin', 0.3, { rate, after: at * 0.11, echo: 0.3 }));
+      this.once('gate', 0.4, { echo: 0.3 });
     } else if (event.type === 'over') {
       this.once('over', 0.4, { echo: 0.25 });
     }

@@ -7,10 +7,13 @@ import { lower, Opening } from './opening.js';
 import { Pace } from './pace.js';
 import { Panel } from './panel.js';
 import { Picture, TABLES } from './picture.js';
+import { Progress } from './progress.js';
 import { keepBest, readBest } from './record.js';
 import { createDrive } from './rules.js';
 import { Rumble } from './rumble.js';
 import { Run } from './run.js';
+import { Scenes } from './scenes.js';
+import { CHAPTERS } from './story.js';
 import { Times } from './times.js';
 
 // The composition root: the only file here that touches the browser's globals.
@@ -29,7 +32,28 @@ let own = null;
 let veiled = false;
 const drive = createDrive(Math.random);
 const run = new Run(drive, readBest(store));
-const hud = new Hud(document, { onFire: () => controls.fire(), onAgain: again, onRoam: () => run.roam(), say: (text, seconds) => panel.say(text, seconds) });
+const hud = new Hud(document, { onFire: () => controls.fire(), onAgain: again, onRoam: () => run.roam(), onMenu: menu, say: (text, seconds, who) => panel.say(text, seconds, who) });
+const progress = new Progress(store);
+/** The chapter being driven, or driven last. */
+let chapter = 0;
+const scenes = new Scenes(document, progress, {
+  onDrive(number) {
+    run.help = number === chapter ? run.help : 0;
+    chapter = number;
+    run.chapter = CHAPTERS[number];
+    run.again = true;
+
+    if (number === 0) {
+      // Its radio waits until one knows the way about.
+      hint();
+    }
+  },
+  onEndless() {
+    run.ready();
+    hint();
+  },
+  onRoam: () => run.roam(),
+});
 const picture = start();
 const times = picture && new Times(document, picture.watch);
 const pace = new Pace();
@@ -133,8 +157,20 @@ function silence(error) {
   /** @type {HTMLElement} */ (document.querySelector('[data-tunes]')).hidden = true;
 }
 
-/** Another run, if none is on. */
+/** Back to where one chooses, whatever has been going on. */
+function menu() {
+  run.ready();
+  panel.say('');
+  scenes.home(run.best);
+}
+
+/** Another run, if none is on; or on with the story. */
 function again() {
+  if (scenes.open) {
+    scenes.press();
+    return;
+  }
+
   if (run.state === 'over' || run.state === 'free') {
     run.again = true;
     /** @type {HTMLElement | null} */ (document.activeElement)?.blur();
@@ -190,7 +226,10 @@ async function choose(stage) {
   if (picture?.stage === stage && picture.wanted === stage) {
     settle();
 
-    if (stage === own) {
+    if (stage === own && scenes.open) {
+      // The keys are told once one drives.
+      panel.say('');
+    } else if (stage === own) {
       hint();
     } else {
       panel.tellStage(stage);
@@ -229,6 +268,8 @@ if (picture) {
     hint();
   }
 
+  scenes.home(run.best);
+
   // A phone may take the graphics away. From a page nobody looks at it takes them from any stage; otherwise it was too much.
   let after = 0;
   canvas.addEventListener('webglcontextlost', () => {
@@ -252,7 +293,7 @@ if (picture) {
 
     const asked = controls.read(now);
     // With the run over the car drives itself.
-    const intent = run.state === 'over' ? { throttle: 0, shift: 0 } : { ...asked, throttle: drive.nitro > 0 ? 1 : asked.throttle };
+    const intent = run.state === 'over' || scenes.open ? { throttle: 0, shift: 0 } : { ...asked, throttle: drive.nitro > 0 ? 1 : asked.throttle };
     // Nor is a frame to be judged that the table of times holds up.
     const eased = full || picture.watch.slows ? null : pace.tell(took);
 
@@ -260,10 +301,14 @@ if (picture) {
       picture.ease(eased);
     }
 
+    drive.livery = progress.color;
     const events = run.go(seconds, intent);
 
     for (const event of events) {
-      if (event.type === 'over' && event.record) {
+      if (event.type === 'over' && run.mission) {
+        run.help = event.won ? 0 : run.help + 1;
+        scenes.outcome(chapter, run.mission, event.won, run.help);
+      } else if (event.type === 'over' && event.record) {
         keepBest(store, run.points);
       } else if (event.type === 'bump' && run.state !== 'on') {
         panel.say('Bump! Overtake from another lane');
@@ -283,6 +328,12 @@ if (picture) {
     panel.update(drive, picture.cost, seconds);
     hud.tell(events, run);
     hud.update(run, seconds);
+
+    if (events.some(({ type }) => type === 'over') && scenes.open) {
+      panel.say('');
+    }
+
+    scenes.update(seconds, run.best);
     times?.update(took, picture.eased);
   });
 }

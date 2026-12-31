@@ -1,16 +1,21 @@
+import { Mission } from './mission.js';
+import { Rival } from './rival.js';
 import { advance, EASY, ROAD } from './rules.js';
 
 /**
  * A run against the clock. Gates across the street give time; in between, each leg has traffic of
  * its own and a dare worth a few seconds more. Overtaking late fills the nitro, and overtakes in a
  * row are worth more and more points. The street never ends: before a run and after it the car just
- * drives on, and the next run begins from wherever it is.
+ * drives on, and the next run begins from wherever it is. A chapter of the story is a run too: it
+ * has an aim of its own (`mission.js`) in place of the dares, and an end.
  *
+ * @import { Chapter } from './story.js'
+ * @import { Foe } from './rival.js'
  * @import { Drive, DriveEvent, Intent, Item, ItemKind, Traffic } from './rules.js'
  *
- * @typedef {'overtakes' | 'closes' | 'nitros' | 'threads' | 'clean'} DareKind
+ * @typedef {'overtakes' | 'closes' | 'nitros' | 'threads' | 'clean' | 'rams'} DareKind
  * @typedef {{ kind: DareKind, goal: number }} Dare
- * @typedef {{ name: string, traffic: Traffic, dare: Dare }} Leg
+ * @typedef {{ name: string, traffic: Traffic, dare: Dare | null, foe?: Foe }} Leg
  *
  * @typedef {{ type: 'start', leg: string }
  *   | { type: 'close', points: number, side: number }
@@ -20,7 +25,8 @@ import { advance, EASY, ROAD } from './rules.js';
  *   | { type: 'dare', seconds: number }
  *   | { type: 'gate', seconds: number, leg: string }
  *   | { type: 'tick', left: number }
- *   | { type: 'over', record: boolean }} RunEvent
+ *   | { type: 'radio', who: string, text: string }
+ *   | { type: 'over', record: boolean, won: boolean }} RunEvent
  */
 
 /** Meters from gate to gate. */
@@ -32,12 +38,12 @@ export const START = 38;
 const GIFT = Object.freeze({ most: 20, less: 0.8, least: 8 });
 export const DARED = 5;
 /** What fills the nitro, how much of it is needed to fire, and how long a full one burns. */
-export const NITRO = Object.freeze({ overtake: 0.05, close: 0.16, thread: 0.2, leap: 0.09, can: 0.3, bump: -0.15, least: 0.3, seconds: 4.2, over: 5 });
+export const NITRO = Object.freeze({ overtake: 0.05, close: 0.16, thread: 0.2, leap: 0.09, can: 0.3, token: 0.012, ram: 0.12, bump: -0.15, least: 0.3, seconds: 4.2, over: 5 });
 /** Seconds a clock on the road is worth. */
 export const CLOCK = 3;
 /** What lies on the road of a leg, in an order of chance: two jumps are never side by side. */
 const STREWN = /** @type {readonly ItemKind[]} */ (Object.freeze(['nitro', 'jump', 'shield', 'nitro', 'jump', 'time']));
-const POINTS = Object.freeze({ overtake: 100, close: 150, thread: 300, leap: 200, bounce: 300, smash: 250, gate: 1000, dare: 1500, second: 20 });
+const POINTS = Object.freeze({ overtake: 100, close: 150, thread: 300, leap: 200, bounce: 300, smash: 250, gate: 1000, dare: 1500, second: 20, token: 25, ram: 750 });
 /** Overtakes in a row until they count for one more, and how much one may count for. */
 export const CHAIN = Object.freeze({ step: 5, most: 5 });
 /** Two cars passed within this many seconds, one on each side: right through the middle. */
@@ -46,7 +52,10 @@ const THREAD = 0.45;
 /** @param {Partial<Traffic>} other @returns {Traffic} */
 const like = (other) => Object.freeze({ ...EASY, ...other });
 
-/** @type {readonly Readonly<Leg>[]} */
+/** Tokens come in rows, so many to a row and meters apart. */
+const ROW = Object.freeze({ long: 6, apart: 7 });
+
+/** @type {readonly Readonly<Leg & { dare: Dare }>[]} */
 export const LEGS = Object.freeze([
   { name: 'Downtown', traffic: like({}), dare: { kind: 'overtakes', goal: 8 } },
   { name: 'Rush hour', traffic: like({ least: 24, spread: 28 }), dare: { kind: 'closes', goal: 2 } },
@@ -54,9 +63,10 @@ export const LEGS = Object.freeze([
   { name: 'Fast lane', traffic: like({ least: 34, spread: 40, pace: 5, hop: 3.5 }), dare: { kind: 'nitros', goal: 1 } },
   { name: 'Delivery round', traffic: like({ least: 27, spread: 30, vans: 0.8, hop: 4 }), dare: { kind: 'closes', goal: 3 } },
   { name: 'Tight squeeze', traffic: like({ least: 21, spread: 24, hop: 3 }), dare: { kind: 'threads', goal: 1 } },
+  { name: 'Vex is back', traffic: like({ least: 40, spread: 50, hop: 5 }), dare: { kind: 'rams', goal: 2 }, foe: { kind: 'car', hits: 2, oil: 5 } },
 ]);
 
-/** @param {number} number of the leg, from 0 @returns {Leg} past the last they come round again, each time fuller */
+/** @param {number} number of the leg, from 0 @returns {Leg & { dare: Dare }} past the last they come round again, each time fuller */
 export function legAt(number) {
   const leg = LEGS[number % LEGS.length];
   const round = Math.floor(number / LEGS.length);
@@ -65,10 +75,11 @@ export function legAt(number) {
     return leg;
   }
 
-  const { traffic, dare } = leg;
+  const { traffic, dare, foe } = leg;
   const tighter = 0.88 ** Math.min(3, round);
   return {
     name: leg.name,
+    foe,
     traffic: { ...traffic, least: Math.max(20, traffic.least * tighter), spread: traffic.spread * tighter, hop: (traffic.hop || 5) * tighter },
     dare: { kind: dare.kind, goal: dare.kind === 'closes' ? dare.goal + round : dare.goal },
   };
@@ -82,15 +93,21 @@ export const worth = (streak) => Math.min(CHAIN.most, 1 + Math.floor(streak / CH
  *
  * @param {number} from where the leg begins
  * @param {() => number} random
+ * @param {readonly ItemKind[]} [strewn]
+ * @param {number} [rows] of tokens
  * @returns {Item[]}
  */
-function strew(from, random) {
-  const kinds = [...STREWN];
+function strew(from, random, strewn = STREWN, rows = 2) {
+  const kinds = [...strewn];
   const every = (LEG - 130) / kinds.length;
+  const tokens = Array.from({ length: rows }, (_, at) => {
+    const [row, start] = [Math.floor(random() * ROAD.lanes), from + 60 + ((at + random() * 0.4) * (LEG - 110)) / rows];
+    return Array.from({ length: ROW.long }, (__, one) => ({ kind: /** @type {const} */ ('token'), lane: row, z: start + one * ROW.apart }));
+  }).flat();
   let lane = -1;
   let last = '';
 
-  return STREWN.map((_, at) => {
+  const things = strewn.map((_, at) => {
     const free = [...Array(ROAD.lanes).keys()].filter((one) => one !== lane);
     lane = free[Math.floor(random() * free.length)];
     const next = Math.floor(random() * kinds.length);
@@ -98,6 +115,8 @@ function strew(from, random) {
     last = kind;
     return { kind, lane, z: from + 90 + (at + random() * 0.4) * every };
   });
+  // No token where something else lies.
+  return [...things, ...tokens.filter(({ lane: row, z }) => !things.some((one) => one.lane === row && Math.abs(one.z - z) < 7))];
 }
 
 export class Run {
@@ -121,21 +140,49 @@ export class Run {
     this.bumped = false;
     this.length = 0;
     this.passed = { side: 0, ago: Infinity };
+    this.tokens = 0;
     /** Whether the player has asked for another run. */
     this.again = false;
+    /** The chapter the next run is, `null` for the endless one. @type {Chapter | null} */
+    this.chapter = null;
+    /** How often the chapter has gone wrong in a row. */
+    this.help = 0;
+    /** @type {Mission | null} */
+    this.mission = null;
+    /** @type {Rival | null} */
+    this.rival = null;
   }
 
   /** From here on the clock runs. */
   start() {
-    const { drive } = this;
-    Object.assign(this, { state: 'on', clock: START, points: 0, gates: 0, closes: 0, nitro: NITRO.least, length: 0, passed: { side: 0, ago: Infinity } });
+    const { drive, chapter } = this;
+    this.leave();
+    this.mission = chapter && new Mission(chapter, drive, this.help);
+    Object.assign(this, { state: 'on', clock: this.mission?.clock ?? START, tokens: 0, points: 0, gates: 0, closes: 0, nitro: NITRO.least, length: 0, passed: { side: 0, ago: Infinity } });
     Object.assign(drive, { overtaken: 0, streak: 0, best: 0, nitro: 0, gate: Math.round((drive.distance + LEG - SPOT) / 100) * 100 + SPOT });
-    Object.assign(drive, { smashing: false, shield: false, items: strew(drive.gate - LEG, drive.random) });
+    Object.assign(drive, { smashing: false, shield: false, items: this.strewn(drive.gate - LEG) });
     this.enter(0);
+  }
+
+  /** @param {number} from */
+  strewn(from) {
+    return strew(from, this.drive.random, this.mission?.chapter.strewn, this.mission?.chapter.tokens);
+  }
+
+  /** The endless run, from the player's next move on. */
+  ready() {
+    this.chapter = null;
+    this.mission = null;
+    this.again = false;
+    Object.assign(this, { state: 'ready', clock: START, points: 0, nitro: 0 });
+    this.now = legAt(0);
+    this.leave();
   }
 
   /** No clock and no gates: just the street. */
   roam() {
+    this.chapter = null;
+    this.mission = null;
     this.state = 'free';
     this.leave();
   }
@@ -145,18 +192,29 @@ export class Run {
     this.drive.traffic = EASY;
     this.drive.items = [];
     this.drive.shield = false;
+    this.drive.sign = '';
+    this.rival?.leave();
+    this.rival = null;
   }
 
   /** @param {number} number */
   enter(number) {
     this.leg = number;
-    this.now = legAt(number);
+    const { mission } = this;
+    this.now = mission ? { name: mission.chapter.title, traffic: mission.chapter.traffic, dare: null, foe: mission.chapter.foe } : legAt(number);
+
+    if (!mission || number === 0) {
+      this.rival?.leave();
+      this.rival = this.now.foe ? new Rival(this.drive, this.now.foe) : null;
+    }
+
+    this.drive.sign = mission?.signAt(number) ?? '';
     this.drive.traffic = this.now.traffic;
     this.done = 0;
     this.met = false;
     this.bumped = false;
     // A leg ahead of time, so that nothing is seen to appear.
-    this.drive.items.push(...strew(this.drive.gate, this.drive.random));
+    this.drive.items.push(...this.strewn(this.drive.gate));
   }
 
   /** @returns {number} 0 to 1, how much of the leg is behind */
@@ -197,6 +255,7 @@ export class Run {
 
     const from = drive.distance;
     this.passed.ago += seconds;
+    this.rival?.go(seconds);
 
     for (const event of advance(drive, seconds, intent)) {
       events.push(event);
@@ -216,10 +275,20 @@ export class Run {
         this.fill(NITRO.can, events);
       } else if (event.type === 'take' && event.kind === 'time') {
         this.clock += CLOCK;
+      } else if (event.type === 'take' && event.kind === 'token') {
+        this.tokens += 1;
+        this.points += POINTS.token * worth(drive.streak);
+        this.fill(NITRO.token, events);
+      } else if (event.type === 'ram') {
+        this.points += POINTS.ram * worth(drive.streak);
+        this.fill(NITRO.ram, events);
+        this.count('rams', events);
+        this.rival?.struck();
       }
     }
 
     this.length += drive.distance - from;
+    this.mission?.go(seconds, events);
     this.tick(seconds, events);
     return events;
   }
@@ -265,7 +334,7 @@ export class Run {
   count(kind, events) {
     const { dare } = this.now;
 
-    if (dare.kind === kind && !this.met) {
+    if (dare?.kind === kind && !this.met) {
       this.done += 1;
 
       if (this.done >= dare.goal) {
@@ -284,31 +353,59 @@ export class Run {
 
   /** @param {number} seconds @param {(DriveEvent | RunEvent)[]} events */
   tick(seconds, events) {
+    const { mission } = this;
     const before = Math.ceil(this.clock);
-    this.clock = Math.max(0, this.clock - seconds);
+    // Where one is hunted, the lead is the clock.
+    this.clock = Math.max(0, this.clock - (mission?.hunted ? 0 : seconds));
 
-    if (this.drive.distance >= this.drive.gate) {
-      if (this.now.dare.kind === 'clean' && !this.bumped) {
+    if (mission?.lost || mission?.done) {
+      this.finish(Boolean(mission.done), events);
+    } else if (this.drive.distance >= this.drive.gate) {
+      if (this.now.dare?.kind === 'clean' && !this.bumped) {
         this.done = 1;
         this.dared(events);
       }
 
-      const gift = Math.max(GIFT.least, GIFT.most - GIFT.less * this.gates);
+      const gift = mission ? mission.gift : Math.max(GIFT.least, GIFT.most - GIFT.less * this.gates);
       this.points += POINTS.gate + Math.floor(this.clock) * POINTS.second;
       this.clock += gift;
       this.gates += 1;
+
+      if (mission?.arrive(this.gates)) {
+        this.finish(true, events);
+        return;
+      }
+
       this.drive.gate += LEG;
       this.enter(this.leg + 1);
       events.push({ type: 'gate', seconds: Math.round(gift), leg: this.now.name });
     } else if (this.clock === 0) {
-      const record = this.points > this.best;
-      this.best = Math.max(this.best, this.points);
-      this.state = 'over';
-      this.leave();
-      this.drive.nitro = 0;
-      events.push({ type: 'over', record });
+      this.finish(false, events);
     } else if (Math.ceil(this.clock) < before && this.clock < 5) {
       events.push({ type: 'tick', left: Math.ceil(this.clock) });
     }
+
+    if (this.state === 'on') {
+      // Last, so that it hears of the gate as well.
+      mission?.hear(events, this);
+    }
+  }
+
+  /** @param {boolean} won whether a chapter came out well @param {(DriveEvent | RunEvent)[]} events */
+  finish(won, events) {
+    // The story keeps stars, not points.
+    const record = !this.mission && this.points > this.best;
+    this.best = record ? this.points : this.best;
+    this.mission?.hear(events, this);
+    this.state = 'over';
+
+    if (won) {
+      this.rival?.beaten();
+    }
+
+    this.leave();
+    this.drive.nitro = 0;
+    this.drive.smashing = false;
+    events.push({ type: 'over', record, won });
   }
 }
