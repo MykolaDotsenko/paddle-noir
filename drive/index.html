@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="description" content="Paddle Noir: Street. Drive down a straight city street and overtake the traffic.">
+    <meta name="theme-color" content="#b8cbdc">
+    <title>Street · Paddle Noir</title>
+    <link rel="icon" type="image/png" href="../favicon.png">
+    <link rel="stylesheet" href="style.css">
+    <link rel="modulepreload" href="vendor/three.module.js">
+    <link rel="modulepreload" href="vendor/three.core.js">
+    <script type="importmap">{ "imports": { "three": "./vendor/three.module.js" } }</script>
+  </head>
+  <body>
+    <main class="drive" data-drive>
+      <h1 class="visually-hidden">Street</h1>
+      <canvas class="road" data-road aria-label="The street from behind your car"></canvas>
+      <div class="top">
+        <a class="back" href="../" aria-label="Back to the arcade"><span aria-hidden="true">‹</span></a>
+        <div class="stages" role="group" aria-label="Graphics stage" data-stages></div>
+      </div>
+      <p class="news" role="status" data-news></p>
+      <p class="cost" data-cost></p>
+      <div class="dials">
+        <p class="dial"><strong data-speed>0</strong> <span>km/h</span></p>
+        <p class="dial dial--right"><strong data-overtaken>0</strong> <span>overtaken</span> <em data-streak></em></p>
+      </div>
+      <noscript><p class="news">The game needs JavaScript.</p></noscript>
+    </main>
+    <script type="module" src="main.js"></script>
+  </body>
+</html>

@@ -35,3 +35,9 @@ test('only the composition root touches browser globals', async () => {
   assert.deepEqual(await ruleViolations('script.js', 'document.title = window.name;\n'), []);
   assert.deepEqual(await ruleViolations('src/adapters/probe.js', 'export const doc = document;\n'), ['no-undef']);
 });
+
+test('the rules of the street depend on nothing, and only its main.js touches the browser', async () => {
+  assert.deepEqual(await ruleViolations('drive/rules.js', "import 'three';\nexport const roll = Math.random();\n"), ['no-restricted-imports', 'no-restricted-properties']);
+  assert.deepEqual(await ruleViolations('drive/world.js', 'export const wide = window.innerWidth;\n'), ['no-undef']);
+  assert.deepEqual(await ruleViolations('drive/main.js', 'document.title = window.name;\n'), []);
+});

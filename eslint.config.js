@@ -68,7 +68,7 @@ const deterministicCoreRules = {
 
 export default [
   {
-    ignores: ['node_modules/**', 'playwright-report/**', 'test-results/**', 'coverage/**'],
+    ignores: ['node_modules/**', 'playwright-report/**', 'test-results/**', 'coverage/**', 'drive/vendor/**'],
   },
   {
     files: ['**/*.js', '**/*.mjs'],
@@ -90,8 +90,23 @@ export default [
   },
   {
     // Only the composition root touches browser globals; adapters receive them injected.
-    files: ['script.js'],
-    languageOptions: { globals: browserGlobals },
+    files: ['script.js', 'drive/main.js'],
+    languageOptions: { globals: { ...browserGlobals, URL: 'readonly', console: 'readonly' } },
+  },
+  {
+    // The city comes out of its seed the same every time.
+    files: ['drive/city-plan.js'],
+    rules: deterministicCoreRules,
+  },
+  {
+    // The street's rules are a core of their own: no picture, no clock, no randomness.
+    files: ['drive/rules.js'],
+    rules: {
+      ...deterministicCoreRules,
+      'no-restricted-imports': ['error', {
+        patterns: [{ regex: '.*', message: 'The rules of the street must not depend on anything.' }],
+      }],
+    },
   },
   {
     files: ['src/domain/**/*.js'],

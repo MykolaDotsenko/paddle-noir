@@ -117,6 +117,26 @@ const requiredFiles = [
   'src/adapters/browser-device.js',
   'src/adapters/local-preferences.js',
   'src/adapters/browser-frame-scheduler.js',
+  'drive/index.html',
+  'drive/style.css',
+  'drive/main.js',
+  'drive/rules.js',
+  'drive/stages.js',
+  'drive/picture.js',
+  'drive/world.js',
+  'drive/materials.js',
+  'drive/light.js',
+  'drive/post.js',
+  'drive/controls.js',
+  'drive/city.js',
+  'drive/city-plan.js',
+  'drive/city-materials.js',
+  'drive/shapes.js',
+  'drive/signs.js',
+  'drive/panel.js',
+  'drive/vendor/three.module.js',
+  'drive/vendor/three.core.js',
+  'drive/vendor/LICENSE',
   'tests/architecture-rules.test.js',
   'tests/browser-adapters.test.js',
   'tests/canvas-event-effects.test.js',
@@ -187,7 +207,12 @@ const requiredFiles = [
   'tests/support/fake-canvas.js',
   'tests/support/reference-matches.js',
   'tests/fixtures/reference-matches.json',
+  'tests/drive-rules.test.js',
+  'tests/drive-picture.test.js',
+  'tests/drive-controls.test.js',
+  'tests/drive-city.test.js',
   'e2e/game.spec.js',
+  'e2e/drive.spec.js',
   'playwright.config.js',
   'eslint.config.js',
   'tsconfig.json',
@@ -232,6 +257,13 @@ if (!script.includes('new GameController')) {
 // The game's view, the hangar's, and the adapters each needs: wiring, and nothing else.
 if (script.split('\n').length > 80) {
   throw new Error('script.js is too large for a composition root.');
+}
+
+// The page serves its own copy of three.js; the tests and the type check use the installed one.
+for (const file of ['three.module.js', 'three.core.js']) {
+  if (await readFile(`drive/vendor/${file}`, 'utf8') !== await readFile(`node_modules/three/build/${file}`, 'utf8')) {
+    throw new Error(`drive/vendor/${file} is not the installed three.js: copy it from node_modules/three/build.`);
+  }
 }
 
 console.log('Project structure checks passed.');

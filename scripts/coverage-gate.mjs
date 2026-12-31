@@ -1,4 +1,4 @@
-// Runs the unit tests with coverage and holds the result to two bars: the whole of src, and
+// Runs the unit tests with coverage and holds the result to two bars: the whole of src and drive, and
 // every file on its own, so no module can hide behind the average (`npm run test:coverage`).
 // tests/modules-load.test.js loads every module, so a file without tests counts at 0%.
 import { spawnSync } from 'node:child_process';
@@ -17,6 +17,9 @@ const run = spawnSync(process.execPath, [
   '--test',
   '--experimental-test-coverage',
   '--test-coverage-include=src/**',
+  '--test-coverage-include=drive/*.js',
+  // The composition root, like script.js, runs in the browser tests.
+  '--test-coverage-exclude=drive/main.js',
   '--test-reporter=spec',
   '--test-reporter-destination=stdout',
   '--test-reporter=lcov',

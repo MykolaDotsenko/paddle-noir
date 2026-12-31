@@ -1,0 +1,159 @@
+import { LAST_STAGE } from './stages.js';
+
+/**
+ * The driver's hands: the arrows and WASD, a finger or the mouse on the road, and the digits
+ * that change the stage of the picture.
+ *
+ * Keys are told by where they are, not by what they type, so they work in any keyboard layout.
+ *
+ * @import { Intent } from './rules.js'
+ *
+ * @typedef {object} Finger
+ * @property {number} id
+ * @property {number} x where the last change of lane is measured from
+ * @property {number} startX
+ * @property {number} startY
+ * @property {number} at when it came down
+ * @property {boolean} moved whether it is a drag by now
+ */
+
+/** @type {Readonly<Record<string, 'left' | 'right' | 'faster' | 'brake'>>} */
+const KEYS = Object.freeze({
+  ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', ArrowUp: 'faster', KeyW: 'faster', ArrowDown: 'brake', KeyS: 'brake', Space: 'brake',
+});
+/** A finger that goes this far sideways, in CSS pixels, changes a lane; on, and it changes another. */
+const SWIPE = 38;
+/** Up or down by less than this does nothing; by this much more it is all the way. */
+const SLACK = 22;
+const PULL = 90;
+const TAP = Object.freeze({ far: 12, long: 280 });
+/** No more changes of lane than this wait their turn. */
+const MOST = 2;
+
+export class Controls {
+  /**
+   * @param {object} parts
+   * @param {EventTarget} parts.window where keys are heard
+   * @param {HTMLElement} parts.road what a finger drives on
+   * @param {(stage: number) => void} parts.onStage
+   */
+  constructor({ window, road, onStage }) {
+    this.road = road;
+    this.onStage = onStage;
+    /** @type {Set<string>} */
+    this.held = new Set();
+    /** @type {number[]} */
+    this.shifts = [];
+    /** @type {Finger | null} */
+    this.finger = null;
+    this.pull = 0;
+
+    window.addEventListener('keydown', (event) => this.press(/** @type {KeyboardEvent} */ (event)));
+    window.addEventListener('keyup', (event) => this.held.delete(/** @type {KeyboardEvent} */ (event).code));
+    window.addEventListener('blur', () => this.release());
+    road.addEventListener('pointerdown', (event) => this.touch(event));
+    road.addEventListener('pointermove', (event) => this.drag(event));
+    road.addEventListener('pointerup', (event) => this.lift(event, true));
+    road.addEventListener('pointercancel', (event) => this.lift(event, false));
+  }
+
+  /** @returns {Intent} what is asked for now; each change of lane is told once */
+  read() {
+    const holds = (/** @type {string} */ what) => [...this.held].some((code) => KEYS[code] === what);
+    const keys = holds('brake') ? -1 : holds('faster') ? 1 : 0;
+    return { throttle: keys === 0 ? this.pull : keys, shift: this.shifts.shift() ?? 0 };
+  }
+
+  release() {
+    this.held.clear();
+    this.finger = null;
+    this.pull = 0;
+  }
+
+  /** @param {number} way */
+  change(way) {
+    if (this.shifts.length < MOST) {
+      this.shifts.push(way);
+    }
+  }
+
+  /** @param {KeyboardEvent} event */
+  press(event) {
+    const { code, repeat, ctrlKey, metaKey, altKey } = event;
+
+    if (ctrlKey || metaKey || altKey) {
+      return;
+    }
+
+    const digit = /^(?:Digit|Numpad)(\d)$/.exec(code);
+
+    if (digit && Number(digit[1]) <= LAST_STAGE) {
+      if (!repeat) {
+        this.onStage(Number(digit[1]));
+      }
+      return;
+    }
+
+    // A button that has the focus keeps its own space bar.
+    if (!KEYS[code] || (code === 'Space' && event.target instanceof Object && 'type' in event.target)) {
+      return;
+    }
+
+    event.preventDefault();
+
+    if (!repeat) {
+      this.held.add(code);
+
+      if (KEYS[code] === 'left' || KEYS[code] === 'right') {
+        this.change(KEYS[code] === 'left' ? -1 : 1);
+      }
+    }
+  }
+
+  /** @param {PointerEvent} event */
+  touch({ pointerId, clientX, clientY, timeStamp, button }) {
+    if (this.finger || button > 0) {
+      return;
+    }
+
+    this.finger = { id: pointerId, x: clientX, startX: clientX, startY: clientY, at: timeStamp, moved: false };
+    this.road.setPointerCapture?.(pointerId);
+  }
+
+  /** @param {PointerEvent} event */
+  drag({ pointerId, clientX, clientY }) {
+    const { finger } = this;
+
+    if (finger?.id !== pointerId) {
+      return;
+    }
+
+    finger.moved ||= Math.hypot(clientX - finger.startX, clientY - finger.startY) > TAP.far;
+
+    if (Math.abs(clientX - finger.x) >= SWIPE) {
+      this.change(Math.sign(clientX - finger.x));
+      finger.x = clientX;
+    }
+
+    const up = finger.startY - clientY;
+    this.pull = Math.sign(up) * Math.min(1, Math.max(0, Math.abs(up) - SLACK) / PULL);
+  }
+
+  /** @param {PointerEvent} event @param {boolean} done whether it was lifted, not taken away */
+  lift({ pointerId, clientX, timeStamp }, done) {
+    const { finger } = this;
+
+    if (finger?.id !== pointerId) {
+      return;
+    }
+
+    // A tap on one side of the road is a change of lane to that side.
+    if (done && !finger.moved && timeStamp - finger.at < TAP.long) {
+      const { left, width } = this.road.getBoundingClientRect();
+      this.change(clientX < left + width / 2 ? -1 : 1);
+    }
+
+    this.finger = null;
+    this.pull = 0;
+  }
+}
