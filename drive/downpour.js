@@ -32,7 +32,6 @@ attribute vec4 lot;
 attribute float kind;
 varying vec2 vAt;
 varying vec3 vLight;
-varying float vKind;
 uniform vec3 gone;
 uniform float rain;
 uniform float speed;
@@ -47,7 +46,6 @@ float hash(vec2 p) {
 
 void main() {
   vAt = position.xy;
-  vKind = kind;
   vec3 eye = cameraPosition;
   vec3 box = kind < 0.5 ? ${vec(NEAR)} : ${vec(DEEP)};
   vec3 at;
@@ -64,7 +62,7 @@ void main() {
     // As long as it falls, and the car drives into it, while the eye takes one look.
     end = at - (way + vec3(0.0, 0.0, speed)) * 0.02;
     // Where it comes into the box and leaves it nobody is to see.
-    bright = smoothstep(0.6, 2.2, ahead) * smoothstep(box.z, box.z * 0.75, ahead);
+    bright = smoothstep(1.2, 4.0, ahead) * smoothstep(box.z, box.z * 0.75, ahead);
   } else {
     // A splash: it stands up from where a drop has hit, and is gone.
     float beat = rain * mix(3.0, 5.0, lot.w) + lot.y * 9.0;
@@ -92,13 +90,10 @@ void main() {
 const STREAK = /* glsl */ `
 varying vec2 vAt;
 varying vec3 vLight;
-varying float vKind;
 void main() {
-  // A streak fades to both ends, a splash upward and to its sides.
-  float shape = vKind < 1.5
-    ? (1.0 - vAt.x * vAt.x) * 4.0 * vAt.y * (1.0 - vAt.y)
-    : (1.0 - vAt.x * vAt.x) * (1.0 - vAt.y) * (0.4 + 0.6 * abs(vAt.x));
-  gl_FragColor = vec4(vLight * shape, 0.0);
+  // It fades to both ends and both sides.
+  float across = 1.0 - vAt.x * vAt.x;
+  gl_FragColor = vec4(vLight * across * across * 5.0 * vAt.y * (1.0 - vAt.y), 0.0);
 }`;
 
 const SPRAY = /* glsl */ `
