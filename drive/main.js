@@ -2,12 +2,14 @@ import { WebGLRenderer } from 'three';
 
 import { Controls } from './controls.js';
 import { Hud } from './hud.js';
+import { Gamepads } from './gamepad.js';
 import { lower, Opening } from './opening.js';
 import { Pace } from './pace.js';
 import { Panel } from './panel.js';
 import { Picture, TABLES } from './picture.js';
 import { keepBest, readBest } from './record.js';
 import { createDrive } from './rules.js';
+import { Rumble } from './rumble.js';
 import { Run } from './run.js';
 import { Times } from './times.js';
 
@@ -17,7 +19,9 @@ const store = () => window.localStorage;
 const canvas = /** @type {HTMLCanvasElement} */ (document.querySelector('[data-road]'));
 const root = /** @type {HTMLElement} */ (document.querySelector('[data-drive]'));
 const panel = new Panel(document, TABLES, pick);
-const controls = new Controls({ window, road: canvas, onStage: pick, onWish: wish });
+const controls = new Controls({ window, road: canvas, onStage: pick, onWish: wish, gamepads: new Gamepads(() => window.navigator.getGamepads?.() ?? []) });
+/** @type {Rumble | null} */
+let rumble = null;
 const opening = new Opening(store);
 /** The stage the page has chosen by itself, until the player picks one. @type {number | null} */
 let own = null;
@@ -98,6 +102,7 @@ async function listen() {
     const [{ Sound }, { Switches }, { LocalPreferences }] = await Promise.all([import('./sound.js'), import('./switches.js'), import('../src/adapters/local-preferences.js')]);
     const choices = new LocalPreferences(window);
     choices.connect();
+    rumble = new Rumble(window.navigator, () => choices.get().vibration);
     const made = new Sound({
       open: 'AudioContext' in window ? () => new window.AudioContext({ latencyHint: 'balanced' }) : null,
       hire: () => new window.Worker(new URL('bakery-worker.js', import.meta.url), { type: 'module' }),
@@ -140,6 +145,12 @@ function again() {
 function wish(what) {
   if (what === 'again') {
     again();
+    return;
+  }
+
+  if (what === 'auto') {
+    controls.auto = !controls.auto;
+    panel.say(controls.auto ? 'Auto gas on' : 'Auto gas off');
     return;
   }
 
@@ -188,7 +199,7 @@ async function choose(stage) {
 }
 
 function hint() {
-  panel.say(window.matchMedia('(pointer: coarse)').matches ? 'Hold for speed · tap or swipe to change lanes · pull down to brake' : '← → lanes · ↑ speed · ↓ brake · Space turbo · 0–6 graphics', 9);
+  panel.say(window.matchMedia('(pointer: coarse)').matches ? 'Tap a side to change lanes · swipe up for nitro · pull down to brake' : '← → lanes · ↑ speed · ↓ brake · Space nitro · G auto gas', 9);
 }
 
 /** @param {boolean} on */
@@ -241,7 +252,7 @@ if (picture) {
 
     const asked = controls.read(now);
     // With the run over the car drives itself.
-    const intent = run.state === 'over' ? { throttle: 0, shift: 0 } : { ...asked, throttle: drive.turbo > 0 ? 1 : asked.throttle };
+    const intent = run.state === 'over' ? { throttle: 0, shift: 0 } : { ...asked, throttle: drive.nitro > 0 ? 1 : asked.throttle };
     // Nor is a frame to be judged that the table of times holds up.
     const eased = full || picture.watch.slows ? null : pace.tell(took);
 
@@ -259,6 +270,7 @@ if (picture) {
       }
     }
 
+    rumble?.tell(events);
     sound?.update(drive, intent, events, picture.stage, seconds);
     picture.watch.run(() => picture.draw(drive, intent.throttle < 0, seconds));
 

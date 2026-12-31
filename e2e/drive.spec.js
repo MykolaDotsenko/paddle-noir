@@ -67,7 +67,7 @@ test('a run lasts as long as its clock, tells how it went, and the next is a pre
   await page.keyboard.press('Space');
   await pass(0.5);
   await expect(run).toHaveAttribute('data-state', 'on');
-  await expect(page.locator('[data-turbo]')).toHaveAttribute('data-burns', '');
+  await expect(page.locator('[data-nitro]')).toHaveAttribute('data-burns', '');
   await expect(result).toBeHidden();
   // Standing still it comes to no gate, so the time it has is all it gets.
   await page.keyboard.down('ArrowDown');
@@ -81,12 +81,32 @@ test('a run lasts as long as its clock, tells how it went, and the next is a pre
   await pass(0.3);
   await expect(result).toBeHidden();
   await expect(page.getByRole('button', { name: 'Start a run' })).toBeVisible();
-  await expect(page.locator('[data-turbo]')).toBeHidden();
+  await expect(page.locator('[data-nitro]')).toBeHidden();
   await expect(page.locator('[data-points]')).toBeHidden();
   await page.keyboard.press('Enter');
   await pass(0.3);
   await expect(run).toHaveAttribute('data-state', 'on');
   expect(errors).toEqual([]);
+});
+
+test('one finger does it all: the throttle holds itself, up is the nitro, down is the brake', async ({ page }) => {
+  await page.goto('/drive/?stage=0');
+  await expect(street(page)).toHaveAttribute('data-stage', '0');
+  const { width, height } = page.viewportSize();
+  const drag = async (dy) => {
+    await page.mouse.move(width * 0.4, height * 0.6);
+    await page.mouse.down();
+    await page.mouse.move(width * 0.4, height * 0.6 + dy, { steps: 4 });
+  };
+  await drag(-90);
+  await page.mouse.up();
+  await expect(page.locator('[data-nitro]')).toHaveAttribute('data-burns', '');
+  await expect.poll(() => speed(page), { timeout: 15_000 }).toBeGreaterThan(110);
+  await expect(street(page)).toHaveAttribute('data-lane', '2');
+  await drag(120);
+  await expect.poll(() => speed(page), { timeout: 15_000 }).toBeLessThan(20);
+  await page.mouse.up();
+  await expect.poll(() => speed(page), { timeout: 15_000 }).toBeGreaterThan(60);
 });
 
 test('a finger held on the road is the throttle, and nothing written over it is under another', async ({ page }) => {
@@ -98,7 +118,7 @@ test('a finger held on the road is the throttle, and nothing written over it is 
   await expect.poll(() => speed(page), { timeout: 15_000 }).toBeGreaterThan(100);
   await page.mouse.up();
 
-  const boxes = await Promise.all(['.back', '.stages', '.run', '.tunes', '.turbo', '.dials', '.news'].map((name) => page.locator(name).first().boundingBox()));
+  const boxes = await Promise.all(['.back', '.stages', '.run', '.tunes', '.nitro', '.dials', '.news'].map((name) => page.locator(name).first().boundingBox()));
   const apart = (one, other) => one.x + one.width <= other.x + 0.5 || other.x + other.width <= one.x + 0.5 || one.y + one.height <= other.y + 0.5 || other.y + other.height <= one.y + 0.5;
   boxes.forEach((box, at) => boxes.slice(at + 1).forEach((other, next) => expect(apart(box, other), `${at} and ${at + 1 + next}`).toBe(true)));
   expect(Math.min(boxes[4].width, boxes[4].height)).toBeGreaterThanOrEqual(44);

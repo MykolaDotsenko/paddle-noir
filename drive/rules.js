@@ -20,6 +20,12 @@
  * @property {number} signal -1 while it signals to the left, 1 to the right
  * @property {number} wait seconds it still signals before it changes lanes
  * @property {number} brink seconds before the player would have run into it, when last in its way
+ * @property {Flung} [flung] how it flies, once it has been knocked out of the way
+ *
+ * @typedef {{ up: number, rise: number, across: number, roll: number, spin: number }} Flung `up` in meters, `roll` in radians, the rest by the second
+ *
+ * @typedef {'nitro' | 'shield' | 'time' | 'jump'} ItemKind
+ * @typedef {{ kind: ItemKind, lane: number, z: number }} Item what lies on the road to be driven over
  *
  * @typedef {object} Traffic what the street is like for now
  * @property {number} least the least room between two cars that join a lane
@@ -38,7 +44,13 @@
  * @property {number} streak overtaken since the last bump
  * @property {number} best the longest streak yet
  * @property {number} shaken seconds until the last bump has worn off
- * @property {number} turbo seconds of turbo left
+ * @property {number} nitro seconds of nitro left
+ * @property {boolean} smashing whether the nitro that burns knocks cars out of the way
+ * @property {boolean} shield whether the next bump costs nothing
+ * @property {number} up how high over the road it flies, in meters
+ * @property {number} rise how fast it goes up, in meters a second
+ * @property {number} leapt cars flown over in this jump
+ * @property {Item[]} items
  * @property {number} hop seconds until the next car signals
  * @property {number} gate where the next gate across the street stands, `Infinity` for nowhere
  * @property {Traffic} traffic
@@ -49,13 +61,13 @@
  * @property {number} throttle -1 brakes, 0 cruises, 1 is flat out
  * @property {number} shift -1 for a lane to the left, 1 for one to the right
  *
- * @typedef {{ type: 'overtake', id: number, side: number, close: boolean } | { type: 'bump', id: number, side: boolean }} DriveEvent
+ * @typedef {{ type: 'overtake', id: number, side: number, close: boolean, leapt: boolean } | { type: 'smash', id: number, nitro: boolean } | { type: 'bounce', id: number } | { type: 'jump' } | { type: 'land', over: number } | { type: 'take', kind: 'nitro' | 'shield' | 'time' } | { type: 'bump', id: number, side: boolean }} DriveEvent
  */
 
 export const ROAD = Object.freeze({ lanes: 3, laneWidth: 3.4 });
 /** @type {Readonly<Record<CarKind, { wide: number, long: number }>>} */
 export const SIZES = Object.freeze({ car: { wide: 1.9, long: 4.5 }, van: { wide: 2, long: 5.8 } });
-export const PACE = Object.freeze({ cruise: 22, top: 40, turbo: 54 });
+export const PACE = Object.freeze({ cruise: 22, top: 40, nitro: 54 });
 export const PAINTS = 5;
 
 /** An overtake is a close one if the player was still in the car's way this many seconds before running into it. */
@@ -68,11 +80,16 @@ const TRAFFIC = 12;
 const BEHIND = 40;
 /** None gets farther ahead than this, however long the player waits. */
 const AHEAD = 260;
+/** How far to the side the houses keep what is knocked about. */
+const WALLS = 8.6;
 /** The longest step it is worked out in: a car never passes through another between two. */
 const STEP = 1 / 60;
-const GAIN = Object.freeze({ faster: 9, slower: 7, brake: 22, turbo: 24 });
+const GAIN = Object.freeze({ faster: 9, slower: 7, brake: 22, nitro: 24 });
 /** Seconds a car signals before it changes lanes, and how fast it then goes across. */
 const SIGNAL = 1.3;
+/** A jump: how fast it goes up, how fast that wears off, and from how high on it is over the roofs. */
+const JUMP = Object.freeze({ rise: 9.6, fall: 15.5, roofs: 1.35, bounce: 8 });
+const TURN = Math.PI * 2;
 const ACROSS = 3;
 
 /** @param {number} lane @returns {number} how far across the road its middle is */
@@ -91,7 +108,7 @@ const toward = (from, to, most) => from + clamp(to - from, -most, most);
 export function createDrive(random) {
   const lane = ROAD.lanes - 1;
   /** @type {Drive} */
-  const drive = { distance: 0, speed: PACE.cruise * 0.6, x: laneX(lane), drift: 0, lane, overtaken: 0, streak: 0, best: 0, shaken: 0, turbo: 0, hop: 0, gate: Infinity, traffic: EASY, cars: [], random };
+  const drive = { distance: 0, speed: PACE.cruise * 0.6, x: laneX(lane), drift: 0, lane, overtaken: 0, streak: 0, best: 0, shaken: 0, nitro: 0, smashing: false, shield: false, up: 0, rise: 0, leapt: 0, items: [], hop: 0, gate: Infinity, traffic: EASY, cars: [], random };
 
   for (let id = 0; id < TRAFFIC; id += 1) {
     drive.cars.push(arriving(drive, id, 45));
@@ -110,7 +127,7 @@ export function createDrive(random) {
  */
 function arriving({ distance, cars, random, traffic }, id, nearest) {
   const lane = Math.floor(random() * ROAD.lanes);
-  const last = cars.reduce((most, car) => (car.lane === lane ? Math.max(most, car.z) : most), distance + nearest - traffic.least);
+  const last = cars.reduce((most, car) => (car.lane === lane && !car.flung ? Math.max(most, car.z) : most), distance + nearest - traffic.least);
   // The farther to the right, the slower.
   const pace = 15 - lane * 1.8 + random() * 1.6 + traffic.pace;
   return {
@@ -139,6 +156,9 @@ export function advance(drive, seconds, { throttle, shift }) {
     for (const car of drive.cars) {
       meet(drive, car, events);
     }
+
+    fly(drive, seconds / steps, events);
+    pickUp(drive, events);
   }
 
   return events;
@@ -146,18 +166,18 @@ export function advance(drive, seconds, { throttle, shift }) {
 
 /** @param {Drive} drive @param {number} dt @param {number} throttle */
 function driveOn(drive, dt, throttle) {
-  const { cruise, top, turbo } = PACE;
-  const burns = drive.turbo > 0;
-  let wanted = burns ? turbo : throttle > 0 ? cruise + (top - cruise) * throttle : cruise * (1 + throttle);
+  const { cruise, top, nitro } = PACE;
+  const burns = drive.nitro > 0;
+  let wanted = burns ? nitro : throttle > 0 ? cruise + (top - cruise) * throttle : cruise * (1 + throttle);
   /** How fast it may go behind whoever is ahead. */
   let held = Infinity;
 
-  // Left to itself it slows down behind whoever is ahead. Only the driver's own foot runs it into them.
-  if (throttle <= 0 && !burns) {
+  // Left to itself it slows down behind whoever is ahead. Only the driver's own foot runs it into them, and not twice in a row.
+  if ((throttle <= 0 || drive.shaken > 0) && !burns && drive.up === 0) {
     for (const car of drive.cars) {
       const inTheWay = Math.abs(car.x - drive.x) < 2 ? Math.abs(car.x - laneX(drive.lane)) < 2 : car.lane === drive.lane && Math.abs(drive.x - laneX(drive.lane)) < 1;
 
-      if (car.z > drive.distance && inTheWay) {
+      if (car.z > drive.distance && inTheWay && !car.flung) {
         held = Math.min(held, following(car.z - drive.distance - (SIZES[car.kind].long + SIZES.car.long) / 2, car.speed));
       }
     }
@@ -165,23 +185,25 @@ function driveOn(drive, dt, throttle) {
 
   wanted = Math.min(wanted, held);
   // Shaken by a bump, it picks up slowly at first.
-  const faster = burns ? GAIN.turbo : GAIN.faster * (drive.shaken > 0 ? 0.5 : 1);
+  const faster = burns ? GAIN.nitro : GAIN.faster * (drive.shaken > 0 ? 0.5 : 1);
   const gain = wanted > drive.speed ? faster : throttle < 0 || held < drive.speed || wanted < cruise ? GAIN.brake : GAIN.slower;
 
   drive.speed = toward(drive.speed, wanted, gain * dt);
   drive.distance += drive.speed * dt;
   drive.shaken = Math.max(0, drive.shaken - dt);
-  drive.turbo = Math.max(0, drive.turbo - dt);
+  drive.nitro = Math.max(0, drive.nitro - dt);
+  drive.smashing &&= drive.nitro > 0;
 
   // Into its lane without swinging past it, and only as fast as it is moving at all.
-  const pull = 8;
+  const pull = burns ? 12 : 10;
   drive.drift += (pull * pull * (laneX(drive.lane) - drive.x) - 2 * pull * drive.drift) * dt;
   drive.x += drive.drift * dt * Math.min(1, drive.speed / 6);
 }
 
 /** @param {Drive} drive @param {number} dt */
 function moveTraffic(drive, dt) {
-  const { cars } = drive;
+  // Those knocked off the road are in nobody's way.
+  const cars = drive.cars.filter((car) => !car.flung);
   const { hurried, slowed } = wayOut(cars, drive.distance);
   hopOver(drive, dt);
 
@@ -209,11 +231,15 @@ function moveTraffic(drive, dt) {
     car.x = toward(car.x, laneX(car.lane), ACROSS * dt);
   }
 
-  for (let at = 0; at < cars.length; at += 1) {
-    if (cars[at].z < drive.distance - BEHIND) {
-      cars[at] = arriving(drive, cars[at].id, 180);
+  drive.cars.forEach((car, at) => {
+    if (car.flung) {
+      tumble(car, car.flung, dt);
     }
-  }
+
+    if (car.z < drive.distance - BEHIND) {
+      drive.cars[at] = arriving(drive, car.id, 180);
+    }
+  });
 }
 
 /** @param {number} gap @param {number} speed of whoever is ahead @returns {number} how fast to follow */
@@ -226,7 +252,8 @@ const following = (gap, speed) => (gap > 20 ? speed + Math.sqrt(8.4 ** 2 + 36 * 
  * @param {Drive} drive @param {number} dt
  */
 function hopOver(drive, dt) {
-  const { cars, distance, random, traffic } = drive;
+  const { distance, random, traffic } = drive;
+  const cars = drive.cars.filter((car) => !car.flung);
 
   for (const car of cars) {
     if (car.wait > 0) {
@@ -273,7 +300,7 @@ function isFree(drive, car, lane) {
   const behind = car.z - drive.distance;
   const near = behind > 0 ? behind < 14 + Math.max(0, drive.speed - car.speed) * 1.4 : behind > -14;
   return !(near && Math.abs(drive.x - laneX(lane)) < 3)
-    && !drive.cars.some((other) => other !== car && (other.lane === lane || (other.wait > 0 && other.lane + other.signal === lane)) && Math.abs(other.z - car.z) < 17);
+    && !drive.cars.some((other) => other !== car && !other.flung && (other.lane === lane || (other.wait > 0 && other.lane + other.signal === lane)) && Math.abs(other.z - car.z) < 17);
 }
 
 /**
@@ -307,18 +334,38 @@ function wayOut(cars, distance) {
  * @param {DriveEvent[]} events
  */
 function meet(drive, car, events) {
+  if (car.flung) {
+    return;
+  }
+
   const { wide, long } = SIZES[car.kind];
   const reach = (long + SIZES.car.long) / 2;
   const ahead = car.z - drive.distance;
   const across = drive.x - car.x;
   const into = (wide + SIZES.car.wide) / 2 - Math.abs(across);
 
+  const flies = drive.up > 0;
+
   if (into > 0 && ahead > reach) {
     const closing = drive.speed - car.speed;
     car.brink = closing > 6 ? (ahead - reach) / closing : Infinity;
   }
 
-  if (into > 0 && Math.abs(ahead) < reach) {
+  if (into > 0 && Math.abs(ahead) < reach && flies) {
+    // Down on a roof, and up again off it.
+    if (drive.rise < 0 && drive.up < JUMP.roofs) {
+      drive.rise = JUMP.bounce;
+      events.push({ type: 'bounce', id: car.id });
+    }
+  } else if (into > 0 && Math.abs(ahead) < reach && (drive.smashing || drive.shield) && ahead > -reach / 2) {
+    const nitro = drive.smashing;
+    drive.shield &&= nitro;
+    fling(drive, car);
+    drive.overtaken += 1;
+    drive.streak += 1;
+    drive.best = Math.max(drive.best, drive.streak);
+    events.push({ type: 'smash', id: car.id, nitro });
+  } else if (into > 0 && Math.abs(ahead) < reach) {
     // Into its back, or against its side: whichever they overlap less by.
     const side = into < reach - Math.abs(ahead);
 
@@ -340,7 +387,7 @@ function meet(drive, car, events) {
     if (drive.shaken === 0) {
       drive.shaken = 1.2;
       drive.streak = 0;
-      drive.turbo = 0;
+      drive.nitro = 0;
       events.push({ type: 'bump', id: car.id, side });
     }
   } else if (!car.passed && ahead < -reach) {
@@ -348,9 +395,72 @@ function meet(drive, car, events) {
     drive.overtaken += 1;
     drive.streak += 1;
     drive.best = Math.max(drive.best, drive.streak);
-    events.push({ type: 'overtake', id: car.id, side: -Math.sign(across), close: car.brink < BRINK });
+    events.push({ type: 'overtake', id: car.id, side: -Math.sign(across), close: !flies && car.brink < BRINK, leapt: flies });
+    drive.leapt += flies ? 1 : 0;
   }
 }
 
-/** @param {number} speed in meters a second @returns {number} 0 up to the top speed, 1 at what the turbo makes of it */
-export const rush = (speed) => clamp((speed - PACE.top) / (PACE.turbo - PACE.top), 0, 1);
+/** Knocks a car up and out to the side it is on. @param {Drive} drive @param {TrafficCar} car */
+function fling(drive, car) {
+  const side = Math.sign(car.x - drive.x) || (drive.random() < 0.5 ? -1 : 1);
+  car.passed = true;
+  car.signal = 0;
+  car.speed = drive.speed + 7;
+  car.flung = { up: 0, rise: 7 + drive.random() * 2, across: side * (6 + drive.random() * 2), roll: 0, spin: -side * (7 + drive.random() * 3) };
+}
+
+/** @param {TrafficCar} car @param {Flung} flung @param {number} dt */
+function tumble(car, flung, dt) {
+  car.z += car.speed * dt;
+  car.x = clamp(car.x + flung.across * dt, -WALLS, WALLS);
+  flung.rise -= JUMP.fall * dt;
+  flung.up += flung.rise * dt;
+  flung.roll += flung.spin * dt;
+
+  if (flung.up <= 0) {
+    // Down again it soon lies still, on its wheels, and is left behind.
+    const still = Math.exp(-dt * 3.5);
+    Object.assign(flung, { up: 0, rise: flung.rise < -3 ? -flung.rise * 0.35 : 0, across: flung.across * still, spin: 0, roll: toward(flung.roll, Math.round(flung.roll / TURN) * TURN, 6 * dt) });
+    car.speed *= still;
+  }
+}
+
+/** @param {Drive} drive @param {number} dt @param {DriveEvent[]} events */
+function fly(drive, dt, events) {
+  if (drive.up === 0 && drive.rise <= 0) {
+    return;
+  }
+
+  drive.up += drive.rise * dt;
+  drive.rise -= JUMP.fall * dt;
+
+  if (drive.up <= 0) {
+    events.push({ type: 'land', over: drive.leapt });
+    Object.assign(drive, { up: 0, rise: 0, leapt: 0 });
+  }
+}
+
+/** @param {Drive} drive @param {DriveEvent[]} events */
+function pickUp(drive, events) {
+  const { distance, x, up } = drive;
+
+  drive.items = drive.items.filter(({ kind, lane, z }) => {
+    if (Math.abs(z - distance) > 2.6 || Math.abs(laneX(lane) - x) > 1.7 || up > (kind === 'jump' ? 0 : 2)) {
+      return z > distance - 12;
+    }
+
+    if (kind === 'jump') {
+      Object.assign(drive, { rise: JUMP.rise, up: 0.01, leapt: 0 });
+      events.push({ type: 'jump' });
+      // It stays where it is, and is behind before one is down again.
+      return true;
+    }
+
+    drive.shield ||= kind === 'shield';
+    events.push({ type: 'take', kind });
+    return false;
+  });
+}
+
+/** @param {number} speed in meters a second @returns {number} 0 up to the top speed, 1 at what the nitro makes of it */
+export const rush = (speed) => clamp((speed - PACE.top) / (PACE.nitro - PACE.top), 0, 1);

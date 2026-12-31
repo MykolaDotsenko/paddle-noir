@@ -308,3 +308,21 @@ test('the buttons ask, and show what is on', () => {
   switches.show();
   assert.equal(buttons.music.marks['aria-pressed'], 'true');
 });
+
+test('whatever a run brings is heard', () => {
+  const heard = [
+    [{ type: 'close', points: 150, side: 1 }, 'zip'], [{ type: 'thread', points: 300 }, 'zip'], [{ type: 'nitro', full: false }, 'nitro'], [{ type: 'nitro', full: true }, 'nitro'],
+    [{ type: 'filled', full: false }, 'ready'], [{ type: 'filled', full: true }, 'ready'], [{ type: 'take', kind: 'shield' }, 'ready'], [{ type: 'dare', seconds: 5 }, 'ready'],
+    [{ type: 'smash', id: 1, nitro: true }, 'crash'], [{ type: 'jump' }, 'spring'], [{ type: 'bounce', id: 1 }, 'spring'], [{ type: 'land', over: 2 }, 'landing'],
+    [{ type: 'gate', seconds: 20, leg: 'Rush hour' }, 'gate'], [{ type: 'start', leg: 'Downtown' }, 'gate'], [{ type: 'tick', left: 3 }, 'tick'], [{ type: 'tick', left: 1 }, 'tick'], [{ type: 'over', record: false }, 'over'],
+  ];
+
+  for (const [event, name] of heard) {
+    const { drive, once, run } = street();
+    drive.cars = [];
+    run(0.05);
+    const before = once(name).length;
+    run(0.05, CRUISE, 0, [event]);
+    assert.ok(once(name).length > before, `${event.type}: ${name}`);
+  }
+});

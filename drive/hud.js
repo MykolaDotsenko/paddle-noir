@@ -1,9 +1,9 @@
 import { write } from './panel.js';
-import { DARED, TURBO, worth } from './run.js';
+import { CLOCK, DARED, NITRO, worth } from './run.js';
 
 /**
  * What is written over the street of a run: the clock and the way to the next gate, the dare, the
- * points, the turbo's button, what has just gone well, and how it all came out.
+ * points, the nitro's button, what has just gone well, and how it all came out.
  *
  * @import { DriveEvent } from './rules.js'
  * @import { Dare, Run, RunEvent } from './run.js'
@@ -19,16 +19,17 @@ import { DARED, TURBO, worth } from './run.js';
 const DARES = Object.freeze({
   overtakes: (goal) => `overtake ${goal} cars`,
   closes: (goal) => `${goal} close calls, so leave the lane late`,
-  turbos: () => 'fire the turbo',
+  nitros: () => 'fire the nitro',
   threads: () => 'slip between two cars',
   clean: () => 'not one bump',
 });
 /** The same in short, for under the clock. @type {Readonly<Record<import('./run.js').DareKind, string>>} */
-const SHORT = Object.freeze({ overtakes: 'Overtake', closes: 'Close calls', turbos: 'Fire the turbo', threads: 'Slip between two', clean: 'Not one bump' });
+const SHORT = Object.freeze({ overtakes: 'Overtake', closes: 'Close calls', nitros: 'Fire the nitro', threads: 'Slip between two', clean: 'Not one bump' });
 /** How long a cheer stays, and for how long a lesser one may not take its place. */
 const CHEER = 1.3;
+const TAKEN = Object.freeze({ nitro: 'Nitro up!', shield: 'Shield!', time: `+${CLOCK} s` });
 const LOW = 10;
-/** The button takes the focus only once nobody can still be stamping on the turbo. */
+/** The button takes the focus only once nobody can still be stamping on the nitro. */
 const CALM = 0.9;
 
 /** @param {Dare} dare */
@@ -46,7 +47,7 @@ export class Hud {
     this.dare = find('dare');
     this.points = find('points');
     this.worth = find('worth');
-    this.turbo = /** @type {HTMLButtonElement} */ (find('turbo'));
+    this.nitro = /** @type {HTMLButtonElement} */ (find('nitro'));
     this.cheers = find('cheer');
     this.result = find('result');
     this.title = find('result-title');
@@ -62,8 +63,8 @@ export class Hud {
     this.warned = false;
 
     // At once under a finger; the click that follows it says nothing new, one from the keyboard does.
-    this.turbo.addEventListener('pointerdown', onFire);
-    this.turbo.addEventListener('click', (event) => event.detail === 0 && onFire());
+    this.nitro.addEventListener('pointerdown', onFire);
+    this.nitro.addEventListener('click', (event) => event.detail === 0 && onFire());
     this.again.addEventListener('click', onAgain);
     this.begin.addEventListener('click', onAgain);
     find('roam').addEventListener('click', onRoam);
@@ -110,8 +111,20 @@ export class Hud {
           this.warned = true;
           this.say('Change lanes to overtake', 3);
         }
-      } else if (event.type === 'turbo') {
-        this.cheer('Turbo!', 2, 'time');
+      } else if (event.type === 'nitro') {
+        this.cheer(event.full ? 'Overdrive!' : 'Nitro!', event.full ? 3 : 2, event.full ? 'good' : 'time');
+      } else if (event.type === 'filled' && event.full) {
+        this.say('Nitro full: fire it to smash through', 3);
+      } else if (event.type === 'take') {
+        this.cheer(TAKEN[event.kind], 2, 'time');
+      } else if (event.type === 'jump') {
+        this.cheer('Jump!', 2);
+      } else if (event.type === 'bounce') {
+        this.cheer('Bounce!', 3);
+      } else if (event.type === 'land' && event.over > 0) {
+        this.cheer(event.over === 1 ? 'Over the top!' : `Over ${event.over} cars!`, 3);
+      } else if (event.type === 'smash') {
+        this.cheer(event.nitro ? 'Smash!' : 'Shield saved you!', 3);
       } else if (event.type === 'over') {
         this.finish(run, event.record);
       }
@@ -132,7 +145,7 @@ export class Hud {
 
   /** @param {Run} run @param {number} seconds since the last time */
   update(run, seconds) {
-    const { state, clock, now, turbo, drive } = run;
+    const { state, clock, now, nitro, drive } = run;
     this.run.dataset.state = state;
     write(this.clock, clock > 0 && clock < LOW ? clock.toFixed(1) : String(Math.ceil(clock)));
     this.run.toggleAttribute('data-low', state === 'on' && clock < LOW);
@@ -148,10 +161,11 @@ export class Hud {
     write(this.worth, `×${worth(drive.streak)}`);
     this.worth.toggleAttribute('data-more', worth(drive.streak) > 1);
 
-    const burns = drive.turbo > 0;
-    this.turbo.style.setProperty('--full', (burns ? drive.turbo / TURBO.seconds : turbo).toFixed(3));
-    this.turbo.toggleAttribute('data-ready', !burns && turbo >= TURBO.least);
-    this.turbo.toggleAttribute('data-burns', burns);
+    const burns = drive.nitro > 0;
+    this.nitro.style.setProperty('--full', (burns ? drive.nitro / (drive.smashing ? NITRO.over : NITRO.seconds) : nitro).toFixed(3));
+    this.nitro.toggleAttribute('data-ready', !burns && nitro >= NITRO.least);
+    this.nitro.toggleAttribute('data-burns', burns);
+    this.nitro.toggleAttribute('data-full', nitro === 1 || drive.smashing);
 
     if (this.left > 0) {
       this.left -= seconds;

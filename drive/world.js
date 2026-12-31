@@ -201,7 +201,8 @@ function boxes(scene, materials) {
       settle(drive.distance);
       dashes.position.z = drive.distance % DASH.every;
 
-      own.position.set(drive.x, 0, 0);
+      own.position.set(drive.x, drive.up, 0);
+      own.rotation.x = drive.up > 0 ? drive.rise * 0.018 : 0;
       own.rotation.y = -Math.atan2(drive.drift, Math.max(9, drive.speed)) * 0.8;
 
       if (dark) {
@@ -226,7 +227,9 @@ function boxes(scene, materials) {
         }
 
         car.visible = drive.distance - z < TAIL && z - drive.distance < SIGHT + 10;
-        car.position.set(x, 0, drive.distance - z);
+        const over = one.flung?.roll ?? 0;
+        car.position.set(x + 0.6 * Math.sin(over), (one.flung?.up ?? 0) + 0.6 * (1 - Math.cos(over)), drive.distance - z);
+        car.rotation.z = over;
         car.rotation.y = turnOf(one);
       }
     },

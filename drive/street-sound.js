@@ -162,10 +162,19 @@ export class StreetSound {
     } else if (event.type === 'thread') {
       this.once('zip', 0.3, { right: -0.8 });
       this.once('zip', 0.3, { rate: 1.12, right: 0.8, after: 0.07 });
-    } else if (event.type === 'turbo') {
-      this.once('turbo', 0.42, { echo: 0.14 });
+    } else if (event.type === 'nitro') {
+      this.once('nitro', event.full ? 0.56 : 0.42, { rate: event.full ? 0.84 : 1, echo: 0.14 });
+    } else if (event.type === 'smash') {
+      this.once('crash', 0.5, { rate: 1.12 + this.random() * 0.12, echo: 0.3 });
+      this.once('zip', 0.2, { rate: 0.7, after: 0.05 });
+    } else if (event.type === 'jump' || event.type === 'bounce') {
+      this.once('spring', event.type === 'jump' ? 0.34 : 0.28, { rate: event.type === 'jump' ? 1 : 1.3, echo: 0.2 });
+    } else if (event.type === 'land') {
+      this.once('landing', 0.55, { echo: 0.12 });
+    } else if (event.type === 'take') {
+      this.once('ready', 0.24, { rate: { nitro: 1, shield: 0.8, time: 1.26 }[event.kind], echo: 0.15 });
     } else if (event.type === 'filled') {
-      this.once('ready', 0.16);
+      this.once('ready', 0.16, { rate: event.full ? 1.5 : 1 });
     } else if (event.type === 'gate' || event.type === 'start') {
       this.once('gate', event.type === 'gate' ? 0.36 : 0.24, { rate: event.type === 'gate' ? 1 : 0.75, echo: 0.2 });
     } else if (event.type === 'dare') {

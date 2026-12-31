@@ -219,7 +219,7 @@ export function rainyCity(scene, materials) {
         const other = at > 0 ? near[at - 1] : null;
 
         if (at === 0) {
-          wake.set(drive.x, SIZES.car.long * 0.4, drive.speed, 1);
+          wake.set(drive.x, SIZES.car.long * 0.4, drive.speed, drive.up > 0 ? 0 : 1);
         } else if (other) {
           wake.set(other.car.x, other.z + SIZES[other.car.kind].long * 0.4, other.car.speed + 6, Math.max(0, Math.min(1, (70 + other.z) / 20)));
         } else {

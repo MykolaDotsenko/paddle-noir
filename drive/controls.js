@@ -3,13 +3,15 @@ import { LAST_STAGE } from './stages.js';
 /**
  * The driver's hands: the arrows and WASD, a finger or the mouse on the road, and the digits
  * that change the stage of the picture. T opens the table of times, Q and M switch the sound and
- * the music, N puts on the next song. Space fires the turbo, Enter begins another run.
+ * the music, N puts on the next song. Space fires the nitro, Enter begins another run, G holds the
+ * throttle down by itself.
  *
- * On a phone one thumb does it all: a tap or a swipe changes lanes, holding the finger down is the
- * throttle, and pulling it down the brake.
+ * On a phone one thumb does it all, and the throttle holds itself: a tap or a swipe changes lanes,
+ * a swipe up fires the nitro, and pulling down brakes. A gamepad does as well.
  *
  * Keys are told by where they are, not by what they type, so they work in any keyboard layout.
  *
+ * @import { Gamepads } from './gamepad.js'
  * @import { Intent } from './rules.js'
  *
  * @typedef {object} Finger
@@ -19,23 +21,27 @@ import { LAST_STAGE } from './stages.js';
  * @property {number} startY
  * @property {number} at when it came down
  * @property {boolean} moved whether it is a drag by now
+ * @property {boolean} spent whether it has already changed a lane or fired the nitro
  */
 
 /** @type {Readonly<Record<string, 'left' | 'right' | 'faster' | 'brake' | 'fire'>>} */
 const KEYS = Object.freeze({
   ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', ArrowUp: 'faster', KeyW: 'faster', ArrowDown: 'brake', KeyS: 'brake', Space: 'fire', ShiftLeft: 'fire', ShiftRight: 'fire',
 });
-/** A finger that goes this far sideways, in CSS pixels, changes a lane; on, and it changes another. */
-const SWIPE = 38;
-/** Up or down by less than this does nothing; by this much more it is all the way. */
-const SLACK = 22;
-const PULL = 90;
-const TAP = Object.freeze({ far: 12, long: 280 });
+/** A finger that goes this far sideways, in CSS pixels, changes a lane; so much on, and it changes another. */
+const SWIPE = Object.freeze({ first: 24, next: 52 });
+/** This far up, and more so than sideways, fires the nitro. */
+const FLICK = 44;
+/** Down by less than this does nothing; by this much more it is all the way. */
+const SLACK = 18;
+const PULL = 60;
+/** A finger that has not moved farther than this is a tap: once it is lifted, or when it has stayed so long. */
+const TAP = Object.freeze({ far: 10, long: 150 });
 /** No more changes of lane than this wait their turn. */
 const MOST = 2;
-/** @typedef {'times' | 'sound' | 'music' | 'next' | 'again'} Wish */
+/** @typedef {'times' | 'sound' | 'music' | 'next' | 'again' | 'auto'} Wish */
 /** @type {Readonly<Record<string, Wish>>} */
-const WISHES = Object.freeze({ KeyT: 'times', KeyQ: 'sound', KeyM: 'music', KeyN: 'next', Enter: 'again' });
+const WISHES = Object.freeze({ KeyT: 'times', KeyQ: 'sound', KeyM: 'music', KeyN: 'next', Enter: 'again', KeyG: 'auto' });
 
 export class Controls {
   /**
@@ -44,8 +50,12 @@ export class Controls {
    * @param {HTMLElement} parts.road what a finger drives on
    * @param {(stage: number) => void} parts.onStage
    * @param {(wish: Wish) => void} [parts.onWish] what else the keys ask for
+   * @param {Pick<Gamepads, 'read'>} [parts.gamepads]
    */
-  constructor({ window, road, onStage, onWish }) {
+  constructor({ window, road, onStage, onWish, gamepads }) {
+    this.gamepads = gamepads;
+    /** Whether the throttle holds itself. */
+    this.auto = false;
     this.road = road;
     this.onStage = onStage;
     this.onWish = onWish;
@@ -69,16 +79,28 @@ export class Controls {
 
   /**
    * @param {number} [now] in milliseconds, by the clock events are stamped with
-   * @returns {Intent & { fire: boolean }} what is asked for now; each change of lane, and the turbo, is told once
+   * @returns {Intent & { fire: boolean }} what is asked for now; each change of lane, and the nitro, is told once
    */
   read(now = 0) {
+    if (this.finger && now - this.finger.at >= TAP.long) {
+      this.tap(this.finger);
+    }
+
+    const pad = this.gamepads?.read();
+
+    if (pad?.way) {
+      this.change(pad.way);
+    }
+
+    if (pad?.again) {
+      this.onWish?.('again');
+    }
+
     const holds = (/** @type {string} */ what) => [...this.held].some((code) => KEYS[code] === what);
     const keys = holds('brake') ? -1 : holds('faster') ? 1 : 0;
-    // A finger that stays is the throttle, but not before it can no longer be a tap.
-    const thumb = this.pull < 0 ? this.pull : this.finger && now - this.finger.at >= TAP.long ? 1 : this.pull;
-    const fire = this.fires;
+    const fire = this.fires || pad?.fire === true;
     this.fires = false;
-    return { throttle: keys === 0 ? thumb : keys, shift: this.shifts.shift() ?? 0, fire };
+    return { throttle: keys || pad?.throttle || this.pull || (this.auto ? 1 : 0), shift: this.shifts.shift() ?? 0, fire };
   }
 
   fire() {
@@ -139,6 +161,9 @@ export class Controls {
         this.change(KEYS[code] === 'left' ? -1 : 1);
       } else if (KEYS[code] === 'fire') {
         this.fire();
+      } else if (KEYS[code] === 'faster') {
+        // Whoever takes the throttle has it.
+        this.auto = false;
       }
     }
   }
@@ -149,7 +174,8 @@ export class Controls {
       return;
     }
 
-    this.finger = { id: pointerId, x: clientX, startX: clientX, startY: clientY, at: timeStamp, moved: false };
+    this.finger = { id: pointerId, x: clientX, startX: clientX, startY: clientY, at: timeStamp, moved: false, spent: false };
+    this.auto = true;
     this.road.setPointerCapture?.(pointerId);
   }
 
@@ -163,27 +189,38 @@ export class Controls {
 
     finger.moved ||= Math.hypot(clientX - finger.startX, clientY - finger.startY) > TAP.far;
 
-    if (Math.abs(clientX - finger.x) >= SWIPE) {
-      this.change(Math.sign(clientX - finger.x));
-      finger.x = clientX;
+    const [aside, up] = [clientX - finger.x, finger.startY - clientY];
+
+    if (Math.abs(aside) >= (finger.spent ? SWIPE.next : SWIPE.first) && Math.abs(aside) > Math.abs(up)) {
+      this.change(Math.sign(aside));
+      Object.assign(finger, { x: clientX, spent: true });
+    } else if (!finger.spent && up >= FLICK && up > Math.abs(aside)) {
+      this.fire();
+      finger.spent = true;
     }
 
-    const up = finger.startY - clientY;
-    this.pull = Math.sign(up) * Math.min(1, Math.max(0, Math.abs(up) - SLACK) / PULL);
+    this.pull = -Math.min(1, Math.max(0, -up - SLACK) / PULL);
+  }
+
+  /** A finger on one side of the road is a change of lane to that side. @param {Finger} finger */
+  tap(finger) {
+    if (!finger.moved && !finger.spent) {
+      const { left, width } = this.road.getBoundingClientRect();
+      this.change(finger.startX < left + width / 2 ? -1 : 1);
+      finger.spent = true;
+    }
   }
 
   /** @param {PointerEvent} event @param {boolean} done whether it was lifted, not taken away */
-  lift({ pointerId, clientX, timeStamp }, done) {
+  lift({ pointerId }, done) {
     const { finger } = this;
 
     if (finger?.id !== pointerId) {
       return;
     }
 
-    // A tap on one side of the road is a change of lane to that side.
-    if (done && !finger.moved && timeStamp - finger.at < TAP.long) {
-      const { left, width } = this.road.getBoundingClientRect();
-      this.change(clientX < left + width / 2 ? -1 : 1);
+    if (done) {
+      this.tap(finger);
     }
 
     this.finger = null;
