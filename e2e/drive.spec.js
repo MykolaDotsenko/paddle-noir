@@ -18,14 +18,14 @@ test('the arcade\'s menu leads to the street, and the street back', async ({ pag
   await page.addInitScript(() => window.localStorage.setItem('ping-pong-lab:preferences', '{"tutorialSeen":true}'));
   await page.goto('/');
   await page.getByRole('link', { name: 'Street' }).click();
-  await expect(street(page)).toHaveAttribute('data-stage', '0');
+  await expect(street(page)).toBeVisible();
   await page.getByRole('link', { name: 'Back to the arcade' }).click();
   await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible();
 });
 
 test('it drives by keys and by finger', async ({ page, hasTouch }) => {
   const errors = listen(page);
-  await page.goto('/drive/');
+  await page.goto('/drive/?stage=0');
   await expect(street(page)).toHaveAttribute('data-lane', '2');
   await page.keyboard.press('KeyA');
   await expect(street(page)).toHaveAttribute('data-lane', '1');
@@ -48,7 +48,7 @@ test('it drives by keys and by finger', async ({ page, hasTouch }) => {
 
 test('a reload keeps the stage', async ({ page }) => {
   const errors = listen(page);
-  await page.goto('/drive/');
+  await page.goto('/drive/?stage=0');
   await page.getByRole('button', { name: 'Stage 1' }).click();
   await expect(street(page)).toHaveAttribute('data-stage', '1', SLOWLY);
   await page.reload();
@@ -59,7 +59,7 @@ test('a reload keeps the stage', async ({ page }) => {
 
 test('the buttons change the stage too, back to stage 0 as well', async ({ page }) => {
   const errors = listen(page);
-  await page.goto('/drive/');
+  await page.goto('/drive/?stage=0');
 
   for (const stage of [1, 0]) {
     await page.getByRole('button', { name: `Stage ${stage}` }).click();
@@ -95,7 +95,7 @@ test('sound and music are heard after the first touch, and stay off once they ar
       }
     };
   });
-  await page.goto('/drive/');
+  await page.goto('/drive/?stage=0');
   const button = (name) => page.getByRole('button', { name, exact: true });
   const loud = () => page.evaluate(() => {
     const samples = new Float32Array(2048);
@@ -123,7 +123,7 @@ test('sound and music are heard after the first touch, and stay off once they ar
 
 test('without its sound the drive goes on', async ({ page }) => {
   await page.route('**/drive/band.js', (route) => route.fulfill({ contentType: 'text/javascript', body: 'export const Band = {{{' }));
-  await page.goto('/drive/');
+  await page.goto('/drive/?stage=0');
   await expect(page.locator('[data-tunes]')).toBeHidden();
   await page.keyboard.press('KeyA');
   await expect(street(page)).toHaveAttribute('data-lane', '1');
@@ -131,7 +131,7 @@ test('without its sound the drive goes on', async ({ page }) => {
 
 test('a stage whose file is broken falls back to stage 0', async ({ page }) => {
   await page.route('**/drive/city.js', (route) => route.fulfill({ contentType: 'text/javascript', body: 'export const city = {{{' }));
-  await page.goto('/drive/');
+  await page.goto('/drive/?stage=0');
   await page.keyboard.press('Digit1');
   await expect(news(page)).toContainText('Stage 1 failed');
   await expect(street(page)).toHaveAttribute('data-stage', '0');
@@ -151,7 +151,7 @@ test.describe('the stages that take long to draw', () => {
   for (const [stage, few] of Object.entries(calls)) {
     test(`its digit brings up stage ${stage}`, async ({ page }) => {
       const errors = listen(page);
-      await page.goto('/drive/');
+      await page.goto('/drive/?stage=0');
       await page.keyboard.press(`Digit${stage}`);
       await expect(street(page)).toHaveAttribute('data-stage', stage, SLOWLY);
       await expect(news(page)).toContainText(`Stage ${stage}`);
@@ -159,6 +159,31 @@ test.describe('the stages that take long to draw', () => {
       expect(errors).toEqual([]);
     });
   }
+
+  test('the street opens with its best stage when none is asked for', async ({ page }) => {
+    const errors = listen(page);
+    // Held back, so that what is shown meanwhile can be seen.
+    let go;
+    const held = new Promise((resolve) => { go = resolve; });
+    await page.route('**/drive/film.js', async (route) => {
+      await held;
+      await route.continue();
+    });
+    await page.goto('/drive/index.html');
+    await expect(news(page)).toContainText('Loading');
+    await expect(street(page)).toHaveAttribute('data-veiled');
+    go();
+    await expect(street(page)).toHaveAttribute('data-stage', '6', SLOWLY);
+    await expect(street(page)).not.toHaveAttribute('data-veiled', /.*/, SLOWLY);
+    expect(errors).toEqual([]);
+  });
+
+  test('where the best stage fails, the next best opens in its place', async ({ page }) => {
+    await page.route('**/drive/film.js', (route) => route.fulfill({ contentType: 'text/javascript', body: 'export const film = {{{' }));
+    await page.goto('/drive/');
+    await expect(street(page)).toHaveAttribute('data-stage', '3', SLOWLY);
+    await expect(street(page)).not.toHaveAttribute('data-veiled', /.*/, SLOWLY);
+  });
 
   test('the table of times opens with T and closes with a tap on the draw calls', async ({ page }) => {
     const errors = listen(page);
@@ -192,7 +217,7 @@ test.describe('the stages that take long to draw', () => {
 
   test('a texture that does not load falls back to stage 0', async ({ page }) => {
     await page.route('**/textures/brick-relief.jpg', (route) => route.abort());
-    await page.goto('/drive/');
+    await page.goto('/drive/?stage=0');
     await page.keyboard.press('Digit2');
     await expect(news(page)).toContainText('Stage 2 failed', SLOWLY);
     await expect(street(page)).toHaveAttribute('data-stage', '0');
@@ -203,7 +228,7 @@ test.describe('the stages that take long to draw', () => {
       const body = await (await route.fetch()).text();
       await route.fulfill({ contentType: 'text/javascript', body: body.replace('void make(vec3 paint) {', 'void make(vec3 paint) { nonsense') });
     });
-    await page.goto('/drive/');
+    await page.goto('/drive/?stage=0');
     await expect(street(page)).toHaveAttribute('data-stage', '0');
     await page.keyboard.press('Digit2');
     await expect(news(page)).toContainText('Stage 2 failed', SLOWLY);

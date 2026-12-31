@@ -365,12 +365,15 @@ Bricks was tuned with the same bots, steering for whichever ball will land first
 | `stopwatch.js`, `times.js` | what each pass of a frame takes, and the table that shows it |
 | `screen.js` | a shader run over a whole picture |
 | `pace.js` | what a slow device gives up, and when |
+| `opening.js` | which stage the street opens with on this device |
 | `stages.js`, `picture.js` | which step of each table a stage takes, and the scene put together from them |
 | `panel.js`, `main.js` | the dials and buttons over the street, and the composition root |
 
 The graphics grow in stages, 0 to 6. `world.js`, `materials.js`, `light.js` and `post.js` each end in a table of steps, such as `LIGHT_STEPS = { 0: daylight }`. To add to stage 3, write a function and put it in the table of the file it belongs to under `3`; a file with no step of its own at a stage keeps its last one before it. The rules know nothing of stages, so the street plays the same at each.
 
 Stage 0 always works. Every table has a step 0 that leans on no other. `Picture` takes a stage down whole before it puts up the next and sets the renderer back; a stage that throws while it is built or drawn, or whose shader does not compile, gives way to stage 0 within the same frame, and the panel says so. A step with a file of its own is put in its table through `later(() => import(...))`: the file is fetched when a stage first asks for it, and if it does not load, or not even parse, that too only costs the stage. Stage 0 itself needs none of them.
+
+A page opened without `?stage=` takes stage 6 by itself. Until it is up the road stays veiled and the drive waits, ten seconds at most. Should it fail, the page goes on to half its number, 3, 1 and 0; only a stage the player picked falls straight to 0. A phone short of memory takes the whole page down and no code hears of it, so `Opening` writes down the stage it is about to try and crosses it out after `HELD` seconds or as the player leaves. If it is still written there at the next visit, a lower stage opens from then on, until a higher one has held.
 
 Stage 1 is a city. `planCity` lays out eight blocks of 100 meters, six houses to a side and a crossing, from a seed of its own to each block, so a change to one leaves the others alone. It knows nothing of three.js. `city.js` turns each block's parts into ready lists of matrices and colors, one to a kind, and keeps the four blocks between the camera and the haze in one `InstancedMesh` to a kind. As the player passes into the next block the lists are copied over again, well under a millisecond once in 100 meters, and nothing else is done to the city as it goes by. The words of a block are glued into one mesh. That is about 30 draw calls, which the panel shows, for some 7,500 parts. Each kind of part has a material of its own name, for later stages to change.
 

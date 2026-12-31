@@ -144,6 +144,7 @@ const requiredFiles = [
   'drive/photo-materials.js',
   'drive/daylight.js',
   'drive/corners.js',
+  'drive/opening.js',
   'drive/pace.js',
   'drive/screen.js',
   'drive/mirror.js',
