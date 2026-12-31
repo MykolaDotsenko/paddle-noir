@@ -1,4 +1,4 @@
-import { Color, MeshLambertMaterial, Texture } from 'three';
+import { Color, Material, MeshLambertMaterial, Texture } from 'three';
 
 import { PAINTS } from './rules.js';
 import { later, stepFor } from './stages.js';
@@ -7,17 +7,20 @@ import { later, stepFor } from './stages.js';
  * What everything on the street is made of, by name. The world asks for a material and never
  * makes one, so a later stage can change what a car's paint is without touching the car.
  *
- * @import { Material } from 'three'
  * @import { PartKind } from './city-plan.js'
+ * @import { Wet } from './wet.js'
  *
  * @typedef {object} Host what the makers of a stage need of the browser
  * @property {(width: number, height: number) => HTMLCanvasElement} canvas
+ * @property {(url: string) => Promise<CanvasImageSource>} image a picture, fetched and ready to use
  *
  * @typedef {Record<PartKind | 'signs' | 'carPaint' | 'carGlass' | 'carDark' | 'carLamp', Material>} CityMaterials
  *   White, all but the signs: each part of the city brings its own color.
  *
  * @typedef {'road' | 'line' | 'walk' | 'kerb' | 'ground' | 'own' | 'glass' | 'wheel' | 'brake' | 'lamp'} MaterialName
- * @typedef {Record<MaterialName, Material> & { houses: Material[], paints: Material[], city?: CityMaterials }} Materials
+ * @typedef {Record<MaterialName, Material> & { houses: Material[], paints: Material[], city?: CityMaterials, along?: { value: number }, textures?: Texture[], wet?: Wet }} Materials
+ *   `along` is how far round the ring of blocks the street has come, for patterns laid by the meter:
+ *   the world sets it. `textures` are what several materials share. `wet` is what the street mirrors, once it does.
  */
 
 const HOUSES = Object.freeze([0xb9a48c, 0x9c8f86, 0xc4b7a2, 0x8d99a6, 0xa9776a]);
@@ -43,10 +46,21 @@ export function plain() {
   };
 }
 
+/** The photographs, and what is made with them. @param {Host} host */
+const photos = (host) => Promise.all([import('./photo-materials.js'), import('./photos.js').then(({ loadPhotos }) => loadPhotos(host))]);
+
 /** @type {Readonly<Record<number, (host: Host) => Materials>>} */
 export const MATERIAL_STEPS = Object.freeze({
   0: plain,
   1: later(async () => (await import('./city-materials.js')).matte),
+  2: later(async (/** @type {Host} */ host) => {
+    const [{ photographed }, images] = await photos(host);
+    return (/** @type {Host} */ browser) => photographed(browser, images);
+  }),
+  3: later(async (/** @type {Host} */ host) => {
+    const [{ rainedOn }, images] = await photos(host);
+    return (/** @type {Host} */ browser) => rainedOn(browser, images);
+  }),
 });
 
 /** @param {number} stage @param {Host} host @returns {Materials} */
@@ -54,9 +68,14 @@ export const createMaterials = (stage, host) => stepFor(MATERIAL_STEPS, stage)(h
 
 /** @param {Materials} materials */
 export function disposeMaterials(materials) {
-  const { city, ...rest } = materials;
+  const { city, textures = [], ...rest } = materials;
+  textures.forEach((texture) => texture.dispose());
 
   for (const material of [...Object.values(rest).flat(), ...Object.values(city ?? {})]) {
+    if (!(material instanceof Material)) {
+      continue;
+    }
+
     // A picture belongs to the material that wears it.
     if ('map' in material && material.map instanceof Texture) {
       material.map.dispose();

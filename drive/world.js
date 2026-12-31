@@ -15,6 +15,7 @@ import { later, stepFor } from './stages.js';
  *
  * @typedef {object} World
  * @property {(drive: Drive, braking: boolean) => void} update
+ * @property {(out: 'road' | 'car' | null) => void} [leave] draws from now on without the road itself, or without the player's car and what is too small to be missed in its paint; null for everything
  * @property {() => void} dispose
  *
  * @typedef {{ mesh: Mesh, number: number }} House
@@ -224,6 +225,7 @@ function boxes(scene, materials) {
 export const WORLD_STEPS = Object.freeze({
   0: boxes,
   1: later(async () => (await import('./city.js')).city),
+  2: later(async () => (await import('./city.js')).deepCity),
 });
 
 /** @param {number} stage @param {Scene} scene @param {Materials} materials @returns {World} */

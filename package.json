@@ -1,6 +1,6 @@
 {
   "name": "ping-pong-js-game",
-  "version": "3.28.1",
+  "version": "3.30.0",
   "private": true,
   "license": "MIT",
   "type": "module",

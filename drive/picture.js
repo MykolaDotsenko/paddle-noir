@@ -3,6 +3,7 @@ import { NoToneMapping, PCFShadowMap, PerspectiveCamera, Scene } from 'three';
 import { createLight, LIGHT_STEPS } from './light.js';
 import { createMaterials, disposeMaterials, MATERIAL_STEPS } from './materials.js';
 import { createPost, POST_STEPS } from './post.js';
+import { EASES } from './pace.js';
 import { ready } from './stages.js';
 import { createWorld, WORLD_STEPS } from './world.js';
 
@@ -15,6 +16,7 @@ import { createWorld, WORLD_STEPS } from './world.js';
  * @import { Light } from './light.js'
  * @import { Host, Materials } from './materials.js'
  * @import { Post } from './post.js'
+ * @import { Ease } from './pace.js'
  * @import { Drive } from './rules.js'
  * @import { World } from './world.js'
  *
@@ -45,6 +47,8 @@ export class Picture {
     this.wanted = 0;
     this.camera = new PerspectiveCamera(55, 1, 0.5, 600);
     this.size = { width: 1, height: 1, ratio: 1 };
+    /** What it gives up to keep pace. @type {Ease} */
+    this.eased = EASES[0];
     /** @type {Built | null} */
     this.built = null;
     this.eyeX = 0;
@@ -72,7 +76,7 @@ export class Picture {
     this.wanted = stage;
 
     try {
-      await this.load(TABLES, stage);
+      await this.load(TABLES, stage, this.host);
     } catch (error) {
       if (this.wanted === stage) {
         this.show(0);
@@ -112,8 +116,9 @@ export class Picture {
     parts.materials = makers.createMaterials(stage, this.host);
     parts.light = makers.createLight(stage, scene, renderer);
     parts.world = makers.createWorld(stage, scene, parts.materials);
-    parts.post = makers.createPost(stage, { renderer, scene, camera });
-    parts.post.resize(size.width, size.height, size.ratio);
+    parts.post = makers.createPost(stage, { renderer, scene, camera, materials: parts.materials, world: parts.world });
+    this.eased = EASES[0];
+    this.resize(size.width, size.height, size.ratio);
   }
 
   /** Lets go of the stage that is up, and puts the renderer back as stage 0 expects it. */
@@ -133,6 +138,7 @@ export class Picture {
     renderer.toneMapping = NoToneMapping;
     renderer.toneMappingExposure = 1;
     renderer.shadowMap.enabled = false;
+    renderer.shadowMap.autoUpdate = true;
     renderer.shadowMap.type = PCFShadowMap;
     renderer.autoClear = true;
   }
@@ -140,12 +146,20 @@ export class Picture {
   /** @param {number} width @param {number} height @param {number} ratio device pixels to a CSS pixel */
   resize(width, height, ratio) {
     this.size = { width, height, ratio };
-    this.renderer.setPixelRatio(ratio);
+    const drawn = ratio * this.eased.sharp;
+    this.renderer.setPixelRatio(drawn);
     this.renderer.setSize(width, height, false);
     this.camera.aspect = width / height;
     this.camera.fov = width < height ? 68 : 55;
     this.camera.updateProjectionMatrix();
-    this.built?.post.resize(width, height, ratio);
+    this.built?.post?.resize(width, height, drawn);
+  }
+
+  /** @param {Ease} eased what to draw by from now on, until another stage */
+  ease(eased) {
+    this.eased = eased;
+    this.built?.post.ease?.(eased.spare);
+    this.resize(this.size.width, this.size.height, this.size.ratio);
   }
 
   /** @param {Drive} drive @param {boolean} braking @param {number} seconds since the last frame */
@@ -177,8 +191,9 @@ export class Picture {
 
     const { info } = this.renderer;
     info.reset();
+    built?.light.update?.(drive);
     built?.world.update(drive, braking);
-    built?.post.render(seconds);
+    built?.post.render(seconds, drive);
     this.cost = { calls: info.render.calls, triangles: info.render.triangles };
   }
 }

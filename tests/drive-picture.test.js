@@ -12,15 +12,15 @@ import { createWorld, WORLD_STEPS } from '../drive/world.js';
 import { fakeHost } from './support/drive-host.js';
 
 const MAKERS = { createMaterials, createLight, createWorld, createPost };
-/** With the world and materials of stage 0 at every stage: nothing to load. */
-const PLAIN = { ...MAKERS, createMaterials: () => createMaterials(0), createWorld: (_, ...rest) => createWorld(0, ...rest) };
+/** With the world, the materials and the post-processing of stage 0 at every stage: nothing to load. */
+const PLAIN = { ...MAKERS, createMaterials: () => createMaterials(0), createWorld: (_, ...rest) => createWorld(0, ...rest), createPost: (_, view) => createPost(0, view) };
 
 function fakeRenderer() {
   return {
-    debug: {}, shadowMap: {}, drawn: 0, info: { render: { calls: 0, triangles: 0 }, reset() { this.render.calls = 0; } }, toneMapping: 'something', sizes: [],
+    debug: {}, shadowMap: {}, drawn: 0, info: { render: { calls: 0, triangles: 0 }, reset() { this.render.calls = 0; } }, toneMapping: 'something', sizes: [], ratios: [],
     render() { this.drawn += 1; this.info.render.calls += 1; },
     setRenderTarget() {},
-    setPixelRatio() {},
+    setPixelRatio(ratio) { this.ratios.push(ratio); },
     setSize(...size) { this.sizes.push(size); },
   };
 }
@@ -55,10 +55,10 @@ test('every stage can be shown and drawn, in any order', async () => {
     await picture.choose(stage);
     picture.draw(drive, false, 1 / 60);
     assert.equal(picture.stage, stage);
-    assert.equal(picture.cost.calls, 1, 'counted anew each frame');
+    assert.equal(picture.cost.calls, [1, 1, 4][stage] ?? 8, 'counted anew each frame, the passes over the picture too');
   }
 
-  assert.equal(renderer.drawn, STAGES.length * 2);
+  assert.equal(renderer.drawn, 2 * (2 + 4 + 8 * 4));
   assert.deepEqual(failures, []);
 });
 
@@ -141,6 +141,22 @@ test('stage 0 has nothing to give way to, so its failure is told', () => {
 test('a shader that does not compile counts as a failure', () => {
   const { renderer } = setUp();
   assert.throws(() => renderer.debug.onShaderError({ getShaderInfoLog: (shader) => shader }, null, '', 'line 3: no'), /line 3: no/);
+});
+
+test('what a slow device gives up comes back with the next stage', async () => {
+  const { picture, renderer, drive } = setUp(MAKERS, ready);
+  await picture.choose(2);
+  const calls = () => { picture.draw(drive, false, 0); return picture.cost.calls; };
+  assert.equal(calls(), 4);
+  picture.ease({ sharp: 0.5, spare: true });
+  assert.equal(calls(), 2, 'the corners are left out');
+  assert.equal(renderer.ratios.at(-1), 1);
+  picture.resize(390, 844, 2);
+  assert.equal(renderer.ratios.at(-1), 1, 'a turned phone does not bring it back');
+  picture.show(1);
+  assert.equal(renderer.ratios.at(-1), 2);
+  picture.ease({ sharp: 0.75, spare: false });
+  assert.equal(renderer.ratios.at(-1), 1.5);
 });
 
 test('the camera stands behind and above the car, and farther back on a tall screen', () => {

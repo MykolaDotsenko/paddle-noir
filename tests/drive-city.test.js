@@ -207,9 +207,11 @@ test('cars are drawn with the rest, and the player\'s brake lights light up', ()
   assert.ok(paint.count < many);
 
   const brakes = scene.children.find((mesh) => mesh.material === materials.city.carLamp);
-  const dark = brakes.instanceColor.array[0];
+  // The player's car comes last.
+  const last = () => brakes.instanceColor.array[(brakes.count - 1) * 3];
+  const dark = last();
   at(0, true);
-  assert.ok(brakes.instanceColor.array[0] > dark * 2);
+  assert.ok(last() > dark * 2);
 });
 
 test('the city needs materials of its own, and lets go of all it made', () => {

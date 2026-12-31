@@ -20,7 +20,7 @@ export function matte(host) {
     ...plain(),
     city: {
       brick: white(), plaster: white(), panel: white(), office: white(), trim: white(), glass: white(), shop: white(), metal: white(),
-      awning: white(), landing: white(), flight: white(), wire: white(), road: white(), walk: white(),
+      awning: white(), sash: white(), landing: white(), flight: white(), wire: white(), road: white(), walk: white(),
       cooler: pieced(), tank: pieced(), antenna: pieced(), lamp: pieced(), signal: pieced(), bridge: pieced(),
       line: new MeshLambertMaterial({ color: new Color(0xe9e6da) }),
       signs,
