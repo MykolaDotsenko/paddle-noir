@@ -91,7 +91,12 @@ export default [
   {
     // Only the composition root touches browser globals; adapters receive them injected.
     files: ['script.js', 'drive/main.js'],
-    languageOptions: { globals: { ...browserGlobals, URL: 'readonly', console: 'readonly' } },
+    languageOptions: { globals: { ...browserGlobals, URL: 'readonly', console: 'readonly', Image: 'readonly' } },
+  },
+  {
+    // Where the textures lie, from the module's own address.
+    files: ['drive/photos.js'],
+    languageOptions: { globals: { URL: 'readonly' } },
   },
   {
     // The city comes out of its seed the same every time.

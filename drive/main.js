@@ -1,6 +1,7 @@
 import { WebGLRenderer } from 'three';
 
 import { Controls } from './controls.js';
+import { Pace } from './pace.js';
 import { Panel } from './panel.js';
 import { Picture, TABLES } from './picture.js';
 import { advance, createDrive } from './rules.js';
@@ -13,6 +14,9 @@ const panel = new Panel(document, TABLES, choose);
 const controls = new Controls({ window, road: canvas, onStage: choose });
 const drive = createDrive(Math.random);
 const picture = start();
+const pace = new Pace();
+/** `?quality=full` keeps every pixel however slow it gets, for pictures of the game. */
+const full = new URL(window.location.href).searchParams.get('quality') === 'full';
 
 /** @returns {Picture | null} null where the browser has no WebGL */
 function start() {
@@ -20,6 +24,12 @@ function start() {
     const renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     const host = {
       canvas: (/** @type {number} */ width, /** @type {number} */ height) => Object.assign(document.createElement('canvas'), { width, height }),
+      async image(/** @type {string} */ url) {
+        const image = new Image();
+        image.src = url;
+        await image.decode();
+        return image;
+      },
     };
     const made = new Picture(renderer, host, (stage, error) => {
       console.error(`Stage ${stage} failed`, error);
@@ -47,7 +57,11 @@ function settle() {
 
 /** @param {number} stage */
 async function choose(stage) {
+  // The textures of a stage may take a while over a slow line; the drive goes on meanwhile.
+  const wait = window.setTimeout(() => panel.say(`Loading stage ${stage}…`, 60), 300);
   await picture?.choose(stage);
+  window.clearTimeout(wait);
+  pace.reset();
 
   if (picture?.stage === stage && picture.wanted === stage) {
     settle();
@@ -78,9 +92,15 @@ if (picture) {
   let last = 0;
   picture.renderer.setAnimationLoop((now) => {
     // After a pause, such as another tab, the drive goes on from where it was.
-    const seconds = last === 0 ? 0 : Math.min(0.1, (now - last) / 1000);
+    const took = last === 0 ? 0 : now - last;
+    const seconds = Math.min(0.1, took / 1000);
     last = now;
     const intent = controls.read();
+    const eased = full ? null : pace.tell(took);
+
+    if (eased) {
+      picture.ease(eased);
+    }
 
     for (const event of advance(drive, seconds, intent)) {
       if (event.type === 'bump') {

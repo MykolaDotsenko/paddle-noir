@@ -1,4 +1,4 @@
-import { stepFor } from './stages.js';
+import { later, stepFor } from './stages.js';
 
 /**
  * What happens to the picture between the scene and the screen.
@@ -13,6 +13,7 @@ import { stepFor } from './stages.js';
  * @typedef {object} Post
  * @property {(seconds: number) => void} render
  * @property {(width: number, height: number, ratio: number) => void} resize
+ * @property {(spare: boolean) => void} [ease] whether to leave out what a slow device can do without
  * @property {() => void} dispose
  */
 
@@ -24,7 +25,10 @@ const straight = ({ renderer, scene, camera }) => ({
 });
 
 /** @type {Readonly<Record<number, (view: View) => Post>>} */
-export const POST_STEPS = Object.freeze({ 0: straight });
+export const POST_STEPS = Object.freeze({
+  0: straight,
+  2: later(async () => (await import('./corners.js')).corners),
+});
 
 /** @param {number} stage @param {View} view @returns {Post} */
 export const createPost = (stage, view) => stepFor(POST_STEPS, stage)(view);

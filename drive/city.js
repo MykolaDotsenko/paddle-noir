@@ -1,4 +1,4 @@
-import { BoxGeometry, BufferAttribute, BufferGeometry, Color, InstancedMesh, Matrix4, Mesh, Quaternion, Vector3 } from 'three';
+import { BoxGeometry, BufferAttribute, BufferGeometry, Color, InstancedBufferAttribute, InstancedMesh, Matrix4, Mesh, Quaternion, Vector3 } from 'three';
 
 import { BLOCK, BLOCKS, PART_KINDS, planCity } from './city-plan.js';
 import { TRAFFIC } from './materials.js';
@@ -28,6 +28,8 @@ import { carParts, reaches } from './world.js';
 const SEEN = 4;
 /** @type {Partial<Record<PartKind, () => BufferGeometry>>} */
 const MADE = { landing: shapes.landing, flight: shapes.flight, cooler: shapes.cooler, tank: shapes.tank, antenna: shapes.antenna, lamp: shapes.lamp, signal: shapes.signal, awning: shapes.awning, wire: shapes.wire, bridge: shapes.bridge };
+/** What throws no shadow worth its price: it lies flat, or it is part of a wall that throws one. @type {ReadonlySet<PartKind>} */
+const SHADOWLESS = new Set(/** @type {PartKind[]} */ (['glass', 'shop', 'sash', 'road', 'walk', 'line']));
 const UP = new Vector3(0, 1, 0);
 
 /** @param {Part[]} parts @returns {Row} */
@@ -83,12 +85,14 @@ const inRing = (number) => ((number % BLOCKS) + BLOCKS) % BLOCKS;
 
 /** One kind of part, over all the blocks in sight. */
 class Rows {
-  /** @param {Row[]} rows by block @param {BufferGeometry} geometry @param {Material} material */
-  constructor(rows, geometry, material) {
+  /** @param {Row[]} rows by block @param {BufferGeometry} geometry @param {Material} material @param {boolean} shadows whether it throws them */
+  constructor(rows, geometry, material, shadows) {
     this.rows = rows;
     const most = Math.max(...rows.map((_, first) => Array.from({ length: SEEN }, (__, at) => rows[inRing(first + at)].count).reduce((sum, count) => sum + count)));
     this.mesh = new InstancedMesh(geometry, material, most);
     this.mesh.setColorAt(0, new Color());
+    this.mesh.castShadow = shadows;
+    this.mesh.receiveShadow = true;
     // It is as long as the street: there is nothing to gain from asking whether it is in view.
     this.mesh.frustumCulled = false;
   }
@@ -124,14 +128,16 @@ class Cars {
   /** @param {BufferGeometry} box @param {CityMaterials} city @param {number} most */
   constructor(box, city, most) {
     this.shapes = { car: carParts('car'), van: carParts('van') };
-    /** @type {Record<CarRole, InstancedMesh>} */
-    this.meshes = {
-      paint: new InstancedMesh(box, city.carPaint, most * 4),
-      glass: new InstancedMesh(box, city.carGlass, most * 4),
-      dark: new InstancedMesh(box, city.carDark, most * 4),
-      brake: new InstancedMesh(box, city.carLamp, most * 4),
-      lamp: new InstancedMesh(box, city.carLamp, most * 4),
+    const row = (/** @type {Material} */ material) => {
+      // Where in the body each part is, so that what is on it stays there as the car moves.
+      const shape = box.clone();
+      shape.setAttribute('bodyAt', new InstancedBufferAttribute(new Float32Array(most * 12), 3));
+      shape.setAttribute('bodySize', new InstancedBufferAttribute(new Float32Array(most * 12), 3));
+      shape.setAttribute('bodySeed', new InstancedBufferAttribute(new Float32Array(most * 4), 1));
+      return new InstancedMesh(shape, material, most * 4);
     };
+    /** @type {Record<CarRole, InstancedMesh>} */
+    this.meshes = { paint: row(city.carPaint), glass: row(city.carGlass), dark: row(city.carDark), brake: row(city.carLamp), lamp: row(city.carLamp) };
     this.colors = { glass: new Color(0x1d2733), dark: new Color(0x17181b), brake: new Color(0x8f1512), lit: new Color(0xff3b2a), lamp: new Color(0xf4eeda) };
     this.paints = TRAFFIC.map((color) => new Color(color));
     this.own = new Color(0xe23b2e);
@@ -143,6 +149,8 @@ class Cars {
 
     for (const mesh of Object.values(this.meshes)) {
       mesh.frustumCulled = false;
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
     }
   }
 
@@ -152,8 +160,8 @@ class Cars {
     }
   }
 
-  /** @param {CarKind} kind @param {number} x @param {number} z @param {number} turn @param {Color} paint @param {boolean} braking */
-  add(kind, x, z, turn, paint, braking) {
+  /** @param {CarKind} kind @param {number} x @param {number} z @param {number} turn @param {Color} paint @param {boolean} braking @param {number} seed which marks it bears */
+  add(kind, x, z, turn, paint, braking, seed) {
     this.whole.compose(this.at.set(x, 0, z), this.turned.setFromAxisAngle(UP, turn), this.size.set(1, 1, 1));
     this.turned.identity();
 
@@ -162,6 +170,10 @@ class Cars {
       this.part.compose(this.at.set(...at), this.turned, this.size.set(...size)).premultiply(this.whole);
       mesh.setMatrixAt(mesh.count, this.part);
       mesh.setColorAt(mesh.count, role === 'paint' ? paint : role === 'brake' && braking ? this.colors.lit : this.colors[role]);
+      const { bodyAt, bodySize, bodySeed } = mesh.geometry.attributes;
+      bodyAt.setXYZ(mesh.count, ...at);
+      bodySize.setXYZ(mesh.count, ...size);
+      bodySeed.setX(mesh.count, seed);
       mesh.count += 1;
     }
   }
@@ -174,23 +186,34 @@ class Cars {
       if (mesh.instanceColor) {
         mesh.instanceColor.needsUpdate = true;
       }
+
+      for (const name of ['bodyAt', 'bodySize', 'bodySeed']) {
+        mesh.geometry.attributes[name].needsUpdate = true;
+      }
     }
   }
 }
 
+/** Stage 1: windows are panes on the wall. @param {Scene} scene @param {Materials} materials @returns {World} */
+export const city = (scene, materials) => build(scene, materials, PART_KINDS);
+
+/** Stage 2: windows have a depth, which their glass shows, with their bars in it and not before it. @param {Scene} scene @param {Materials} materials @returns {World} */
+export const deepCity = (scene, materials) => build(scene, materials, PART_KINDS.filter((kind) => kind !== 'sash'));
+
 /**
  * @param {Scene} scene
  * @param {Materials} materials
+ * @param {readonly PartKind[]} kinds what of the plan to put up
  * @returns {World}
  */
-export function city(scene, { city: wear, ground }) {
+function build(scene, { city: wear, ground, along }, kinds) {
   if (!wear) {
     throw new Error('The city has nothing to be made of');
   }
 
   const plan = planCity();
   const box = new BoxGeometry(1, 1, 1);
-  const rows = PART_KINDS.map((kind) => new Rows(plan.map(({ parts }) => rowOf(parts[kind])), MADE[kind]?.() ?? box, wear[kind]));
+  const rows = kinds.map((kind) => new Rows(plan.map(({ parts }) => rowOf(parts[kind])), MADE[kind]?.() ?? box, wear[kind], !SHADOWLESS.has(kind)));
   const cells = layOut();
   const boards = plan.map(({ signs }) => new Mesh(signsOf(signs, cells), wear.signs));
   const cars = new Cars(box, wear, 16);
@@ -207,6 +230,11 @@ export function city(scene, { city: wear, ground }) {
       if (now !== first) {
         first = now;
         rows.forEach((row) => row.fill(first));
+
+        if (along) {
+          along.value = inRing(first) * BLOCK;
+        }
+
         boards.forEach((board) => {
           board.visible = false;
         });
@@ -225,11 +253,11 @@ export function city(scene, { city: wear, ground }) {
       }
 
       cars.begin();
-      cars.add('car', drive.x, 0, -Math.atan2(drive.drift, Math.max(9, drive.speed)) * 0.8, cars.own, braking);
+      cars.add('car', drive.x, 0, -Math.atan2(drive.drift, Math.max(9, drive.speed)) * 0.8, cars.own, braking, 0.37);
 
-      for (const { kind, paint, lane, z } of drive.cars) {
+      for (const { id, kind, paint, lane, z } of drive.cars) {
         if (drive.distance - z < reaches.behind && z - drive.distance < reaches.ahead) {
-          cars.add(kind, laneX(lane), drive.distance - z, 0, cars.paints[paint], false);
+          cars.add(kind, laneX(lane), drive.distance - z, 0, cars.paints[paint], false, id * 1.31 + paint);
         }
       }
 
@@ -242,7 +270,10 @@ export function city(scene, { city: wear, ground }) {
       }
 
       boards.forEach((board) => board.geometry.dispose());
-      Object.values(cars.meshes).forEach((mesh) => mesh.dispose());
+      Object.values(cars.meshes).forEach((mesh) => {
+        mesh.geometry.dispose();
+        mesh.dispose();
+      });
       box.dispose();
     },
   };

@@ -15,8 +15,8 @@ export const STAGES = Object.freeze(Array.from({ length: LAST_STAGE + 1 }, (_, s
  * the file not load, or not even parse, only the stages that need it are lost.
  *
  * @template {(...args: any[]) => any} Step
- * @param {() => Promise<Step>} fetch
- * @returns {Step & { load: () => Promise<void> }}
+ * @param {(host: any) => Promise<Step>} fetch given whatever `ready` was
+ * @returns {Step & { load: (host?: unknown) => Promise<void> }}
  */
 export function later(fetch) {
   /** @type {Step | null} */
@@ -28,10 +28,10 @@ export function later(fetch) {
 
     return made(...args);
   };
-  const load = async () => {
-    made ??= await fetch();
+  const load = async (/** @type {unknown} */ host) => {
+    made ??= await fetch(host);
   };
-  return /** @type {Step & { load: () => Promise<void> }} */ (Object.assign(step, { load }));
+  return /** @type {Step & { load: (host?: unknown) => Promise<void> }} */ (Object.assign(step, { load }));
 }
 
 /**
@@ -39,9 +39,10 @@ export function later(fetch) {
  *
  * @param {readonly Readonly<Record<number, unknown>>[]} tables
  * @param {number} stage
+ * @param {unknown} [host] what the steps need of the browser to fetch what is theirs
  */
-export async function ready(tables, stage) {
-  await Promise.all(tables.map((steps) => /** @type {{ load?: () => Promise<void> }} */ (stepFor(steps, stage)).load?.()));
+export async function ready(tables, stage, host) {
+  await Promise.all(tables.map((steps) => /** @type {{ load?: (host: unknown) => Promise<void> }} */ (stepFor(steps, stage)).load?.(host)));
 }
 
 /**

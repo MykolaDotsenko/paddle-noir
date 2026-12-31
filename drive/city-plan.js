@@ -9,7 +9,7 @@ import { laneX, ROAD } from './rules.js';
  * ahead, from 0 where the block begins to -100 where the next one does.
  *
  * @typedef {'brick' | 'plaster' | 'panel' | 'office'} Facade
- * @typedef {Facade | 'trim' | 'glass' | 'shop' | 'metal' | 'awning' | 'landing' | 'flight' | 'cooler' | 'tank' | 'antenna' | 'lamp' | 'signal' | 'wire' | 'bridge' | 'road' | 'walk' | 'line'} PartKind
+ * @typedef {Facade | 'trim' | 'glass' | 'shop' | 'metal' | 'awning' | 'sash' | 'landing' | 'flight' | 'cooler' | 'tank' | 'antenna' | 'lamp' | 'signal' | 'wire' | 'bridge' | 'road' | 'walk' | 'line'} PartKind
  *
  * @typedef {object} Part one box, or one ready-made thing
  * @property {readonly [number, number, number]} at its middle, or for a ready-made thing its foot
@@ -61,7 +61,7 @@ const BRIDGES = Object.freeze([1, 5]);
 const BRIDGE_AT = 46;
 
 /** @type {readonly PartKind[]} */
-export const PART_KINDS = Object.freeze(['brick', 'plaster', 'panel', 'office', 'trim', 'glass', 'shop', 'metal', 'awning', 'landing', 'flight', 'cooler', 'tank', 'antenna', 'lamp', 'signal', 'wire', 'bridge', 'road', 'walk', 'line']);
+export const PART_KINDS = Object.freeze(['brick', 'plaster', 'panel', 'office', 'trim', 'glass', 'shop', 'metal', 'awning', 'sash', 'landing', 'flight', 'cooler', 'tank', 'antenna', 'lamp', 'signal', 'wire', 'bridge', 'road', 'walk', 'line']);
 
 /** What the shops sell, with the colors of their boards. */
 export const TRADES = Object.freeze([
@@ -342,7 +342,7 @@ class Planner {
           this.put('glass', wall.at(u, level + 1.75, 0.03), wall.size(1.15, 1.8, 0.08), pane);
           this.put('trim', wall.at(u, level + 0.78, 0.1), wall.size(1.5, 0.14, 0.24), stone);
           this.put('trim', wall.at(u, level + 2.78, 0.06), wall.size(1.5, 0.28, 0.14), stone);
-          this.put('trim', wall.at(u, level + 1.75, 0.06), wall.size(1.15, 0.08, 0.1), 0xe6e0d2);
+          this.put('sash', wall.at(u, level + 1.75, 0.06), wall.size(1.15, 0.08, 0.1), 0xe6e0d2);
         } else if (facade === 'plaster') {
           this.put('trim', wall.at(u, level + 1.75, 0.03), wall.size(1.7, 2.3, 0.1), stone);
           this.put('glass', wall.at(u, level + 1.75, 0.07), wall.size(1.2, 1.9, 0.08), pane);

@@ -224,6 +224,7 @@ function boxes(scene, materials) {
 export const WORLD_STEPS = Object.freeze({
   0: boxes,
   1: later(async () => (await import('./city.js')).city),
+  2: later(async () => (await import('./city.js')).deepCity),
 });
 
 /** @param {number} stage @param {Scene} scene @param {Materials} materials @returns {World} */

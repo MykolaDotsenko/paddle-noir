@@ -1,14 +1,16 @@
 import { Color, DirectionalLight, Fog, HemisphereLight } from 'three';
 
-import { stepFor } from './stages.js';
+import { later, stepFor } from './stages.js';
 
 /**
  * What the street is lit by, and the air in it: the sky, the sun and the haze the far end of
  * the street is lost in.
  *
  * @import { Scene, WebGLRenderer } from 'three'
+ * @import { Drive } from './rules.js'
  *
  * @typedef {object} Light
+ * @property {(drive: Drive) => void} [update] where the light goes along with the drive
  * @property {() => void} dispose
  */
 
@@ -40,7 +42,10 @@ function daylight(scene) {
 }
 
 /** @type {Readonly<Record<number, (scene: Scene, renderer: WebGLRenderer) => Light>>} */
-export const LIGHT_STEPS = Object.freeze({ 0: daylight });
+export const LIGHT_STEPS = Object.freeze({
+  0: daylight,
+  2: later(async () => (await import('./daylight.js')).daytime),
+});
 
 /** @param {number} stage @param {Scene} scene @param {WebGLRenderer} renderer @returns {Light} */
 export const createLight = (stage, scene, renderer) => stepFor(LIGHT_STEPS, stage)(scene, renderer);

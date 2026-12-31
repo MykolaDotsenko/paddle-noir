@@ -338,6 +338,11 @@ Bricks was tuned with the same bots, steering for whichever ball will land first
 | `city-plan.js` | stage 1: the plan of eight blocks out of a fixed seed, as plain lists of parts |
 | `city.js`, `shapes.js` | the plan drawn through `InstancedMesh`, and the shapes it repeats, each glued into one geometry |
 | `city-materials.js`, `signs.js` | what the city is made of, and the sheet its signs are painted on |
+| `photos.js`, `textures/` | stage 2: the photographs, how many meters each covers, and where they are from |
+| `wear.js` | the blotches, cracks and scratches, computed when the stage loads |
+| `surface.js`, `photo-materials.js` | what is added to three's shaders to lay the photos on the street, and the materials made with it |
+| `daylight.js`, `corners.js` | the sun, its shadows and the sky; the shade in the corners |
+| `pace.js` | what a slow device gives up, and when |
 | `stages.js`, `picture.js` | which step of each table a stage takes, and the scene put together from them |
 | `panel.js`, `main.js` | the dials and buttons over the street, and the composition root |
 
@@ -346,6 +351,10 @@ The graphics grow in stages, 0 to 6. `world.js`, `materials.js`, `light.js` and 
 Stage 0 always works. Every table has a step 0 that leans on no other. `Picture` takes a stage down whole before it puts up the next and sets the renderer back; a stage that throws while it is built or drawn, or whose shader does not compile, gives way to stage 0 within the same frame, and the panel says so. A step with a file of its own is put in its table through `later(() => import(...))`: the file is fetched when a stage first asks for it, and if it does not load, or not even parse, that too only costs the stage. Stage 0 itself needs none of them.
 
 Stage 1 is a city. `planCity` lays out eight blocks of 100 meters, six houses to a side and a crossing, from a seed of its own to each block, so a change to one leaves the others alone. It knows nothing of three.js. `city.js` turns each block's parts into ready lists of matrices and colors, one to a kind, and keeps the four blocks between the camera and the haze in one `InstancedMesh` to a kind. As the player passes into the next block the lists are copied over again, well under a millisecond once in 100 meters, and nothing else is done to the city as it goes by. The words of a block are glued into one mesh. That is about 30 draw calls, which the panel shows, for some 7,500 parts. Each kind of part has a material of its own name, for later stages to change.
+
+Stage 2 changes no shape, only what it is made of. `dress` adds a function to three's own standard shader that decides color, relief, roughness and glow at a place on the street, so lights, shadows and fog stay three's. The scene moves past the player, so a place is counted from the ring of blocks and not from the scene (`along`), and on a car from its own body (`bodyAt`, `bodySize`); that keeps a pattern from swimming. The ring is 800 meters round, so every pattern must fit into it a whole number of times: `fitRing` stretches a photo by a percent or so for that. A room behind a window is no geometry: the shader follows the line of sight into a box behind the glass. The shadow map moves with the street by whole pixels only, or its edges would crawl. `corners.js` draws the scene into a target of its own, works out the shade at half the size from the depth, and puts the two together. That is under 60 draw calls, the shadow map and the passes over the picture included.
+
+`Pace` watches how long frames take. When they are too long it gives up some sharpness, then the shade in the corners, and takes a step back if it did not help. `?quality=full` turns it off, for pictures.
 
 The player's car stays at the middle of the scene and the street comes to it, so a long drive never runs out of a float's precision. The copy of three.js in `drive/vendor` must be the installed one, which `check-project.mjs` compares byte for byte.
 
