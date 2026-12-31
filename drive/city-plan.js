@@ -234,9 +234,13 @@ class Planner {
     let last = null;
     let start = 0;
 
-    for (const width of widths) {
+    // All four facades on either side, and then two more, none beside its like.
+    const four = this.shuffled(KINDS);
+    const facades = [...four, ...this.shuffled(four.slice(0, 3)).slice(0, 2)];
+
+    for (const [number, width] of widths.entries()) {
       const before = last;
-      const facade = this.pick(KINDS.filter((kind) => kind !== before?.facade));
+      const facade = facades[number];
       const { colors, floors: [least, most] } = FACADES[facade];
       let floors = this.whole(least, most);
 
@@ -289,7 +293,7 @@ class Planner {
       }
     }
 
-    const escape = facade === 'brick' && wide > 11 ? this.escape(front, house) : null;
+    const escape = facade === 'brick' ? this.escape(front, house) : null;
     this.coolers(front, house, escape);
     this.shops(front, house, escape);
     this.roof(house);
@@ -512,7 +516,8 @@ class Planner {
     const hut = spot(this.between(3, wide - 3), 7.5);
     this.put(facade, [hut[0], height + 1.2, hut[2]], [4, 2.4, 3.2], color);
 
-    if ((facade === 'brick' && this.maybe(0.75)) || (facade === 'plaster' && this.maybe(0.35))) {
+    // The first brick house of a block has one for certain.
+    if ((facade === 'brick' && (this.parts.tank.length === 0 || this.maybe(0.75))) || (facade === 'plaster' && this.maybe(0.35))) {
       const grown = this.between(0.9, 1.2);
       this.put('tank', spot(this.between(2.4, wide - 2.4), 3.6), [grown, grown, grown], this.pick([0x8a6a4c, 0x74583f, 0x9a7a58]));
     }

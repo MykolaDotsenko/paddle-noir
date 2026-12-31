@@ -43,11 +43,7 @@ test('the same seed plans the same city, and another seed another', () => {
   assert.equal(plan.length, BLOCKS);
 });
 
-test('every block has all four facades somewhere in the ring, and what a street has', () => {
-  for (const facade of FACADES) {
-    assert.ok(plan.some(({ parts }) => parts[facade].length > 0));
-  }
-
+test('every block has all that a street has', () => {
   for (const { parts, signs } of plan) {
     for (const kind of ['trim', 'glass', 'shop', 'awning', 'landing', 'flight', 'cooler', 'tank', 'antenna', 'lamp', 'signal', 'wire', 'line']) {
       assert.ok(parts[kind].length > 0, `no ${kind}`);
@@ -66,6 +62,7 @@ test('houses stand wall to wall along the block, each unlike the last in height 
         .filter(({ at, size }) => Math.sign(at[0]) === side && Math.abs(Math.abs(at[0]) - size[0] / 2 - FACE) < 1e-6 && at[1] * 2 - size[1] < 1e-6)
         .sort((a, b) => b.at[2] - a.at[2]);
       assert.equal(row.length, 6);
+      assert.equal(new Set(row.map(({ facade }) => facade)).size, FACADES.length, 'all four facades');
       let end = 0;
 
       row.forEach((house, number) => {
