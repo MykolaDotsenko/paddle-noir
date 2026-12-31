@@ -8,7 +8,8 @@ export default defineConfig({
   reporter: process.env.CI ? 'github' : 'list',
   use: {
     baseURL: 'http://127.0.0.1:4173',
-    trace: 'retain-on-failure',
+    // Recorded only when a failed test is tried again: a trace of every test takes a third of the time they do.
+    trace: 'on-first-retry',
     // Screen shake and flashes would move pixels that the tests read; one test opts back in.
     reducedMotion: 'reduce',
   },

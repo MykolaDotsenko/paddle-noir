@@ -14,6 +14,17 @@ uniform mat4 mirrorFrom;
 uniform float mirrorOn;
 uniform float rain;
 
+/** What a puddle shows where nothing is known of the street: the ground, the sky, and the light a wave catches. */
+#ifdef NIGHT
+  const vec3 LOW = vec3(0.05, 0.036, 0.026);
+  const vec3 HIGH = vec3(0.026, 0.03, 0.05);
+  const vec3 GLINT = vec3(0.17, 0.125, 0.08);
+#else
+  const vec3 LOW = vec3(0.42, 0.39, 0.36);
+  const vec3 HIGH = vec3(0.62, 0.75, 0.88);
+  const vec3 GLINT = HIGH;
+#endif
+
 /** The slope of the rings that drops make, one at a time to a square, never past its edge. */
 vec2 rings(vec2 p, float size, float salt) {
   vec2 cell = floor(p / size);
@@ -42,7 +53,7 @@ float standing(vec2 p, float kerb) {
 vec3 shown(vec3 normal, vec3 toEye, float clear) {
   if (mirrorOn < 0.5) {
     vec3 on = reflect(-toEye, normal);
-    return mix(vec3(0.42, 0.39, 0.36), vec3(0.62, 0.75, 0.88), smoothstep(0.1, 0.7, on.y));
+    return mix(LOW, HIGH, smoothstep(0.1, 0.7, on.y));
   }
   // A slope throws the look aside, the farther the farther off the thing is that it meets.
   vec4 at = mirrorFrom * vec4(vWorld + vec3(normal.x, 0.0, normal.z) * mix(1.2, 5.0, clear), 1.0);
@@ -74,10 +85,11 @@ void soak(vec2 p, float pool, float film) {
   madeColor *= mix(1.0, 0.46, max(film, pool));
   madeColor *= mix(1.0, 0.72, pool) * (1.0 - shine);
   madeRough = mix(mix(madeRough, 0.5, film * 0.6), 0.12, pool);
+  madeGloss = 1.0 - smoothstep(0.0, 0.5, pool);
   madeNormal = normalize(mix(madeNormal, normal, max(pool, film * 0.4)));
   madeGlow = shown(normal, toEye, smoothstep(0.15, 0.7, pool)) * shine;
-  // The far side of a wave catches the sky, whatever else the puddle shows.
-  madeGlow += vec3(0.62, 0.75, 0.88) * clamp(dot(slope, normalize(vec2(-toEye.x, toEye.z))) * 5.0, 0.0, 0.3);
+  // The far side of a wave catches the light, whatever else the puddle shows.
+  madeGlow += GLINT * clamp(dot(slope, normalize(vec2(-toEye.x, toEye.z))) * 5.0, 0.0, 0.3);
 }
 `;
 

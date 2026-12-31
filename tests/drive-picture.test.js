@@ -55,10 +55,10 @@ test('every stage can be shown and drawn, in any order', async () => {
     await picture.choose(stage);
     picture.draw(drive, false, 1 / 60);
     assert.equal(picture.stage, stage);
-    assert.equal(picture.cost.calls, [1, 1, 4][stage] ?? 8, 'counted anew each frame, the passes over the picture too');
+    assert.equal(picture.cost.calls, [1, 1, 4, 8][stage] ?? 21, 'counted anew each frame, the passes over the picture too');
   }
 
-  assert.equal(renderer.drawn, 2 * (2 + 4 + 8 * 4));
+  assert.equal(renderer.drawn, 2 * (2 + 4 + 8 + 21 * 3));
   assert.deepEqual(failures, []);
 });
 

@@ -59,6 +59,10 @@ const FAR = 84;
 /** The blocks with a footbridge over the road, and where in them it stands. */
 const BRIDGES = Object.freeze([1, 5]);
 const BRIDGE_AT = 46;
+/** Where in a block its street lamps stand, on the right and on the left by turns. */
+export const LAMPS = Object.freeze([8, 20.5, 33, 45.5, 58, 70.5]);
+/** @param {number} block 0 to 7 @param {number} step which of its lamps @returns {boolean} whether it is there: none stands in the way of a footbridge */
+export const lampStands = (block, step) => step < LAMPS.length && (!BRIDGES.includes(block) || Math.abs(LAMPS[step] - BRIDGE_AT - 4) > 9);
 
 /** @type {readonly PartKind[]} */
 export const PART_KINDS = Object.freeze(['brick', 'plaster', 'panel', 'office', 'trim', 'glass', 'shop', 'metal', 'awning', 'sash', 'landing', 'flight', 'cooler', 'tank', 'antenna', 'lamp', 'signal', 'wire', 'bridge', 'road', 'walk', 'line']);
@@ -577,10 +581,10 @@ class Planner {
   overhead() {
     const bridge = BRIDGES.includes(this.number);
 
-    for (const [step, at] of [8, 20.5, 33, 45.5, 58, 70.5].entries()) {
+    for (const [step, at] of LAMPS.entries()) {
       const side = step % 2 === 0 ? 1 : -1;
 
-      if (!bridge || Math.abs(at - BRIDGE_AT - 4) > 9) {
+      if (lampStands(this.number, step)) {
         this.put('lamp', [side * (HALF_ROAD + 0.75), 0.15, -at], [1, 1, 1], 0xffffff, side < 0 ? 0 : Math.PI);
       }
     }

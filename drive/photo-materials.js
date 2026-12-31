@@ -1,20 +1,23 @@
-import { Color, MeshPhysicalMaterial, MeshStandardMaterial } from 'three';
+import { AdditiveBlending, Color, MeshPhysicalMaterial, MeshStandardMaterial, ShaderMaterial, Vector2, Vector3 } from 'three';
 
+import { SLOTS } from './lamps.js';
 import { plain } from './materials.js';
+import { FLAME, NEON } from './night-surface.js';
 import { photosOf } from './photos.js';
 import { ROAD } from './rules.js';
 import { paintSigns } from './signs.js';
-import { BODYWORK, BRICK, CONCRETE, dress, LINES, PAVING, PLAIN, ROAD_TOP, SHOP, WINDOW } from './surface.js';
+import { BODYWORK, BRICK, CONCRETE, dress as dressed, LINES, PAVING, PLAIN, ROAD_TOP, SHOP, WINDOW } from './surface.js';
 import { marksTexture, noiseTexture } from './wear.js';
 import { AROUND, wetRoad, wetWalk } from './wet-surface.js';
 import { wetness } from './wet.js';
 
 /**
  * Stage 2 of the materials: photographs of real brick, concrete, asphalt and paving, windows with
- * rooms behind them, and what the weather and the traffic have done to it all. In stage 3 it has rained.
+ * rooms behind them, and what the weather and the traffic have done to it all. In stage 3 it has rained, and in stage 4
+ * it is night and whatever has a lamp in it shines.
  *
  * @import { IUniform } from 'three'
- * @import { Host, Materials } from './materials.js'
+ * @import { Host, Lamplit, Materials } from './materials.js'
  * @import { loadPhotos, Photo } from './photos.js'
  * @import { Wet } from './wet.js'
  */
@@ -23,14 +26,20 @@ import { wetness } from './wet.js';
  * @param {Host} host
  * @param {Awaited<ReturnType<typeof loadPhotos>>} images
  * @param {Wet} [wet] after the rain
+ * @param {Lamplit} [night] when the lamps are on
  * @returns {Materials}
  */
-export function photographed(host, images, wet) {
+export function photographed(host, images, wet, night) {
   const photos = photosOf(images);
   const [noise, marks, signs] = [noiseTexture(), marksTexture(host.canvas), paintSigns(host.canvas)];
   /** How far round the ring of blocks the street has come: the world keeps it. */
   const along = { value: 0 };
   const shared = { noise: { value: noise }, marks: { value: marks }, along };
+
+  /** By night every surface knows of the lamps. @type {typeof dressed} */
+  const dress = (material, name, make, uniforms, defines = {}) => (night
+    ? dressed(material, `night ${name}`, make, { ...uniforms, ...night }, { ...defines, NIGHT: '' })
+    : dressed(material, name, make, uniforms, defines));
 
   /** @param {Photo} photo @returns {Record<string, IUniform>} */
   const wearing = ({ color, relief, rough, mean, across }) => ({
@@ -39,8 +48,8 @@ export function photographed(host, images, wet) {
   const wall = (/** @type {string} */ name, /** @type {number} */ bare, /** @type {number} */ dirty) => dress(
     new MeshStandardMaterial(), 'concrete', CONCRETE, { ...wearing(photos.concrete), bare: { value: bare }, dirty: { value: dirty } },
   );
-  const simple = (/** @type {number} */ rough, /** @type {number} */ metalness, /** @type {number} */ rusty, vertexColors = false) => dress(
-    new MeshStandardMaterial({ metalness, vertexColors }), 'plain', PLAIN, { ...shared, rough: { value: rough }, rusty: { value: rusty } },
+  const simple = (/** @type {number} */ rough, /** @type {number} */ metalness, /** @type {number} */ rusty, vertexColors = false, shining = new Vector3()) => dress(
+    new MeshStandardMaterial({ metalness, vertexColors }), 'plain', PLAIN, { ...shared, rough: { value: rough }, rusty: { value: rusty }, shining: { value: shining } },
   );
   /** Glass that mirrors a little more than real glass does, or by day it would look like a hole. */
   const pane = (ior = 1.95) => new MeshPhysicalMaterial({ ior });
@@ -52,11 +61,21 @@ export function photographed(host, images, wet) {
     material, `${wet ? 'mirroring ' : ''}body ${material.type}`, wet ? `${AROUND}${BODYWORK}` : BODYWORK, { ...shared, ...wet, rough: { value: rough }, scratched: { value: scratched }, soiled: { value: soiled }, lit: { value: lit } }, { BODY: '', ...(wet ? { MIRRORS: '' } : {}) },
   );
 
+  const words = new MeshStandardMaterial({ map: signs, color: new Color(0xe9e6e0), roughness: 0.6 });
+  const neon = night ? paintSigns(host.canvas, true) : null;
+
+  if (neon) {
+    words.emissiveMap = neon;
+    words.emissive.setScalar(1);
+    words.emissiveIntensity = NEON;
+  }
+
   return {
     ...plain(),
     along,
     wet,
-    textures: [noise, marks, ...Object.values(photos).flatMap(({ color, relief, rough }) => [color, relief, rough])],
+    night,
+    textures: [noise, marks, ...(neon ? [neon] : []), ...Object.values(photos).flatMap(({ color, relief, rough }) => [color, relief, rough])],
     city: {
       brick: dress(new MeshStandardMaterial(), 'brick', BRICK, wearing(photos.brick)),
       plaster: wall('plaster', 0.55, 0.85),
@@ -77,17 +96,21 @@ export function photographed(host, images, wet) {
       cooler: simple(0.55, 0.1, 0.5, true),
       tank: simple(0.85, 0, 0.3, true),
       antenna: simple(0.5, 0.5, 0.4, true),
-      lamp: simple(0.5, 0.3, 0.3, true),
-      signal: simple(0.5, 0.2, 0.2, true),
+      lamp: simple(0.5, 0.3, 0.3, true, new Vector3(1, 0.68, 0.36).multiplyScalar(32)),
+      signal: simple(0.5, 0.2, 0.2, true, new Vector3(0.08, 1, 0.42).multiplyScalar(9)),
       bridge: simple(0.55, 0.25, 0.7, true),
-      signs: new MeshStandardMaterial({ map: signs, color: new Color(0xe9e6e0), roughness: 0.6 }),
+      signs: words,
       carPaint: bodywork(0.42, 1, 1, 0, new MeshPhysicalMaterial({ clearcoat: 0.9, clearcoatRoughness: 0.09 })),
       carGlass: bodywork(0.06, 0, 0.55, 0, pane(wet ? 2.33 : 1.95)),
       carDark: bodywork(0.85, 0, 0.7),
       carLamp: bodywork(0.22, 0, 0.7, 1),
+      ...(night ? { flame: new ShaderMaterial({ ...FLAME, blending: AdditiveBlending, transparent: true, depthWrite: false }) } : {}),
     },
   };
 }
 
 /** Stage 3: the same street, wet. @type {typeof photographed} */
 export const rainedOn = (host, images) => photographed(host, images, wetness());
+
+/** Stage 4: the same at night. @type {typeof photographed} */
+export const lampLit = (host, images) => photographed(host, images, wetness(), { lamps: { value: Array.from({ length: SLOTS }, () => new Vector2()) }, lampsFrom: { value: 0 } });

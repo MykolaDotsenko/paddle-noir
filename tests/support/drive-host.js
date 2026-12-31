@@ -18,6 +18,8 @@ export function fakeHost() {
         moveTo() {},
         lineTo() {},
         stroke() { strokes.push({ color: this.strokeStyle, wide: this.lineWidth }); },
+        strokeText() {},
+        strokeRect() {},
         fillText(text, x, y) { written.push({ text, x, y }); },
       }),
     }),

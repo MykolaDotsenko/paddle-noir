@@ -8,6 +8,7 @@ import { pass, screen } from './screen.js';
  * beneath a car. It is worked out at half the size, smoothed, and laid over the picture.
  *
  * @import { PerspectiveCamera } from 'three'
+ * @import { bloom } from './bloom.js'
  * @import { Post, View } from './post.js'
  */
 
@@ -81,9 +82,17 @@ varying vec2 vUv;
 uniform sampler2D picture;
 uniform sampler2D shade;
 uniform float deep;
+#ifdef GLOWING
+  uniform sampler2D glow;
+#endif
 void main() {
   vec3 color = max(texture2D(picture, vUv).rgb, 0.0);
   float open = mix(1.0, texture2D(shade, vUv).r, deep);
+  #ifdef GLOWING
+    // A corner is no darker for a light in it.
+    open = mix(open, 1.0, smoothstep(0.4, 1.2, max(color.r, max(color.g, color.b))));
+    color += texture2D(glow, vUv).rgb * GLOWING;
+  #endif
   gl_FragColor = vec4(color * open, 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
@@ -91,8 +100,11 @@ void main() {
   gl_FragColor.rgb += (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5) / 255.0;
 }`;
 
-/** @param {View} view @returns {Post} */
-export function corners({ renderer, scene, camera }) {
+/** How much of the glow is added. */
+const GLOW = '0.85';
+
+/** @param {View} view @param {ReturnType<typeof bloom>} [lights] what glows, from stage 4 on @returns {Post} */
+export function corners({ renderer, scene, camera }, lights) {
   const eye = /** @type {PerspectiveCamera} */ (camera);
   const depth = new DepthTexture(1, 1, UnsignedIntType);
   const picture = new WebGLRenderTarget(1, 1, { type: HalfFloatType, samples: 4, depthTexture: depth, magFilter: LinearFilter, minFilter: LinearFilter });
@@ -103,8 +115,12 @@ export function corners({ renderer, scene, camera }) {
   const steps = {
     shade: pass(SHADE, { ...seen, slope }),
     smooth: pass(SMOOTH, { ...seen, shade: { value: rough.texture } }),
-    finish: pass(FINISH, { picture: { value: picture.texture }, shade: { value: fine.texture }, deep }, true),
+    finish: pass(FINISH, { picture: { value: picture.texture }, shade: { value: fine.texture }, deep, glow: { value: lights?.glow ?? null } }, true),
   };
+
+  if (lights) {
+    steps.finish.defines = { GLOWING: GLOW };
+  }
 
   const { run, dispose } = screen(renderer);
 
@@ -120,6 +136,7 @@ export function corners({ renderer, scene, camera }) {
         run(steps.smooth, fine);
       }
 
+      lights?.render(picture);
       run(steps.finish, null);
     },
     resize(width, height, ratio) {
@@ -129,12 +146,14 @@ export function corners({ renderer, scene, camera }) {
       rough.setSize(halfWide, halfTall);
       fine.setSize(halfWide, halfTall);
       seen.texel.value.set(1 / halfWide, 1 / halfTall);
+      lights?.resize(wide, tall);
     },
     ease(spare) {
       deep.value = spare ? 0 : 1;
     },
     dispose() {
       dispose();
+      lights?.dispose();
       [picture, rough, fine, depth, ...Object.values(steps)].forEach((thing) => thing.dispose());
     },
   };
