@@ -188,9 +188,38 @@ test('full nitro clears the way for as long as it burns, some of it does not', (
   }
 });
 
-test('after a bump the car does not run into the same one again by itself', () => {
-  const { run } = setUp([{ lane: 1, ahead: 12 }]);
-  assert.equal(types(go(run, 1.3, { throttle: 1, shift: 0 })).filter((type) => type === 'bump').length, 1);
+test('after a bump the car does not run into the same one again by itself, until the driver asks for it', () => {
+  const bumps = (events) => types(events).filter((type) => type === 'bump').length;
+  const { run, drive } = setUp([{ lane: 1, ahead: 12 }]);
+  const flatOut = { throttle: 1, shift: 0 };
+  assert.equal(bumps(go(run, 12, flatOut)), 1, 'however long the throttle holds itself');
+  assert.ok(drive.cars[0].z - drive.distance < 40, 'it stays behind the car');
+  go(run, 0.1, { throttle: 0, shift: 0 });
+  assert.equal(bumps(go(run, 4, flatOut)), 1, 'who lets go and presses again, means it');
+
+  const other = setUp([{ lane: 1, ahead: 12 }]);
+  go(other.run, 3, flatOut);
+  go(other.run, FRAME, { throttle: 1, shift: -1 });
+  assert.equal(bumps(go(other.run, 3, flatOut)), 0);
+  assert.ok(other.drive.speed > PACE.top - 1, 'a change of lane sets it free');
+});
+
+test('a shield and the overdrive guard the sides as well, not the back alone', () => {
+  for (const guard of [{ shield: true }, { smashing: true, nitro: 3 }]) {
+    const { run, drive } = setUp([{ lane: 1, ahead: -3, speed: PACE.top }]);
+    Object.assign(drive, { x: 1.8, speed: PACE.top }, guard);
+    const events = go(run, FRAME, { throttle: 1, shift: 0 });
+    assert.deepEqual(types(events), ['smash']);
+    assert.deepEqual([drive.shaken, drive.shield], [0, false]);
+    assert.ok(drive.speed > PACE.top - 1);
+  }
+});
+
+test('one that comes up from behind does not use up the shield', () => {
+  const { run, drive } = setUp([{ lane: 1, ahead: -4.4, speed: PACE.top }]);
+  Object.assign(drive, { shield: true, speed: PACE.top });
+  assert.deepEqual(types(go(run, FRAME, { throttle: 1, shift: 0 })), []);
+  assert.equal(drive.shield, true);
 });
 
 test('every leg has all of it on the road, never two in a row in one lane, and none once the run is over', () => {

@@ -44,6 +44,7 @@
  * @property {number} streak overtaken since the last bump
  * @property {number} best the longest streak yet
  * @property {number} shaken seconds until the last bump has worn off
+ * @property {number | null} wary the car it last ran into, which it keeps behind until the driver asks for something else
  * @property {number} nitro seconds of nitro left
  * @property {boolean} smashing whether the nitro that burns knocks cars out of the way
  * @property {boolean} shield whether the next bump costs nothing
@@ -108,7 +109,7 @@ const toward = (from, to, most) => from + clamp(to - from, -most, most);
 export function createDrive(random) {
   const lane = ROAD.lanes - 1;
   /** @type {Drive} */
-  const drive = { distance: 0, speed: PACE.cruise * 0.6, x: laneX(lane), drift: 0, lane, overtaken: 0, streak: 0, best: 0, shaken: 0, nitro: 0, smashing: false, shield: false, up: 0, rise: 0, leapt: 0, items: [], hop: 0, gate: Infinity, traffic: EASY, cars: [], random };
+  const drive = { distance: 0, speed: PACE.cruise * 0.6, x: laneX(lane), drift: 0, lane, overtaken: 0, streak: 0, best: 0, shaken: 0, wary: null, nitro: 0, smashing: false, shield: false, up: 0, rise: 0, leapt: 0, items: [], hop: 0, gate: Infinity, traffic: EASY, cars: [], random };
 
   for (let id = 0; id < TRAFFIC; id += 1) {
     drive.cars.push(arriving(drive, id, 45));
@@ -145,8 +146,14 @@ function arriving({ distance, cars, random, traffic }, id, nearest) {
 export function advance(drive, seconds, { throttle, shift }) {
   /** @type {DriveEvent[]} */
   const events = [];
-  drive.lane = clamp(drive.lane + Math.sign(shift), 0, ROAD.lanes - 1);
+  const lane = clamp(drive.lane + Math.sign(shift), 0, ROAD.lanes - 1);
 
+  // Another lane, or a foot off the throttle, and what was bumped into is forgotten.
+  if (lane !== drive.lane || throttle <= 0) {
+    drive.wary = null;
+  }
+
+  drive.lane = lane;
   const steps = Math.max(1, Math.ceil(seconds / STEP - 1e-9));
 
   for (let step = 0; step < steps; step += 1) {
@@ -172,12 +179,15 @@ function driveOn(drive, dt, throttle) {
   /** How fast it may go behind whoever is ahead. */
   let held = Infinity;
 
-  // Left to itself it slows down behind whoever is ahead. Only the driver's own foot runs it into them, and not twice in a row.
-  if ((throttle <= 0 || drive.shaken > 0) && !burns && drive.up === 0) {
+  // Left to itself it slows down behind whoever is ahead. Only the driver's own foot runs it into them, and not into the
+  // same one again: a throttle that holds itself would go on doing so for ever.
+  const minds = throttle <= 0 || drive.shaken > 0;
+
+  if ((minds || drive.wary !== null) && !burns && drive.up === 0) {
     for (const car of drive.cars) {
       const inTheWay = Math.abs(car.x - drive.x) < 2 ? Math.abs(car.x - laneX(drive.lane)) < 2 : car.lane === drive.lane && Math.abs(drive.x - laneX(drive.lane)) < 1;
 
-      if (car.z > drive.distance && inTheWay && !car.flung) {
+      if (car.z > drive.distance && inTheWay && !car.flung && (minds || car.id === drive.wary)) {
         held = Math.min(held, following(car.z - drive.distance - (SIZES[car.kind].long + SIZES.car.long) / 2, car.speed));
       }
     }
@@ -345,6 +355,8 @@ function meet(drive, car, events) {
   const into = (wide + SIZES.car.wide) / 2 - Math.abs(across);
 
   const flies = drive.up > 0;
+  // Into its back, or against its side: whichever they overlap less by.
+  const side = into < reach - Math.abs(ahead);
 
   if (into > 0 && ahead > reach) {
     const closing = drive.speed - car.speed;
@@ -357,7 +369,7 @@ function meet(drive, car, events) {
       drive.rise = JUMP.bounce;
       events.push({ type: 'bounce', id: car.id });
     }
-  } else if (into > 0 && Math.abs(ahead) < reach && (drive.smashing || drive.shield) && ahead > -reach / 2) {
+  } else if (into > 0 && Math.abs(ahead) < reach && (drive.smashing || drive.shield) && (side || ahead > 0)) {
     const nitro = drive.smashing;
     drive.shield &&= nitro;
     fling(drive, car);
@@ -366,9 +378,6 @@ function meet(drive, car, events) {
     drive.best = Math.max(drive.best, drive.streak);
     events.push({ type: 'smash', id: car.id, nitro });
   } else if (into > 0 && Math.abs(ahead) < reach) {
-    // Into its back, or against its side: whichever they overlap less by.
-    const side = into < reach - Math.abs(ahead);
-
     if (side) {
       drive.x += Math.sign(across) * into;
       drive.drift = Math.sign(across) * 2;
@@ -386,12 +395,14 @@ function meet(drive, car, events) {
 
     if (drive.shaken === 0) {
       drive.shaken = 1.2;
+      drive.wary = car.id;
       drive.streak = 0;
       drive.nitro = 0;
       events.push({ type: 'bump', id: car.id, side });
     }
   } else if (!car.passed && ahead < -reach) {
     car.passed = true;
+    drive.wary = drive.wary === car.id ? null : drive.wary;
     drive.overtaken += 1;
     drive.streak += 1;
     drive.best = Math.max(drive.best, drive.streak);
