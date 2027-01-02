@@ -1,3 +1,4 @@
+import { BEND } from './bend.js';
 import { LAID_ON, POSED } from './car-surface.js';
 import { LAMPLIGHT, ROOMLIGHT } from './night-surface.js';
 
@@ -17,6 +18,7 @@ const PLACE_VERTEX = /* glsl */ `
 varying vec3 vPlace;
 varying vec3 vFace;
 varying vec3 vWorld;
+varying float vBend;
 flat varying vec3 vSize;
 flat varying vec3 vMiddle;
 #ifdef BODY
@@ -48,12 +50,14 @@ const PLACE = /* glsl */ `
   vSize = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz));
   vFace = normalize(mat3(instanceMatrix) * (normal / (vSize * vSize)));
 #endif
+  vBend = bend(vWorld.z);
 `;
 
 const COMMON = /* glsl */ `
 varying vec3 vPlace;
 varying vec3 vFace;
 varying vec3 vWorld;
+varying float vBend;
 flat varying vec3 vSize;
 flat varying vec3 vMiddle;
 #ifdef BODY
@@ -63,7 +67,7 @@ flat varying vec3 vMiddle;
 #endif
 uniform sampler2D noise;
 uniform sampler2D marks;
-
+${BEND}
 /** What the surface is like here: filled in by each material, read by three's shader below. */
 vec3 madeColor;
 float madeRough;
@@ -156,7 +160,7 @@ const BODY_TO_VIEW = 'vec3 bodyToView(vec3 way) { return mat3(viewMatrix) * way;
  * @returns {T}
  */
 export function dress(material, name, make, uniforms, defines = {}) {
-  material.defines = { ...material.defines, ...defines };
+  material.defines = { ...material.defines, ...defines, BENDS: '' };
   material.customProgramCacheKey = () => `street ${name}`;
   material.onBeforeCompile = (/** @type {WebGLProgramParametersWithUniforms} */ shader) => {
     Object.assign(shader.uniforms, uniforms);
@@ -386,7 +390,8 @@ Look look() {
   made.half_ = vec2(dot(abs(made.u), vSize), vSize.y) * 0.5;
   vec3 from = vPlace - vMiddle;
   made.at = vec2(dot(from, made.u), from.y);
-  vec3 way = normalize(vWorld - cameraPosition);
+  // One looks at it where the bend has put it.
+  vec3 way = normalize(vWorld + vec3(vBend, 0.0, 0.0) - cameraPosition);
   made.ray = vec3(dot(way, made.u), way.y, max(-dot(way, made.n), 0.02));
   made.lot = hash(floor(vec2(vMiddle.x * 3.0 + vMiddle.y * 7.0, ring(vMiddle.z) * 2.0 + 0.25)));
   return made;

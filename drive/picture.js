@@ -1,6 +1,9 @@
-import { NoToneMapping, PCFShadowMap, PerspectiveCamera, Scene } from 'three';
+import { Material, NoToneMapping, PCFShadowMap, PerspectiveCamera, Scene } from 'three';
 
 import { Arrows } from './arrows.js';
+import { bendAll, bendMaterial, layCourse } from './bend.js';
+import { Chevrons } from './chevrons.js';
+import { turnAt } from './course.js';
 import { Gate } from './gate.js';
 import { Items } from './items.js';
 import { createLight, LIGHT_STEPS } from './light.js';
@@ -8,6 +11,7 @@ import { createMaterials, disposeMaterials, MATERIAL_STEPS } from './materials.j
 import { createPost, POST_STEPS } from './post.js';
 import { EASES } from './pace.js';
 import { rush } from './rules.js';
+import { Sparks } from './sparks.js';
 import { ready } from './stages.js';
 import { Stopwatch } from './stopwatch.js';
 import { createWorld, WORLD_STEPS } from './world.js';
@@ -26,7 +30,7 @@ import { createWorld, WORLD_STEPS } from './world.js';
  * @import { World } from './world.js'
  *
  * @typedef {{ createMaterials: typeof createMaterials, createLight: typeof createLight, createWorld: typeof createWorld, createPost: typeof createPost }} Makers
- * @typedef {{ stage: number, scene: Scene, materials: Materials, light: Light, world: World, gate: Gate, arrows: Arrows, items: Items, post: Post }} Built
+ * @typedef {{ stage: number, scene: Scene, materials: Materials, light: Light, world: World, gate: Gate, arrows: Arrows, items: Items, chevrons: Chevrons, sparks: Sparks, post: Post }} Built
  */
 
 export const TABLES = Object.freeze([WORLD_STEPS, MATERIAL_STEPS, LIGHT_STEPS, POST_STEPS]);
@@ -39,6 +43,11 @@ const THROWN = 0.16;
 /** How much of a jump the eye goes along with, and how far it sinks as the car lands. */
 const ALONG = 0.45;
 const SINKS = 0.3;
+/** The eye looks into a bend, as far ahead as this, and leans with it by so much of that. */
+const LOOKS = 26;
+const LEANS = 0.3;
+/** And a little farther while the car slides, in radians. */
+const SWINGS = 0.055;
 
 export class Picture {
   /**
@@ -63,6 +72,11 @@ export class Picture {
     /** @type {Built | null} */
     this.built = null;
     this.eyeX = 0;
+    /** How far it is turned into a bend, in radians. */
+    this.turned = 0;
+    /** Which way the street goes here, and where that was reckoned last. */
+    this.heading = 0;
+    this.was = 0;
     this.angle = 55;
     this.time = 0;
     this.high = 0;
@@ -135,6 +149,11 @@ export class Picture {
     parts.gate = new Gate(stage, scene, this.host);
     parts.arrows = new Arrows(stage, scene);
     parts.items = new Items(stage, scene);
+    parts.chevrons = new Chevrons(stage, scene);
+    parts.sparks = new Sparks(stage, scene);
+    // Some are put on only later.
+    Object.values(parts.materials).flat().forEach((one) => one instanceof Material && bendMaterial(one));
+    bendAll(scene);
     parts.post = makers.createPost(stage, { renderer, scene, camera, materials: parts.materials, world: parts.world, time: this.watch.time, still: this.host.still });
     this.eased = EASES[0];
     this.resize(size.width, size.height, size.ratio);
@@ -145,7 +164,7 @@ export class Picture {
     const { built, renderer } = this;
     this.built = null;
 
-    for (const part of [built?.post, built?.gate, built?.arrows, built?.items, built?.world, built?.light]) {
+    for (const part of [built?.post, built?.gate, built?.arrows, built?.items, built?.chevrons, built?.sparks, built?.world, built?.light]) {
       attempt(() => part?.dispose());
     }
 
@@ -212,10 +231,18 @@ export class Picture {
     this.high = drive.up;
     const lift = drive.up * ALONG - (this.host.still ? 0 : this.sunk);
     camera.position.set(this.eyeX, (tall ? EYE.tallUp : EYE.up) + lift, tall ? EYE.tallBack : EYE.back);
-    camera.lookAt(this.eyeX, 1 + lift, -EYE.ahead);
+    const turn = turnAt(drive.distance);
+    layCourse(drive.distance);
+    this.turned += (turn * LOOKS + drive.slew * SWINGS - this.turned) * (1 - Math.exp(-seconds * 4));
+    camera.lookAt(this.eyeX + Math.tan(this.turned) * (EYE.ahead + camera.position.z), 1 + lift, -EYE.ahead);
+    // The sky stays where it is while the street turns under it.
+    this.heading = (this.heading + turn * (drive.distance - this.was)) % (Math.PI * 2);
+    this.was = drive.distance;
+    built?.scene.backgroundRotation.set(0, this.heading, 0);
 
     // Someone who asks for less motion is spared both.
     if (!this.host.still) {
+      camera.rotateZ(-this.turned * LEANS);
       this.time += seconds;
       const thrown = THROWN * Math.max(0, drive.shaken - 0.6) ** 2;
       camera.position.x += thrown * Math.sin(this.time * 71);
@@ -235,6 +262,8 @@ export class Picture {
     built?.gate.update(drive);
     built?.arrows.update(drive);
     built?.items.update(drive);
+    built?.chevrons.update(drive);
+    built?.sparks.update(drive, seconds);
     built?.post.render(seconds, drive);
     this.cost = { calls: info.render.calls, triangles: info.render.triangles };
   }

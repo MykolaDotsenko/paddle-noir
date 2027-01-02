@@ -63,7 +63,7 @@ test('T, Q, M and N ask for what is beside the drive, once to a press', () => {
   }
 
   assert.deepEqual(wishes, ['times', 'sound', 'music', 'next', 'again', 'auto']);
-  assert.deepEqual(controls.read(), { throttle: 0, shift: 0, fire: false });
+  assert.deepEqual(controls.read(), { throttle: 0, shift: 0, lean: 0, fire: false });
 });
 
 test('digits 0 to 6 choose the stage; others and shortcuts do nothing', () => {
@@ -73,7 +73,7 @@ test('digits 0 to 6 choose the stage; others and shortcuts do nothing', () => {
   key('Digit4', { ctrlKey: true });
   assert.equal(key('KeyQ').defaultPrevented, false);
   assert.deepEqual(stages, [0, 6, 3]);
-  assert.deepEqual(controls.read(), { throttle: 0, shift: 0, fire: false });
+  assert.deepEqual(controls.read(), { throttle: 0, shift: 0, lean: 0, fire: false });
 });
 
 test('leaving the page lets go of everything', () => {
@@ -112,8 +112,8 @@ test('a swipe up fires the nitro, once to a finger, and changes no lane', () => 
   finger('move', 315, 440);
   finger('move', 315, 300);
   finger('up', 315, 300);
-  assert.deepEqual(controls.read(), { throttle: 1, shift: 0, fire: true });
-  assert.deepEqual(controls.read(), { throttle: 1, shift: 0, fire: false });
+  assert.deepEqual(controls.read(), { throttle: 1, shift: 0, lean: 0, fire: true });
+  assert.deepEqual(controls.read(), { throttle: 1, shift: 0, lean: 0, fire: false });
 });
 
 test('once a finger drives the throttle holds itself, and pulling down brakes', () => {
@@ -127,7 +127,7 @@ test('once a finger drives the throttle holds itself, and pulling down brakes', 
   finger('move', 200, 600);
   assert.equal(controls.read().throttle, -1);
   finger('up', 200, 600);
-  assert.deepEqual(controls.read(), { throttle: 1, shift: 0, fire: false }, 'and that was no tap');
+  assert.deepEqual(controls.read(), { throttle: 1, shift: 0, lean: 0, fire: false }, 'and that was no tap');
   key('ArrowDown');
   assert.equal(controls.read().throttle, -1);
   up('ArrowDown');
@@ -143,7 +143,7 @@ test('a second finger does not take the wheel, and a touch taken away is no tap'
   finger('move', 300, 100, 2);
   finger('up', 300, 100, 2);
   finger('cancel', 200, 400);
-  assert.deepEqual(controls.read(), { throttle: 1, shift: 0, fire: false });
+  assert.deepEqual(controls.read(), { throttle: 1, shift: 0, lean: 0, fire: false });
 });
 
 test('a finger that stays changes the lane without being lifted, and only once', () => {
@@ -159,9 +159,9 @@ test('a finger that has rested on the road, and changed the lane by it, can stil
   const { controls, finger } = setUp();
   finger('down', 60, 400);
   const { at } = controls.finger;
-  assert.deepEqual(controls.read(at + 200), { throttle: 1, shift: -1, fire: false });
+  assert.deepEqual(controls.read(at + 200), { throttle: 1, shift: -1, lean: -1, fire: false });
   finger('move', 62, 340);
-  assert.deepEqual(controls.read(at + 260), { throttle: 1, shift: 0, fire: true });
+  assert.deepEqual(controls.read(at + 260), { throttle: 1, shift: 0, lean: -1, fire: true });
   finger('move', 62, 200);
   assert.equal(controls.read(at + 300).fire, false, 'once to a finger');
 });
@@ -172,7 +172,7 @@ test('a swipe aside that wanders up does not fire the nitro', () => {
   finger('move', 240, 395);
   finger('move', 245, 330);
   finger('up', 245, 330);
-  assert.deepEqual(controls.read(), { throttle: 1, shift: 1, fire: false });
+  assert.deepEqual(controls.read(), { throttle: 1, shift: 1, lean: 0, fire: false });
 });
 
 const pad = ({ down = [], pulled = {}, stick = 0 } = {}) => ({
@@ -195,10 +195,10 @@ test('what the gamepad asks for goes the way of the keys', () => {
   const wishes = [];
   let asked = { way: 1, throttle: 0.7, fire: true, again: true };
   const controls = new Controls({ window: new EventTarget(), road: new EventTarget(), onStage() {}, onWish: (wish) => wishes.push(wish), gamepads: { read: () => asked } });
-  assert.deepEqual(controls.read(), { throttle: 0.7, shift: 1, fire: true });
+  assert.deepEqual(controls.read(), { throttle: 0.7, shift: 1, lean: 0, fire: true });
   assert.deepEqual(wishes, ['again']);
   asked = null;
-  assert.deepEqual(controls.read(), { throttle: 0, shift: 0, fire: false });
+  assert.deepEqual(controls.read(), { throttle: 0, shift: 0, lean: 0, fire: false });
 });
 
 test('the hand feels the first thing that is worth it, if the player wants it', () => {
@@ -225,7 +225,7 @@ test('Space, Shift and the button fire the nitro, once to a press', () => {
   }
 
   controls.fire();
-  assert.deepEqual(controls.read(), { throttle: 0, shift: 0, fire: true });
+  assert.deepEqual(controls.read(), { throttle: 0, shift: 0, lean: 0, fire: true });
   controls.fire();
   window.dispatchEvent(new Event('blur'));
   assert.equal(controls.read().fire, false);
@@ -261,4 +261,47 @@ test('the panel tells the speed and the stage', () => {
   assert.notEqual(news.textContent, '');
   panel.update({ speed: 10, overtaken: 3, streak: 0, lane: 1 }, { calls: 31, triangles: 162_400 }, 5);
   assert.equal(news.textContent, '');
+});
+
+test('what is held of left and right is told as long as it is, of two the one pressed last', () => {
+  const { controls, key, up, window } = setUp();
+  const lean = () => controls.read().lean;
+  key('KeyD');
+  assert.deepEqual([lean(), lean()], [1, 1]);
+  key('ArrowLeft');
+  assert.equal(lean(), -1);
+  up('ArrowLeft');
+  assert.equal(lean(), 1);
+  window.dispatchEvent(new Event('blur'));
+  assert.equal(lean(), 0);
+});
+
+test('a finger that stays where it went holds that way, until it comes part of the way back', () => {
+  const { controls, finger } = setUp();
+  const lean = () => controls.read().lean;
+  finger('down', 200);
+  assert.equal(lean(), 0);
+  finger('move', 230);
+  assert.equal(lean(), 1);
+  finger('move', 220);
+  assert.equal(lean(), 1, 'a tremble is nothing');
+  finger('move', 210);
+  assert.equal(lean(), 0);
+  finger('move', 170);
+  assert.equal(lean(), -1, 'and on to the other side');
+  finger('up', 170);
+  assert.equal(lean(), 0);
+
+  const at = 1000;
+  controls.touch({ pointerId: 2, clientX: 350, clientY: 300, timeStamp: at, button: 0 });
+  assert.deepEqual([at + 50, at + 200].map((now) => controls.read(now).lean), [0, 1], 'nor need it move at all');
+});
+
+test('a stick that is leant holds that way', () => {
+  const pad = (stick) => ({ buttons: Array.from({ length: 16 }, () => ({ pressed: false, value: 0 })), axes: [stick] });
+  let stick = 0.9;
+  const controls = new Controls({ window: new EventTarget(), road: new EventTarget(), onStage() {}, gamepads: new Gamepads(() => [pad(stick)]) });
+  assert.deepEqual([controls.read(), controls.read()].map(({ shift, lean }) => [shift, lean]), [[1, 1], [0, 1]]);
+  stick = 0;
+  assert.equal(controls.read().lean, 0);
 });

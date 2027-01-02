@@ -2,6 +2,7 @@ import { Vector4 } from 'three';
 
 import { APART, BULB, SLOTS } from './lamps.js';
 import { SIZES } from './rules.js';
+import { yawOf } from './slide.js';
 
 /**
  * Stage 5: how much light falls on a speck in the air, be it haze, a drop of rain or the spray
@@ -22,9 +23,10 @@ const SEEN = 75;
 export const storming = () => ({ heads: { value: Array.from({ length: HEADS }, () => new Vector4()) } });
 
 /** @param {Storm} storm @param {Drive} drive */
-export function lightHeads({ heads }, { distance, x, drift, speed, cars }) {
+export function lightHeads({ heads }, drive) {
+  const { distance, x, cars } = drive;
   const ahead = cars.map((car) => ({ car, z: distance - car.z })).filter(({ z }) => z < 16 && z > -SEEN).sort((a, b) => Math.abs(a.z) - Math.abs(b.z));
-  heads.value[0].set(x, -SIZES.car.long / 2, drift / Math.max(9, speed) * 0.8, 1);
+  heads.value[0].set(x, -SIZES.car.long / 2, Math.tan(yawOf(drive)), 1);
 
   for (let at = 1; at < HEADS; at += 1) {
     const near = ahead[at - 1];

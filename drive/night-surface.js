@@ -1,3 +1,4 @@
+import { BEND, bentBy } from './bend.js';
 import { APART, BULB, SLOTS } from './lamps.js';
 import { FACE } from './city-plan.js';
 
@@ -64,11 +65,13 @@ attribute vec3 across;
 varying vec3 vAcross;
 varying float vAlong;
 varying vec3 vHeat;
+${BEND}
 void main() {
   vAcross = across;
   vAlong = position.z;
   vHeat = instanceColor;
   gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0);
+  ${bentBy('(modelMatrix * instanceMatrix * vec4(position, 1.0)).z')}
 }`,
   fragmentShader: /* glsl */ `
 varying vec3 vAcross;

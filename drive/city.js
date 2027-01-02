@@ -33,9 +33,14 @@ const SHADOWLESS = new Set(/** @type {PartKind[]} */ (['glass', 'shop', 'sash', 
 const UNDER_LAMPS = new Set(/** @type {PartKind[]} */ (['signal', 'bridge', 'awning', 'landing']));
 /** What is left out of a view, by kind. @type {Record<'road' | 'car', ReadonlySet<PartKind>>} */
 const LEFT_OUT = {
-  road: new Set(/** @type {PartKind[]} */ (['road', 'line'])),
+  // What is up on the roofs is too small there to be told from a wave.
+  road: new Set(/** @type {PartKind[]} */ (['road', 'line', 'antenna', 'cooler', 'tank', 'sash'])),
   car: new Set(/** @type {PartKind[]} */ (['line', 'wire', 'antenna', 'cooler', 'flight', 'landing', 'tank', 'sash'])),
 };
+/** Of these some are as long as a house is wide, and get joints to follow a bend; of the last all are. */
+const LONG = 5;
+const SPLIT = new Set(/** @type {PartKind[]} */ (['trim', 'glass', 'line']));
+const JOINTS = /** @type {Partial<Record<PartKind, number>>} */ (Object.freeze({ trim: 3, glass: 3, shop: 2, brick: 4, plaster: 4, panel: 4, office: 3, road: 14, walk: 14, line: 12 }));
 const UP = new Vector3(0, 1, 0);
 
 /** @param {Part[]} parts @returns {Row} */
@@ -91,9 +96,10 @@ const inRing = (number) => ((number % BLOCKS) + BLOCKS) % BLOCKS;
 
 /** One kind of part, over all the blocks in sight. */
 class Rows {
-  /** @param {Row[]} rows by block @param {BufferGeometry} geometry @param {Material} material @param {boolean} shadows whether it throws them */
-  constructor(rows, geometry, material, shadows) {
+  /** @param {Row[]} rows by block @param {BufferGeometry} geometry @param {Material} material @param {boolean} shadows whether it throws them @param {PartKind} kind */
+  constructor(rows, geometry, material, shadows, kind) {
     this.rows = rows;
+    this.kind = kind;
     const most = Math.max(...rows.map((_, first) => Array.from({ length: SEEN }, (__, at) => rows[inRing(first + at)].count).reduce((sum, count) => sum + count)));
     this.mesh = new InstancedMesh(geometry, material, most);
     this.mesh.setColorAt(0, new Color());
@@ -155,11 +161,17 @@ function build(scene, { city: wear, ground, along, night }, kinds, shadowed = (k
 
   const plan = planCity();
   const box = new BoxGeometry(1, 1, 1);
-  const rows = kinds.map((kind) => new Rows(plan.map(({ parts }) => rowOf(parts[kind])), MADE[kind]?.() ?? box, wear[kind], shadowed(kind)));
+  /** @param {PartKind} kind @param {BufferGeometry} geometry @param {(part: Part) => boolean} [which] */
+  const row = (kind, geometry, which = () => true) => new Rows(plan.map(({ parts }) => rowOf(parts[kind].filter(which))), geometry, wear[kind], shadowed(kind), kind);
+  const jointed = (/** @type {PartKind} */ kind) => new BoxGeometry(1, 1, 1, 1, 1, JOINTS[kind]);
+  const rows = kinds.flatMap((kind) => (SPLIT.has(kind)
+    ? [row(kind, box, ({ size }) => size[2] <= LONG), row(kind, jointed(kind), ({ size }) => size[2] > LONG)]
+    : [row(kind, MADE[kind]?.() ?? (JOINTS[kind] ? jointed(kind) : box))]));
   const cells = layOut();
   const boards = plan.map(({ signs }) => new Mesh(signsOf(signs, cells), wear.signs));
   const cars = new Cars(wear);
-  const base = new Mesh(box, ground);
+  const ties = new BoxGeometry(1, 1, 1, 1, 1, 24);
+  const base = new Mesh(ties, ground);
   base.scale.set(260, 0.2, SEEN * BLOCK);
   base.position.set(0, -0.35, -100);
   scene.add(base, ...rows.map(({ mesh }) => mesh), ...boards, ...cars.drawn);
@@ -203,8 +215,8 @@ function build(scene, { city: wear, ground, along, night }, kinds, shadowed = (k
       cars.update(drive, braking);
     },
     leave(out) {
-      rows.forEach(({ mesh }, at) => {
-        mesh.visible = mesh.count > 0 && !(out && LEFT_OUT[out].has(kinds[at]));
+      rows.forEach(({ mesh, kind }) => {
+        mesh.visible = mesh.count > 0 && !(out && LEFT_OUT[out].has(kind));
       });
       base.visible = out !== 'road';
       cars.show(out);
@@ -218,6 +230,7 @@ function build(scene, { city: wear, ground, along, night }, kinds, shadowed = (k
       boards.forEach((board) => board.geometry.dispose());
       cars.dispose();
       box.dispose();
+      ties.dispose();
     },
   };
 }

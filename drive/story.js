@@ -49,6 +49,8 @@ export const CHAPTERS = Object.freeze([
     radio: [
       { on: 'overtake', who: 'Dot', text: 'Overtake from the next lane, just like that. End of the training course.' },
       { on: 'bump', who: 'Dot', text: 'That was a car. We go around those.' },
+      { on: 'bend', who: 'Dot', text: 'A bend! Hold the way it goes and she slides. Let go when the sparks get hot.' },
+      { on: 'drift', who: 'Dot', text: 'Sideways! The pizza is oval now. Still counts.' },
       { on: 'nitro', who: 'Dot', text: 'Was that the nitro? Mind the cheese!' },
       { on: 'gate', who: 'Gus', text: 'Is that my pizza I hear, or a jet?' },
       { on: 'gate', at: 2, who: 'Dot', text: 'One more gate. The big sign is his.' },

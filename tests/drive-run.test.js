@@ -43,7 +43,8 @@ function go(run, seconds, intent = IDLE, first = {}) {
   return events;
 }
 
-const types = (events) => events.map(({ type }) => type);
+/** What has happened, but for the bends that came in sight. */
+const types = (events) => events.map(({ type }) => type).filter((type) => type !== 'bend');
 
 test('the clock waits for the first move', () => {
   const { run, drive } = setUp([], { on: false });
@@ -83,7 +84,7 @@ test('the last seconds tick; then the run is over and the car drives itself', ()
   const { run, drive } = setUp();
   run.points = 700;
   run.clock = 6;
-  const events = go(run, 6.2, { throttle: 1, shift: 0 });
+  const events = go(run, 6.2, { throttle: 1, shift: 0 }).filter(({ type }) => type !== 'bend');
   assert.deepEqual(events, [...[5, 4, 3, 2, 1].map((left) => ({ type: 'tick', left })), { type: 'over', record: true, won: false }]);
   assert.deepEqual([run.state, run.best, drive.gate, drive.traffic], ['over', 700, Infinity, EASY]);
   drive.cars = [];

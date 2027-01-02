@@ -252,6 +252,34 @@ body {
 .nitro[data-full] { background: radial-gradient(closest-side, #5a3300 80%, transparent 81%), conic-gradient(#ffb02e calc(var(--full, 0) * 360deg), rgba(16, 20, 26, 0.72) 0); box-shadow: 0 0 22px rgba(255, 176, 46, 0.75); }
 .nitro[data-full] svg { fill: #ffd24a; }
 
+/* How hot the sparks of a drift are, and how far it is to the next heat. */
+.slide {
+  --heat: #ffe3b0;
+  --next: #3aa8ff;
+  position: absolute;
+  bottom: calc(max(12px, env(safe-area-inset-bottom)) + 14px);
+  left: 50%;
+  width: 150px;
+  height: 12px;
+  border: 2px solid rgba(16, 20, 26, 0.85);
+  border-radius: 7px;
+  background: linear-gradient(90deg, var(--next) calc(var(--charge, 0) * 100%), var(--heat) 0);
+  translate: -50% 0;
+  opacity: 0;
+  transition: opacity 0.25s;
+  pointer-events: none;
+}
+
+.slide[data-on] { opacity: 1; transition: none; }
+.slide[data-tier="0"] { --heat: rgba(255, 255, 255, 0.25); }
+.slide[data-tier="1"] { --heat: #3aa8ff; --next: #ffa21a; }
+.slide[data-tier="2"] { --heat: #ffa21a; --next: #c25cff; }
+.slide[data-tier="3"] { --next: #c25cff; box-shadow: 0 0 16px #c25cff; }
+
+@media (max-width: 560px) {
+  .slide { bottom: calc(max(12px, env(safe-area-inset-bottom)) + 70px); width: 124px; }
+}
+
 .result {
   position: absolute;
   top: 50%;
@@ -352,6 +380,15 @@ body {
   .news { top: calc(max(10px, env(safe-area-inset-top)) + 84px); max-width: min(420px, calc(100% - 300px)); }
   /* What is said on the radio stays off the road. */
   .news[data-who]:not([data-who=""]) { left: calc(var(--edge) + 0px); max-width: 208px; font-size: 13px; translate: none; }
+}
+
+/* While one drives nothing but the run is over the street: the stages and what a picture takes are for the
+   menu and for cruising, and their keys go on working. */
+.drive:not([data-staged]):has(.run:not([data-state="free"])) {
+  & .stages, & .cost:not([aria-expanded="true"]) { display: none; }
+  & .tunes { top: max(10px, env(safe-area-inset-top)); }
+  & .run { top: max(10px, env(safe-area-inset-top)); left: 50%; width: 176px; translate: -50% 0; }
+  & .news { top: calc(max(10px, env(safe-area-inset-top)) + 92px); }
 }
 
 @media (prefers-reduced-motion: reduce) {

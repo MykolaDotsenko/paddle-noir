@@ -4,7 +4,7 @@
  * nitro, and Start or A begins another run.
  *
  * @typedef {{ buttons: readonly { pressed: boolean, value: number }[], axes: readonly number[] }} Pad
- * @typedef {{ way: number, throttle: number, fire: boolean, again: boolean }} Asked
+ * @typedef {{ way: number, lean: number, throttle: number, fire: boolean, again: boolean }} Asked
  */
 
 const BUTTONS = Object.freeze({ fire: [0, 2, 4, 5], again: [0, 9], left: 14, right: 15, up: 12, down: 13, brake: 6, faster: 7 });
@@ -47,6 +47,6 @@ export class Gamepads {
     this.begins = begins;
 
     const brake = Math.max(pulled(BUTTONS.brake), Number(holds(BUTTONS.down)));
-    return { way, throttle: brake > 0 ? -brake : Math.max(pulled(BUTTONS.faster), Number(holds(BUTTONS.up))), fire, again };
+    return { way, lean: leans, throttle: brake > 0 ? -brake : Math.max(pulled(BUTTONS.faster), Number(holds(BUTTONS.up))), fire, again };
   }
 }

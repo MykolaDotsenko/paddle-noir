@@ -1,9 +1,12 @@
 import { HalfFloatType, LinearFilter, Matrix4, Vector2, Vector4, WebGLRenderTarget } from 'three';
 
 import { beams } from './beams.js';
+import { BEND, COURSE } from './bend.js';
 import { bloom } from './bloom.js';
 import { corners } from './corners.js';
+import { turnAt } from './course.js';
 import { SIZES } from './rules.js';
+import { yawOf } from './slide.js';
 import { pass, screen } from './screen.js';
 import { wetStreet } from './wet.js';
 
@@ -38,18 +41,27 @@ uniform float fine;
 uniform float frame;
 uniform float lift;
 uniform float speed;
+/** How far the street goes by while the shutter is open, and how much it turns there to a meter. */
+uniform vec2 swing;
+/** How far the player's car is turned: the cosine and the sine. */
+uniform vec2 slant;
 uniform vec4 movers[${MOVERS}];
-
+${BEND}
 vec3 place(vec2 uv) {
   vec4 there = back * vec4(vec3(uv, texture2D(depth, uv).x) * 2.0 - 1.0, 1.0);
   return (toWorld * vec4(there.xyz / there.w, 1.0)).xyz;
 }
+/** The same place on a street without a bend. */
+vec3 straight(vec3 at) { return at - vec3(bend(at.z), 0.0, 0.0); }
 
 bool within(vec3 at, vec4 car) {
   return abs(at.x - car.x) < 1.2 && abs(at.z - car.y) < car.z && at.y > 0.07 && at.y < 2.5;
 }
 /** The player's own car, which may be in the air. */
-bool own(vec3 at) { return within(at - vec3(0.0, lift, 0.0), movers[0]); }
+bool own(vec3 at) {
+  vec2 from = at.xz - movers[0].xy;
+  return within(vec3(from.x * slant.x + from.y * slant.y + movers[0].x, at.y - lift, from.y * slant.x - from.x * slant.y + movers[0].y), movers[0]);
+}
 
 float hash(vec2 p) {
   vec3 q = fract(vec3(p.xyx) * 0.1031);
@@ -71,13 +83,15 @@ vec3 look(vec2 uv, vec2 split) {
 vec3 smeared(vec2 split) {
   vec3 at = place(vUv);
   float pace = speed;
-  if (own(at)) { pace = 0.0; }
-  else for (int car = 1; car < ${MOVERS}; car++) {
-    if (within(at, movers[car])) { pace = movers[car].w; break; }
+  vec3 lies = straight(at);
+  if (own(lies)) { return look(vUv, split); }
+  for (int car = 1; car < ${MOVERS}; car++) {
+    if (within(lies, movers[car])) { pace = movers[car].w; break; }
   }
-  // How a step along the street moves this spot over the picture.
+  // How a step along the street moves this spot over the picture; in a bend, what is far ahead goes by sideways.
   vec4 on = onto * vec4(at, 1.0);
-  vec2 way = (onto[2].xy * on.w - on.xy * onto[2].w) / (on.w * on.w) * 0.5 * pace;
+  vec4 goes = onto[2] * pace + onto[0] * swing.x * swing.y * min(at.z, 0.0);
+  vec2 way = (goes.xy * on.w - on.xy * goes.w) / (on.w * on.w) * 0.5;
   // Drops sit on the lens and go nowhere.
   way *= 1.0 - texture2D(drops, vUv).z * deep;
   way *= min(1.0, 0.035 / max(length(way), 1e-5));
@@ -88,7 +102,7 @@ vec3 smeared(vec2 split) {
   for (int tap = 0; tap < ${TAPS}; tap++) {
     vec2 uv = vUv + way * ((float(tap) + start) / ${TAPS.toFixed(1)} - 0.5);
     // The player's car and the drops do not run into the street behind them.
-    float part = own(place(uv)) ? 0.0 : 1.0 - texture2D(drops, uv).z * deep;
+    float part = own(straight(place(uv))) ? 0.0 : 1.0 - texture2D(drops, uv).z * deep;
     sum += vec4(look(uv, split), 1.0) * part;
   }
   return sum.rgb / sum.w;
@@ -143,7 +157,7 @@ export function film({ renderer, camera, still = false }) {
   const step = pass(FILM, {
     picture: { value: picture.texture }, depth: { value: /** @type {Texture | null} */ (null) }, drops: { value: /** @type {Texture | null} */ (null) }, deep: { value: 1 },
     back: { value: eye.projectionMatrixInverse }, toWorld: { value: eye.matrixWorld }, onto: { value: onto }, size: { value: new Vector2(1, 1) },
-    fine: { value: 1 }, frame: { value: 0 }, lift: { value: 0 }, speed: { value: 0 }, movers: { value: movers },
+    fine: { value: 1 }, frame: { value: 0 }, lift: { value: 0 }, speed: { value: 0 }, swing: { value: new Vector2() }, slant: { value: new Vector2(1, 0) }, course: COURSE, movers: { value: movers },
   }, true);
   const { run, dispose } = screen(renderer);
 
@@ -151,13 +165,17 @@ export function film({ renderer, camera, still = false }) {
     /** What the street is to be drawn into, its lights as strong as they are. */
     picture,
     /** @param {{ depth: Texture, drops: Texture | null }} seen @param {Drive} drive @param {boolean} spare whether to leave out the smear */
-    render({ depth, drops }, { x, up, distance, speed, cars }, spare) {
+    render({ depth, drops }, drive, spare) {
+      const { x, up, distance, speed, cars } = drive;
+      const yaw = yawOf(drive);
       const { uniforms } = step;
       const open = spare || still ? 0 : OPEN;
       uniforms.depth.value = depth;
       uniforms.drops.value = drops;
       uniforms.deep.value = spare ? 0 : 1;
       uniforms.speed.value = speed * open;
+      uniforms.swing.value.set(speed * open, turnAt(distance));
+      uniforms.slant.value.set(Math.cos(yaw), Math.sin(yaw));
       uniforms.lift.value = up;
       // Someone who asks for less motion gets a grain that stands still.
       uniforms.frame.value = still ? 0 : (uniforms.frame.value + 1) % 64;

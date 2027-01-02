@@ -63,7 +63,7 @@ vec3 shown(vec3 normal, vec3 toEye, float clear) {
     return mix(LOW, HIGH, smoothstep(0.1, 0.7, on.y));
   }
   // A slope throws the look aside, the farther the farther off the thing is that it meets.
-  vec4 at = mirrorFrom * vec4(vWorld + vec3(normal.x, 0.0, normal.z) * mix(1.2, 5.0, clear), 1.0);
+  vec4 at = mirrorFrom * vec4(vWorld + vec3(normal.x, 0.0, normal.z) * mix(1.2, 5.0, clear) + vec3(vBend, 0.0, 0.0), 1.0);
   vec2 uv = at.xy / at.w;
   return mix(texture2D(streaks, uv).rgb, texture2D(mirror, uv).rgb, clear);
 }
@@ -148,6 +148,7 @@ vec3 streetFrom(vec3 from, vec3 way, float rough, vec3 otherwise) {
   // The street is a trough: its floor, a wall to either side, and no lid.
   vec3 left = vec3(((way.x > 0.0 ? ${FACE.toFixed(2)} : -${FACE.toFixed(2)}) - from.x) / (abs(way.x) < 1e-4 ? 1e-4 : way.x), way.y < -1e-4 ? -from.y / way.y : 1e4, 0.0);
   vec3 spot = from + way * clamp(min(left.x, left.y), 0.05, 90.0);
+  spot.x += bend(spot.z);
   vec3 seen = mix(textureLod(around, lookFrom(0, spot), rough * 7.0).rgb, textureLod(aroundToo, lookFrom(6, spot), rough * 7.0).rgb, aroundMix);
   // Brighter than it is, as an eye that looks for it sees it.
   seen *= 1.5;

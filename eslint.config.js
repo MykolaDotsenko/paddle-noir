@@ -105,11 +105,11 @@ export default [
   },
   {
     // The street's rules are a core of their own: no picture, no clock, no randomness.
-    files: ['drive/rules.js'],
+    files: ['drive/rules.js', 'drive/slide.js', 'drive/course.js'],
     rules: {
       ...deterministicCoreRules,
       'no-restricted-imports': ['error', {
-        patterns: [{ regex: '.*', message: 'The rules of the street must not depend on anything.' }],
+        patterns: [{ regex: '^(?!\\./(course|slide)\\.js$)', message: 'The rules of the street must not depend on anything else.' }],
       }],
     },
   },

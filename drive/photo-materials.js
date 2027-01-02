@@ -1,5 +1,6 @@
 import { AdditiveBlending, Color, MeshPhysicalMaterial, MeshStandardMaterial, ShaderMaterial, Vector2, Vector3 } from 'three';
 
+import { COURSE } from './bend.js';
 import { storming } from './air-light.js';
 import { BODYWORK } from './car-surface.js';
 import { SLOTS } from './lamps.js';
@@ -106,7 +107,7 @@ export function photographed(host, images, wet, night, storm) {
       bridge: simple(0.55, 0.25, 0.7, true),
       signs: words,
       car: bodywork(),
-      ...(night ? { flame: new ShaderMaterial({ ...FLAME, blending: AdditiveBlending, transparent: true, depthWrite: false }) } : {}),
+      ...(night ? { flame: new ShaderMaterial({ ...FLAME, uniforms: { course: COURSE }, blending: AdditiveBlending, transparent: true, depthWrite: false }) } : {}),
     },
   };
 }
