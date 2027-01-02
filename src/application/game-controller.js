@@ -45,6 +45,7 @@ import { WARP_STORY, warpStoryEnding, warpStoryView } from '../domain/warp-story
  *   Presentation,
  *   RendererPort,
  *   ViewPort,
+ *   StreetPort,
  * } from './ports.js'
  */
 
@@ -137,8 +138,9 @@ export class GameController {
    * @param {FrameScheduler} dependencies.scheduler
    * @param {readonly FeedbackPort[]} [dependencies.feedback] sound, vibration and effects
    * @param {() => number} [dependencies.seed] a fresh seed for each match, so runs differ
+   * @param {StreetPort} [dependencies.street] the game that is a page of its own
    */
-  constructor({ catalog, preferences, renderer, input, view, scheduler, feedback = [], seed = () => 1 }) {
+  constructor({ catalog, preferences, renderer, input, view, scheduler, feedback = [], seed = () => 1, street = { chapters: 0, best: () => 0, open() {} } }) {
     this.catalog = catalog;
     this.preferences = preferences;
     this.renderer = renderer;
@@ -146,6 +148,7 @@ export class GameController {
     this.view = view;
     this.feedback = feedback;
     this.seed = seed;
+    this.street = street;
     this.mode = preferences.get().mode;
     /** The career rival of the current match, or of the next one in the menu. */
     this.rival = this.rivalIndex();
@@ -280,6 +283,12 @@ export class GameController {
 
     if (command === GAME_COMMAND.REFRESH) {
       this.render();
+      return;
+    }
+
+    // Street is chosen like any other game, but played on its own page.
+    if (this.mode === 'street' && (command === GAME_COMMAND.START || command === GAME_COMMAND.PRIMARY)) {
+      this.street.open();
       return;
     }
 
@@ -769,6 +778,7 @@ export class GameController {
       nova: this.novaView(),
       warp: this.warpView(),
       abyss: this.abyssView(),
+      street: this.mode === 'street' ? { chapters: this.street.chapters, best: this.street.best() } : null,
     };
   }
 
@@ -983,6 +993,10 @@ export class GameController {
     const opponentName = opponent.proper ? opponent.name : opponent.name.toLowerCase();
 
     if (phase === GAME_PHASE.READY) {
+      if (this.mode === 'street') {
+        return 'Street: one night, six deliveries, and an arcade to save before dawn.';
+      }
+
       if (rules.kind !== 'match') {
         return 'Rush: survive as long as you can.';
       }
