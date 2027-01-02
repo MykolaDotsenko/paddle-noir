@@ -348,11 +348,16 @@ test.describe('the stages that take long to draw', () => {
     await expect(table).toBeHidden();
     await page.keyboard.press('KeyT');
 
-    for (const pass of ['Shadows', 'Road mirror', 'Car reflections', 'Street', 'Bloom', 'Light in the air', 'Film', 'All passes']) {
-      await expect(table.getByRole('rowheader', { name: pass, exact: true })).toBeVisible(SLOWLY);
-    }
-
-    await expect(table).toContainText(/Frame [\d.]+ ms · resolution \d+%/);
+    // All at once, and the tap where a frame takes no time: each question waits for frames to be drawn.
+    const passes = ['Shadows', 'Road mirror', 'Car reflections', 'Street', 'Bloom', 'Light in the air', 'Film', 'All passes'];
+    await expect.poll(async () => {
+      const shown = await table.getByRole('rowheader').allInnerTexts();
+      return passes.filter((pass) => !shown.includes(pass));
+    }, SLOWLY).toEqual([]);
+    await expect(table).toContainText(/Frame [\d.]+ ms · resolution \d+%/, SLOWLY);
+    await page.keyboard.press('Digit0');
+    await expect(street(page)).toHaveAttribute('data-stage', '0', SLOWLY);
+    await expect(table, 'it stays open from stage to stage').toBeVisible();
     await page.locator('[data-cost]').click();
     await expect(table).toBeHidden();
     expect(errors).toEqual([]);
