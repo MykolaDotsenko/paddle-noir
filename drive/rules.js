@@ -1,9 +1,13 @@
+import { noSlide, slideOn } from './slide.js';
+
 /**
  * The drive itself, with no picture and no clock: a straight one-way street of three lanes. The
  * player's car keeps its lane until it is told to change; the traffic goes the same way, slower.
  *
  * Meters and seconds. Along the street everything is measured from where the drive began; across
  * it, from the middle of the road, right being positive.
+ *
+ * @import { Slide } from './slide.js'
  *
  * @typedef {'car' | 'van'} CarKind
  *
@@ -48,6 +52,9 @@
  * @property {number | null} wary the car it last ran into, which it keeps behind until the driver asks for something else
  * @property {number} nitro seconds of nitro left
  * @property {boolean} smashing whether the nitro that burns knocks cars out of the way
+ * @property {Slide} slide
+ * @property {number} slew how far the car is turned by sliding, 1 all the way to the right
+ * @property {number} burst seconds left of the speed a drift was worth
  * @property {boolean} shield whether the next bump costs nothing
  * @property {number} up how high over the road it flies, in meters
  * @property {number} rise how fast it goes up, in meters a second
@@ -64,14 +71,15 @@
  * @typedef {object} Intent what the driver asks for
  * @property {number} throttle -1 brakes, 0 cruises, 1 is flat out
  * @property {number} shift -1 for a lane to the left, 1 for one to the right
+ * @property {number} [lean] the way that is still held, -1 or 1
  *
- * @typedef {{ type: 'overtake', id: number, side: number, close: boolean, leapt: boolean } | { type: 'smash', id: number, nitro: boolean } | { type: 'bounce', id: number } | { type: 'jump' } | { type: 'land', over: number } | { type: 'take', kind: 'nitro' | 'shield' | 'time' | 'token' } | { type: 'slip', saved: boolean } | { type: 'ram', id: number } | { type: 'bump', id: number, side: boolean }} DriveEvent
+ * @typedef {{ type: 'overtake', id: number, side: number, close: boolean, leapt: boolean } | { type: 'smash', id: number, nitro: boolean } | { type: 'bounce', id: number } | { type: 'jump' } | { type: 'land', over: number } | { type: 'take', kind: 'nitro' | 'shield' | 'time' | 'token' } | { type: 'slip', saved: boolean } | { type: 'ram', id: number } | { type: 'slide', way: number } | { type: 'spark', tier: number } | { type: 'drift', tier: number, way: number } | { type: 'bump', id: number, side: boolean }} DriveEvent
  */
 
 export const ROAD = Object.freeze({ lanes: 3, laneWidth: 3.4 });
 /** @type {Readonly<Record<CarKind, { wide: number, long: number }>>} */
 export const SIZES = Object.freeze({ car: { wide: 1.9, long: 4.5 }, van: { wide: 2, long: 5.8 } });
-export const PACE = Object.freeze({ cruise: 22, top: 40, nitro: 54 });
+export const PACE = Object.freeze({ cruise: 22, top: 40, burst: 46, nitro: 54 });
 export const PAINTS = 5;
 /** The paint after the traffic's own: only the one that is chased wears it. */
 export const BLACK = PAINTS;
@@ -119,7 +127,7 @@ const toward = (from, to, most) => from + clamp(to - from, -most, most);
 export function createDrive(random) {
   const lane = ROAD.lanes - 1;
   /** @type {Drive} */
-  const drive = { distance: 0, speed: PACE.cruise * 0.6, x: laneX(lane), drift: 0, lane, overtaken: 0, streak: 0, best: 0, shaken: 0, wary: null, nitro: 0, smashing: false, shield: false, up: 0, rise: 0, leapt: 0, items: [], hop: 0, gate: Infinity, traffic: EASY, cars: [], sign: '', livery: LIVERY, random };
+  const drive = { distance: 0, speed: PACE.cruise * 0.6, x: laneX(lane), drift: 0, lane, overtaken: 0, streak: 0, best: 0, shaken: 0, wary: null, nitro: 0, smashing: false, slide: noSlide(), slew: 0, burst: 0, shield: false, up: 0, rise: 0, leapt: 0, items: [], hop: 0, gate: Infinity, traffic: EASY, cars: [], sign: '', livery: LIVERY, random };
 
   for (let id = 0; id < TRAFFIC; id += 1) {
     drive.cars.push(arriving(drive, id, 45));
@@ -153,7 +161,7 @@ function arriving({ distance, cars, random, traffic }, id, nearest) {
  * @param {Intent} intent
  * @returns {DriveEvent[]} what happened
  */
-export function advance(drive, seconds, { throttle, shift }) {
+export function advance(drive, seconds, { throttle, shift, lean = 0 }) {
   /** @type {DriveEvent[]} */
   const events = [];
   const lane = clamp(drive.lane + Math.sign(shift), 0, ROAD.lanes - 1);
@@ -174,6 +182,7 @@ export function advance(drive, seconds, { throttle, shift }) {
       meet(drive, car, events);
     }
 
+    slideOn(drive, seconds / steps, Math.sign(lean), events);
     fly(drive, seconds / steps, events);
     pickUp(drive, events);
   }
@@ -183,9 +192,10 @@ export function advance(drive, seconds, { throttle, shift }) {
 
 /** @param {Drive} drive @param {number} dt @param {number} throttle */
 function driveOn(drive, dt, throttle) {
-  const { cruise, top, nitro } = PACE;
+  const { cruise, top, burst, nitro } = PACE;
   const burns = drive.nitro > 0;
-  let wanted = burns ? nitro : throttle > 0 ? cruise + (top - cruise) * throttle : cruise * (1 + throttle);
+  const bursts = drive.burst > 0 && throttle >= 0;
+  let wanted = burns ? nitro : bursts ? burst : throttle > 0 ? cruise + (top - cruise) * throttle : cruise * (1 + throttle);
   /** How fast it may go behind whoever is ahead. */
   let held = Infinity;
 
@@ -205,13 +215,14 @@ function driveOn(drive, dt, throttle) {
 
   wanted = Math.min(wanted, held);
   // Shaken by a bump, it picks up slowly at first.
-  const faster = burns ? GAIN.nitro : GAIN.faster * (drive.shaken > 0 ? 0.5 : 1);
+  const faster = burns || bursts ? GAIN.nitro : GAIN.faster * (drive.shaken > 0 ? 0.5 : 1);
   const gain = wanted > drive.speed ? faster : throttle < 0 || held < drive.speed || wanted < cruise ? GAIN.brake : GAIN.slower;
 
   drive.speed = toward(drive.speed, wanted, gain * dt);
   drive.distance += drive.speed * dt;
   drive.shaken = Math.max(0, drive.shaken - dt);
   drive.nitro = Math.max(0, drive.nitro - dt);
+  drive.burst = Math.max(0, drive.burst - dt);
   drive.smashing &&= drive.nitro > 0;
 
   // Into its lane without swinging past it, and only as fast as it is moving at all.
@@ -421,6 +432,7 @@ function meet(drive, car, events) {
       drive.wary = car.id;
       drive.streak = 0;
       drive.nitro = 0;
+      drive.burst = 0;
       events.push({ type: 'bump', id: car.id, side });
     }
   } else if (!car.passed && ahead < -reach) {

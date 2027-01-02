@@ -1,5 +1,6 @@
 import { write } from './panel.js';
 import { CLOCK, DARED, NITRO, worth } from './run.js';
+import { TIERS } from './slide.js';
 
 /**
  * What is written over the street of a run: the clock and the way to the next gate, the dare, the
@@ -23,13 +24,18 @@ const DARES = Object.freeze({
   nitros: () => 'fire the nitro',
   threads: () => 'slip between two cars',
   clean: () => 'not one bump',
+  drifts: (goal) => `drift ${goal} times, till blue sparks fly`,
   rams: (goal) => `ram Vex ${goal} times, with nitro`,
 });
 /** The same in short, for under the clock. @type {Readonly<Record<import('./run.js').DareKind, string>>} */
-const SHORT = Object.freeze({ overtakes: 'Overtake', closes: 'Close calls', nitros: 'Fire the nitro', threads: 'Slip between two', clean: 'Not one bump', rams: 'Ram Vex' });
+const SHORT = Object.freeze({ overtakes: 'Overtake', closes: 'Close calls', nitros: 'Fire the nitro', threads: 'Slip between two', clean: 'Not one bump', drifts: 'Drift', rams: 'Ram Vex' });
 /** How long a cheer stays, and for how long a lesser one may not take its place. */
 const CHEER = 1.3;
 const TAKEN = Object.freeze({ nitro: 'Nitro up!', shield: 'Shield!', time: `+${CLOCK} s`, token: '' });
+/** What a drift is called, by what it was worth. */
+const DRIFTS = Object.freeze(['', 'Drift!', 'Hot drift!', 'Perfect drift!']);
+/** So often is one told how to drift, as long as one has not. */
+const TOLD = 3;
 const LOW = 10;
 /** The same for hunters, in meters. */
 const CLOSE = 28;
@@ -52,6 +58,9 @@ export class Hud {
     this.points = find('points');
     this.worth = find('worth');
     this.nitro = /** @type {HTMLButtonElement} */ (find('nitro'));
+    this.slide = find('slide');
+    /** How often one is still to be told how to drift. */
+    this.teaches = TOLD;
     this.cheers = find('cheer');
     this.result = find('result');
     this.title = find('result-title');
@@ -129,6 +138,12 @@ export class Hud {
         this.say('Nitro full: fire it to smash through', 3);
       } else if (event.type === 'take' && event.kind !== 'token') {
         this.cheer(TAKEN[event.kind], 2, 'time');
+      } else if (event.type === 'bend' && !run.mission && this.teaches > 0) {
+        this.teaches -= 1;
+        this.say(`Bend ahead: hold ${event.way < 0 ? 'left' : 'right'} to drift`, 3);
+      } else if (event.type === 'drift') {
+        this.teaches = 0;
+        this.cheer(DRIFTS[event.tier], 1 + event.tier);
       } else if (event.type === 'jump') {
         this.cheer('Jump!', 2);
       } else if (event.type === 'bounce') {
@@ -186,6 +201,12 @@ export class Hud {
     write(this.points, grouped(run.points));
     write(this.worth, `×${worth(drive.streak)}`);
     this.worth.toggleAttribute('data-more', worth(drive.streak) > 1);
+
+    const { way, tier, charge } = drive.slide;
+    const from = TIERS[tier - 1] ?? 0;
+    this.slide.toggleAttribute('data-on', way !== 0);
+    this.slide.dataset.tier = String(tier);
+    this.slide.style.setProperty('--charge', (tier < TIERS.length ? (charge - from) / (TIERS[tier] - from) : 1).toFixed(2));
 
     const burns = drive.nitro > 0;
     this.nitro.style.setProperty('--full', (burns ? drive.nitro / (drive.smashing ? NITRO.over : NITRO.seconds) : nitro).toFixed(3));

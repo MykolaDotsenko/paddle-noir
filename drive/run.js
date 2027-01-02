@@ -1,5 +1,6 @@
 import { Mission } from './mission.js';
 import { Rival } from './rival.js';
+import { bendsBetween } from './course.js';
 import { advance, EASY, ROAD } from './rules.js';
 
 /**
@@ -13,7 +14,7 @@ import { advance, EASY, ROAD } from './rules.js';
  * @import { Foe } from './rival.js'
  * @import { Drive, DriveEvent, Intent, Item, ItemKind, Traffic } from './rules.js'
  *
- * @typedef {'overtakes' | 'closes' | 'nitros' | 'threads' | 'clean' | 'rams'} DareKind
+ * @typedef {'overtakes' | 'closes' | 'nitros' | 'threads' | 'clean' | 'rams' | 'drifts'} DareKind
  * @typedef {{ kind: DareKind, goal: number }} Dare
  * @typedef {{ name: string, traffic: Traffic, dare: Dare | null, foe?: Foe }} Leg
  *
@@ -24,6 +25,7 @@ import { advance, EASY, ROAD } from './rules.js';
  *   | { type: 'filled', full: boolean }
  *   | { type: 'dare', seconds: number }
  *   | { type: 'gate', seconds: number, leg: string }
+ *   | { type: 'bend', way: number }
  *   | { type: 'tick', left: number }
  *   | { type: 'radio', who: string, text: string }
  *   | { type: 'over', record: boolean, won: boolean }} RunEvent
@@ -38,12 +40,14 @@ export const START = 38;
 const GIFT = Object.freeze({ most: 20, less: 0.8, least: 8 });
 export const DARED = 5;
 /** What fills the nitro, how much of it is needed to fire, and how long a full one burns. */
-export const NITRO = Object.freeze({ overtake: 0.05, close: 0.16, thread: 0.2, leap: 0.09, can: 0.3, token: 0.012, ram: 0.12, bump: -0.15, least: 0.3, seconds: 4.2, over: 5 });
+export const NITRO = Object.freeze({ overtake: 0.05, close: 0.16, thread: 0.2, leap: 0.09, can: 0.3, token: 0.012, ram: 0.12, drift: [0, 0.06, 0.12, 0.2], bump: -0.15, least: 0.3, seconds: 4.2, over: 5 });
+/** Meters before a bend at which it is told of. */
+const WARNS = 75;
 /** Seconds a clock on the road is worth. */
 export const CLOCK = 3;
 /** What lies on the road of a leg, in an order of chance: two jumps are never side by side. */
 const STREWN = /** @type {readonly ItemKind[]} */ (Object.freeze(['nitro', 'jump', 'shield', 'nitro', 'jump', 'time']));
-const POINTS = Object.freeze({ overtake: 100, close: 150, thread: 300, leap: 200, bounce: 300, smash: 250, gate: 1000, dare: 1500, second: 20, token: 25, ram: 750 });
+const POINTS = Object.freeze({ overtake: 100, close: 150, thread: 300, leap: 200, bounce: 300, smash: 250, gate: 1000, dare: 1500, second: 20, token: 25, ram: 750, drift: 200 });
 /** Overtakes in a row until they count for one more, and how much one may count for. */
 export const CHAIN = Object.freeze({ step: 5, most: 5 });
 /** Two cars passed within this many seconds, one on each side: right through the middle. */
@@ -61,7 +65,7 @@ export const LEGS = Object.freeze([
   { name: 'Rush hour', traffic: like({ least: 24, spread: 28 }), dare: { kind: 'closes', goal: 2 } },
   { name: 'Lane hoppers', traffic: like({ least: 30, spread: 36, hop: 1.6 }), dare: { kind: 'clean', goal: 1 } },
   { name: 'Fast lane', traffic: like({ least: 34, spread: 40, pace: 5, hop: 3.5 }), dare: { kind: 'nitros', goal: 1 } },
-  { name: 'Delivery round', traffic: like({ least: 27, spread: 30, vans: 0.8, hop: 4 }), dare: { kind: 'closes', goal: 3 } },
+  { name: 'Delivery round', traffic: like({ least: 27, spread: 30, vans: 0.8, hop: 4 }), dare: { kind: 'drifts', goal: 2 } },
   { name: 'Tight squeeze', traffic: like({ least: 21, spread: 24, hop: 3 }), dare: { kind: 'threads', goal: 1 } },
   { name: 'Vex is back', traffic: like({ least: 40, spread: 50, hop: 5 }), dare: { kind: 'rams', goal: 2 }, foe: { kind: 'car', hits: 2, oil: 5 } },
 ]);
@@ -284,10 +288,21 @@ export class Run {
         this.fill(NITRO.ram, events);
         this.count('rams', events);
         this.rival?.struck();
+      } else if (event.type === 'drift') {
+        this.points += POINTS.drift * event.tier * worth(drive.streak);
+        this.fill(NITRO.drift[event.tier], events);
+        this.count('drifts', events);
       }
     }
 
     this.length += drive.distance - from;
+
+    for (const bend of bendsBetween(from, drive.distance + WARNS)) {
+      if (bend.from > from + WARNS) {
+        events.push({ type: 'bend', way: bend.way });
+      }
+    }
+
     this.mission?.go(seconds, events);
     // Before it is settled how things stand: the last bump counts at the last gate as well.
     this.mission?.hear(events, this);

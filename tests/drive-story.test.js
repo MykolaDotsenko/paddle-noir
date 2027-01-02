@@ -52,7 +52,7 @@ const said = (events) => events.filter(({ type }) => type === 'radio').map(({ te
 
 test('every chapter is whole: it says who, what for and what if not, and can be won', () => {
   const cast = new Set(['Dot', 'Gus', 'Kit', 'Vex', 'Landlord']);
-  const heard = new Set(['start', 'bump', 'nitro', 'gate', 'low', 'jump', 'ram', 'slip', 'token', 'overtake']);
+  const heard = new Set(['start', 'bump', 'nitro', 'gate', 'low', 'jump', 'ram', 'slip', 'token', 'overtake', 'bend', 'drift']);
   assert.equal(CHAPTERS.length, 6);
 
   for (const chapter of CHAPTERS) {

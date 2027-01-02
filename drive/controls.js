@@ -7,7 +7,8 @@ import { LAST_STAGE } from './stages.js';
  * throttle down by itself.
  *
  * On a phone one thumb does it all, and the throttle holds itself: a tap or a swipe changes lanes,
- * a swipe up fires the nitro, and pulling down brakes. A gamepad does as well.
+ * a swipe up fires the nitro, and pulling down brakes. A gamepad does as well. Whoever keeps holding
+ * the way a bend goes, by whatever it is, drifts.
  *
  * Keys are told by where they are, not by what they type, so they work in any keyboard layout.
  *
@@ -21,6 +22,7 @@ import { LAST_STAGE } from './stages.js';
  * @property {number} startY
  * @property {number} at when it came down
  * @property {boolean} moved whether it is a drag by now
+ * @property {number} way the side it has last gone to, and still holds
  * @property {'tap' | 'swipe' | 'flick' | null} did what it has already done: changed a lane by staying or by going aside, or fired the nitro
  */
 
@@ -28,8 +30,8 @@ import { LAST_STAGE } from './stages.js';
 const KEYS = Object.freeze({
   ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', ArrowUp: 'faster', KeyW: 'faster', ArrowDown: 'brake', KeyS: 'brake', Space: 'fire', ShiftLeft: 'fire', ShiftRight: 'fire',
 });
-/** A finger that goes this far sideways, in CSS pixels, changes a lane; so much on, and it changes another. */
-const SWIPE = Object.freeze({ first: 24, next: 52 });
+/** A finger that goes this far sideways, in CSS pixels, changes a lane; so much on, and it changes another. Kept there it holds that way, until it comes back by so much. */
+const SWIPE = Object.freeze({ first: 24, next: 52, back: 16 });
 /** This far up, and more so than sideways, fires the nitro. */
 const FLICK = 44;
 /** Down by less than this does nothing; by this much more it is all the way. */
@@ -100,7 +102,10 @@ export class Controls {
     const keys = holds('brake') ? -1 : holds('faster') ? 1 : 0;
     const fire = this.fires || pad?.fire === true;
     this.fires = false;
-    return { throttle: keys || pad?.throttle || this.pull || (this.auto ? 1 : 0), shift: this.shifts.shift() ?? 0, fire };
+    // Of two that are held the one pressed last counts.
+    const turning = [...this.held].map((code) => KEYS[code]).filter((what) => what === 'left' || what === 'right').at(-1);
+    const lean = turning ? (turning === 'left' ? -1 : 1) : pad?.lean || this.finger?.way || 0;
+    return { throttle: keys || pad?.throttle || this.pull || (this.auto ? 1 : 0), shift: this.shifts.shift() ?? 0, lean, fire };
   }
 
   fire() {
@@ -174,7 +179,7 @@ export class Controls {
       return;
     }
 
-    this.finger = { id: pointerId, x: clientX, startX: clientX, startY: clientY, at: timeStamp, moved: false, did: null };
+    this.finger = { id: pointerId, x: clientX, startX: clientX, startY: clientY, at: timeStamp, moved: false, way: 0, did: null };
     this.auto = true;
     this.road.setPointerCapture?.(pointerId);
   }
@@ -193,10 +198,15 @@ export class Controls {
 
     if (Math.abs(aside) >= (finger.did ? SWIPE.next : SWIPE.first) && Math.abs(aside) > Math.abs(up)) {
       this.change(Math.sign(aside));
-      Object.assign(finger, { x: clientX, did: 'swipe' });
+      Object.assign(finger, { x: clientX, did: 'swipe', way: Math.sign(aside) });
     } else if ((finger.did ?? 'tap') === 'tap' && up >= FLICK && up > Math.abs(aside)) {
       this.fire();
       finger.did = 'flick';
+    }
+
+    if (finger.way !== 0 && -aside * finger.way > SWIPE.back) {
+      // Part of the way back is enough to let go.
+      finger.way = 0;
     }
 
     this.pull = -Math.min(1, Math.max(0, -up - SLACK) / PULL);
@@ -206,8 +216,9 @@ export class Controls {
   tap(finger) {
     if (!finger.moved && !finger.did) {
       const { left, width } = this.road.getBoundingClientRect();
-      this.change(finger.startX < left + width / 2 ? -1 : 1);
+      finger.way = finger.startX < left + width / 2 ? -1 : 1;
       finger.did = 'tap';
+      this.change(finger.way);
     }
   }
 

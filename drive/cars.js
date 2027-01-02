@@ -2,8 +2,10 @@ import { Color, Euler, InstancedBufferAttribute, InstancedMesh, Matrix4, Quatern
 
 import { modelOf } from './car-models.js';
 import { TRAFFIC } from './materials.js';
+import { turnAt } from './course.js';
 import { PACE, rush } from './rules.js';
 import { flame } from './shapes.js';
+import { SLEW, yawOf } from './slide.js';
 import { blinks, reaches, turnOf } from './world.js';
 
 /**
@@ -45,7 +47,7 @@ class Feel {
   }
 
   /** @param {Drive} drive */
-  take({ speed, distance, drift }) {
+  take({ speed, distance, drift, slew }) {
     const seconds = Math.min(0.1, Math.max(0, distance - this.distance) / Math.max(speed, 1));
     const known = seconds > 0 && !Number.isNaN(this.speed);
     const gain = known ? (speed - this.speed) / seconds : 0;
@@ -55,7 +57,7 @@ class Feel {
     const bound = (/** @type {number} */ value, /** @type {number} */ most) => Math.min(most, Math.max(-most, value));
     this.open = near(this.open, wanted, 9);
     // It leans out of a turn, sits down as it speeds up, and dives as it brakes.
-    this.roll = near(this.roll, bound(aside * 0.0012, 0.03), 8);
+    this.roll = near(this.roll, bound((aside + speed * speed * turnAt(distance)) * 0.0012, 0.03) + 0.035 * slew, 8);
     this.pitch = near(this.pitch, bound(gain * 0.0011, 0.02), 7);
     Object.assign(this, { speed, distance, drift });
   }
@@ -141,8 +143,10 @@ export class Cars {
     const { feel } = this;
     feel.take(drive);
     this.ownPaint.setHex(drive.livery);
-    const turn = -Math.atan2(drive.drift, Math.max(9, drive.speed)) * 0.8;
-    this.#add(this.own, drive.x, 0, turn, this.ownPaint, { roll: feel.roll, pitch: feel.pitch, steer: turn * 1.6, spin: drive.distance }, { seed: 0.37, braking, heat: feel.open, speed: drive.speed }, { up: drive.up, nose: drive.up > 0 ? Math.max(-0.16, Math.min(0.2, drive.rise * 0.02)) : 0 });
+    const turn = -yawOf(drive);
+    // Sliding, the front wheels point where it goes, not where its nose does.
+    const steer = -Math.atan2(drive.drift, Math.max(9, drive.speed)) * 1.3 + drive.slew * SLEW * 0.85;
+    this.#add(this.own, drive.x, 0, turn, this.ownPaint, { roll: feel.roll, pitch: feel.pitch, steer, spin: drive.distance }, { seed: 0.37, braking, heat: feel.open, speed: drive.speed }, { up: drive.up, nose: drive.up > 0 ? Math.max(-0.16, Math.min(0.2, drive.rise * 0.02)) : 0 });
     // It licks out and back, too fast and too little to be a flashing light.
     const lick = 1 + 0.1 * Math.sin(drive.distance * 2.3) + 0.06 * Math.sin(drive.distance * 5.1);
     this.#burn(this.own, (0.16 + 0.75 * feel.open + 1.1 * rush(drive.speed)) * lick, 0.4 + 0.75 * feel.open + 0.9 * rush(drive.speed), drive.smashing ? FIRE.over : drive.nitro > 0 ? FIRE.nitro : FIRE.plain);

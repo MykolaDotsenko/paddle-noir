@@ -173,6 +173,13 @@ export class StreetSound {
       this.once('zip', 0.2, { rate: 0.7, after: 0.05 });
     } else if (event.type === 'jump' || event.type === 'bounce') {
       this.once('spring', event.type === 'jump' ? 0.34 : 0.28, { rate: event.type === 'jump' ? 1 : 1.3, echo: 0.2 });
+    } else if (event.type === 'slide') {
+      this.once('slide', 0.2, { rate: 1.15, right: -event.way * 0.3, echo: 0.1 });
+    } else if (event.type === 'spark') {
+      this.once('ready', 0.15, { rate: [0, 0.75, 1, 1.335][event.tier] });
+    } else if (event.type === 'drift') {
+      this.once('nitro', 0.16 + 0.07 * event.tier, { rate: 1.45 - 0.12 * event.tier, echo: 0.14 });
+      this.once('zip', 0.14, { rate: 0.85, after: 0.03 });
     } else if (event.type === 'land') {
       this.once('landing', 0.55, { echo: 0.12 });
     } else if (event.type === 'take' && event.kind === 'token') {
@@ -247,7 +254,7 @@ export class StreetSound {
   }
 
   /** Tires, wind and brakes. @param {Drive} drive @param {number} stage */
-  roll({ speed, drift, shaken }, stage) {
+  roll({ speed, drift, slew, shaken }, stage) {
     const { road, wet, wind, skid } = this.loops;
     const fast = clamp(speed / PACE.top);
     const soaked = stage >= WET;
@@ -260,9 +267,9 @@ export class StreetSound {
 
     // Hard on the brakes, or thrown across at speed. Water lets rubber slide without a cry.
     const aside = clamp((Math.abs(drift) - 5.5) / 6) * clamp((speed - 24) / 10);
-    const slides = Math.max(clamp((this.slowing - 0.55) * 2) * clamp((speed - 3) / 9), aside * 0.55, shaken > 0.95 ? 0.6 : 0);
+    const slides = Math.max(clamp((this.slowing - 0.55) * 2) * clamp((speed - 3) / 9), aside * 0.55, Math.abs(slew) * clamp((speed - 12) / 10) * (soaked ? 1.3 : 0.7), shaken > 0.95 ? 0.6 : 0);
     this.turn(skid.level.gain, slides * (soaked ? 0.09 : 0.26), 0.025);
-    this.turn(skid.source.playbackRate, 0.82 + 0.3 * fast, 0.08);
+    this.turn(skid.source.playbackRate, 0.82 + 0.3 * fast - 0.1 * Math.abs(slew), 0.08);
   }
 
   /** The cars about. @param {Drive} drive @param {number} stage */

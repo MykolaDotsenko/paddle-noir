@@ -1,7 +1,9 @@
 import { BoxGeometry, Group, InstancedMesh, Matrix4, Mesh } from 'three';
 
+import { bendMaterial } from './bend.js';
 import { SIGHT } from './light.js';
 import { laneX, ROAD, SIZES } from './rules.js';
+import { yawOf } from './slide.js';
 import { later, stepFor } from './stages.js';
 
 /**
@@ -87,6 +89,8 @@ export function carParts(kind) {
 function boxes(scene, materials) {
   // One box, stretched to whatever is needed.
   const box = new BoxGeometry(1, 1, 1);
+  // What runs along the street has joints enough to follow a bend.
+  const strip = new BoxGeometry(1, 1, 1, 1, 1, 40);
   /** @type {InstancedMesh[]} */
   const rows = [];
 
@@ -97,7 +101,7 @@ function boxes(scene, materials) {
    * @param {{ add: (mesh: Mesh) => unknown }} [to]
    */
   const block = (material, [wide, tall, long], [x, y, z], to = scene) => {
-    const mesh = new Mesh(box, material);
+    const mesh = new Mesh(long === LONG ? strip : box, material);
     mesh.scale.set(wide, tall, long);
     mesh.position.set(x, y, z);
     to.add(mesh);
@@ -178,7 +182,7 @@ function boxes(scene, materials) {
   const brake = materials.brake.clone();
   const lacquer = /** @type {import('three').MeshLambertMaterial} */ (materials.own.clone());
   const own = build('car', lacquer, brake);
-  const amber = materials.brake.clone();
+  const amber = bendMaterial(materials.brake.clone());
 
   if ('color' in amber) {
     /** @type {import('three').MeshLambertMaterial} */ (amber).color.setRGB(3.4, 1.3, 0.05);
@@ -205,7 +209,7 @@ function boxes(scene, materials) {
       lacquer.color?.setHex(drive.livery);
       own.position.set(drive.x, drive.up, 0);
       own.rotation.x = drive.up > 0 ? drive.rise * 0.018 : 0;
-      own.rotation.y = -Math.atan2(drive.drift, Math.max(9, drive.speed)) * 0.8;
+      own.rotation.y = -yawOf(drive);
 
       if (dark) {
         /** @type {import('three').MeshLambertMaterial} */ (brake).color.copy(dark).multiplyScalar(braking ? 6 : 1);
@@ -237,6 +241,7 @@ function boxes(scene, materials) {
     },
     dispose() {
       box.dispose();
+      strip.dispose();
       brake.dispose();
       lacquer.dispose();
       amber.dispose();

@@ -190,10 +190,44 @@ test('a finger held on the road is the throttle, and nothing written over it is 
   await expect.poll(() => speed(page), { timeout: 15_000 }).toBeGreaterThan(100);
   await page.mouse.up();
 
-  const boxes = await Promise.all(['.back', '.stages', '.run', '.tunes', '.nitro', '.dials', '.news'].map((name) => page.locator(name).first().boundingBox()));
+  // What a picture is made of is no business of a run.
+  await expect(page.locator('.stages')).toBeHidden();
+  await expect(page.locator('[data-cost]')).toBeHidden();
+  const boxes = await Promise.all(['.back', '.run', '.tunes', '.nitro', '.dials', '.news'].map((name) => page.locator(name).first().boundingBox()));
   const apart = (one, other) => one.x + one.width <= other.x + 0.5 || other.x + other.width <= one.x + 0.5 || one.y + one.height <= other.y + 0.5 || other.y + other.height <= one.y + 0.5;
   boxes.forEach((box, at) => boxes.slice(at + 1).forEach((other, next) => expect(apart(box, other), `${at} and ${at + 1 + next}`).toBe(true)));
-  expect(Math.min(boxes[4].width, boxes[4].height)).toBeGreaterThanOrEqual(44);
+  expect(Math.min(boxes[3].width, boxes[3].height)).toBeGreaterThanOrEqual(44);
+});
+
+test('whoever holds the way a bend goes drifts through it, by key and by finger', async ({ page }) => {
+  const errors = listen(page);
+  // The street begins shortly before its first bend, which goes to the right.
+  await page.route('**/drive/main.js', async (route) => {
+    const answer = await route.fetch();
+    await route.fulfill({ response: answer, body: `${await answer.text()}\nwindow.toBend = () => { drive.cars = []; drive.items = []; drive.distance = 150; };` });
+  });
+  await page.goto('/drive/?stage=0');
+  await endless(page);
+  await page.keyboard.press('KeyG');
+  const slide = page.locator('[data-slide]');
+
+  await page.evaluate(() => window.toBend());
+  await page.keyboard.down('ArrowRight');
+  await expect(slide).toHaveAttribute('data-on', '');
+  await expect(slide).toHaveAttribute('data-tier', '1');
+  await page.keyboard.up('ArrowRight');
+  await expect(slide).not.toHaveAttribute('data-on', /.*/);
+  await expect(page.locator('[data-cheer]')).toHaveText(/drift!/i);
+
+  const { width, height } = page.viewportSize();
+  await page.evaluate(() => window.toBend());
+  await page.mouse.move(width * 0.5, height * 0.6);
+  await page.mouse.down();
+  await page.mouse.move(width * 0.5 + 40, height * 0.6, { steps: 3 });
+  await expect(slide).toHaveAttribute('data-tier', '2');
+  await page.mouse.up();
+  await expect(slide).not.toHaveAttribute('data-on', /.*/);
+  expect(errors).toEqual([]);
 });
 
 test('a reload keeps the stage', async ({ page }) => {
@@ -369,7 +403,7 @@ test.describe('the stages that take long to draw', () => {
     page.on('request', (request) => asked.push(request.url()));
     await page.goto('/drive/?stage=2');
     await expect(street(page)).toHaveAttribute('data-stage', '2', SLOWLY);
-    await expect(page.locator('[data-cost]')).toHaveText(/^[56]\d draw calls · [23]\d\dk triangles$/, SLOWLY);
+    await expect(page.locator('[data-cost]')).toHaveText(/^[56]\d draw calls · [34]\d\dk triangles$/, SLOWLY);
     expect(asked.filter((url) => url.endsWith('.jpg'))).toHaveLength(12);
     expect(asked.filter((url) => !url.startsWith(`${baseURL}/`) && !url.startsWith('blob:') && !url.startsWith('data:'))).toEqual([]);
     expect(errors).toEqual([]);

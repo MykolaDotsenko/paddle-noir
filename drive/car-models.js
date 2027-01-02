@@ -325,7 +325,7 @@ function racer(fine) {
 
   if (near) {
     for (const [a, long] of [[0.9, 0.09], [0.68, 0.075], [0.45, 0.05], [0.22, 0.02]]) {
-      mold.plate((u, v) => { const [x, y, z] = flow(a, u * 0.9); return [x, y - v * mix(0.3, 0.04, u), z + long * (1 - u) * v]; }, 0.012, STUFF.carbon, { us: 6, vs: 3 });
+      mold.plate((u, v) => { const [x, y, z] = flow(a, u * 0.9); return [x, y - v * mix(0.17, 0.03, u), z + long * (1 - u) * v]; }, 0.012, STUFF.carbon, { us: 6, vs: 3 });
     }
 
     // Behind the lamps of the nose a dark mask, and the mouths under it.

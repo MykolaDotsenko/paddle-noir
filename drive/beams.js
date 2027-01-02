@@ -1,6 +1,7 @@
 import { HalfFloatType, LinearFilter, NearestFilter, Vector2, WebGLRenderTarget } from 'three';
 
 import { AIRLIGHT } from './air-light.js';
+import { BEND, COURSE } from './bend.js';
 import { bloom } from './bloom.js';
 import { BULB } from './lamps.js';
 import { corners } from './corners.js';
@@ -36,6 +37,7 @@ uniform mat4 toWorld;
 uniform float gone;
 uniform float rain;
 uniform float turn;
+${BEND}
 ${AIRLIGHT}
 const float NEAR = 2.0;
 
@@ -43,7 +45,7 @@ const float NEAR = 2.0;
 float thick(vec3 at) {
   vec2 p = vec2(at.x, gone - at.z);
   float bank = textureLod(noise, p / 25.0 + vec2(rain * 0.01, at.y * 0.06), 1.0).r * 0.6 + textureLod(noise, vec2(p.y + rain * 0.5, at.y * 1.7 + p.x * 0.4) / 12.5, 1.0).g * 0.4;
-  return (0.6 + 0.8 * smoothstep(0.2, 0.8, bank)) * (0.8 + 0.9 * exp(-max(at.y, 0.0) / 1.3));
+  return (0.4 + 0.8 * smoothstep(0.25, 0.8, bank)) * (0.75 + 0.7 * exp(-max(at.y, 0.0) / 1.3));
 }
 
 void main() {
@@ -65,10 +67,12 @@ void main() {
     // Right before the eye there is none, or each lamp gone by would flash over all of the picture.
     float far = NEAR + long_ * pow(part, 1.25);
     vec3 at = eye + way * far;
+    // Back to where the street is straight: there the lamps hang.
+    at.x -= bend(at.z);
     sum += airlight(at) * thick(at) * exp(-far / 80.0) * smoothstep(NEAR, 13.0, far) * long_ * 1.25 * pow(part, 0.25) / ${STEPS.toFixed(1)};
   }
 
-  gl_FragColor = vec4(sum * 0.043, min(whole, ${FAR.toFixed(1)}));
+  gl_FragColor = vec4(sum * 0.034, min(whole, ${FAR.toFixed(1)}));
 }`;
 
 /** Run twice, the second time with the looks twice as far apart: together they take in more starts than there are steps. */
@@ -105,7 +109,7 @@ export function beams({ renderer, camera, materials: { storm, night, wet, textur
   const wide = { value: 1 };
   const steps = {
     march: pass(MARCH, {
-      ...storm, ...night, rain: wet.rain, noise: { value: noise }, depth: { value: /** @type {Texture | null} */ (null) },
+      ...storm, ...night, course: COURSE, rain: wet.rain, noise: { value: noise }, depth: { value: /** @type {Texture | null} */ (null) },
       back: { value: eye.projectionMatrixInverse }, toWorld: { value: /** @type {Matrix4} */ (eye.matrixWorld) }, gone: { value: 0 }, turn: { value: 0 },
     }),
     smooth: pass(SMOOTH, { from: { value: rough.texture }, texel: { value: new Vector2() }, shift: { value: 0 } }),

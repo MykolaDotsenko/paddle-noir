@@ -1,6 +1,7 @@
 import { AddEquation, BufferAttribute, CustomBlending, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, OneFactor, OneMinusSrcAlphaFactor, ShaderMaterial, Vector2, Vector3, Vector4 } from 'three';
 
 import { AIRLIGHT, lightHeads } from './air-light.js';
+import { BEND, bentBy, COURSE } from './bend.js';
 import { nightCity } from './city.js';
 import { HALF_ROAD, seeded } from './city-plan.js';
 import { PACE, SIZES } from './rules.js';
@@ -36,6 +37,7 @@ uniform vec3 gone;
 uniform float rain;
 uniform float speed;
 uniform float pixel;
+${BEND}
 ${AIRLIGHT}
 
 float hash(vec2 p) {
@@ -85,6 +87,7 @@ void main() {
   vec3 place = mix(at, end, position.y) + side * position.x * half_;
   vLight = min((airlight(middle) * 2.2 + vec3(0.035, 0.04, 0.052)) * bright * min(1.0, real / half_ * 1.6), vec3(1.0));
   gl_Position = projectionMatrix * viewMatrix * vec4(place, 1.0);
+  ${bentBy('place.z')}
 }`;
 
 const STREAK = /* glsl */ `
@@ -107,6 +110,7 @@ varying float vThick;
 varying vec2 vLot;
 uniform vec4 wakes[${WAKES}];
 uniform float rain;
+${BEND}
 ${AIRLIGHT}
 
 void main() {
@@ -131,6 +135,7 @@ void main() {
   float behind = max(at.z - car.y, 0.0);
   vLight = airlight(at) * 1.1 + vec3(0.09, 0.09, 0.105) + vec3(0.4, 0.04, 0.025) * exp(-behind * 1.1);
   gl_Position = projectionMatrix * viewMatrix * vec4(place, 1.0);
+  ${bentBy('place.z')}
 }`;
 
 const PUFF = /* glsl */ `
@@ -181,7 +186,7 @@ export function rainyCity(scene, materials) {
   const gone = { value: new Vector3() };
   const [speed, pixel] = [{ value: 0 }, { value: 0.001 }];
   const wakes = { value: Array.from({ length: WAKES }, () => new Vector4()) };
-  const shared = { ...storm, ...night, rain: wet.rain };
+  const shared = { ...storm, ...night, course: COURSE, rain: wet.rain };
 
   const drops = new Mesh(
     specks(count, { lot: { size: 4, array: lots(count) }, kind: { size: 1, array: kinds } }),
