@@ -1,3 +1,4 @@
+import { Door } from './drive/door.js';
 import { MATCH_CATALOG } from './src/catalog.js';
 import { GAME_CONFIG } from './src/config.js';
 import { ABYSS } from './src/depths.js';
@@ -14,6 +15,7 @@ import { InputController } from './src/adapters/input-controller.js';
 import { LocalPreferences } from './src/adapters/local-preferences.js';
 import { MusicPlayer } from './src/adapters/music-player.js';
 import { MUSIC_TRACKS } from './src/adapters/music-tracks.js';
+import { requireElement } from './src/adapters/require-element.js';
 import { SoundBoard } from './src/adapters/sound-board.js';
 import { WakeLock } from './src/adapters/wake-lock.js';
 import { GameController } from './src/application/game-controller.js';
@@ -21,24 +23,8 @@ import { GAME_COMMAND } from './src/application/ports.js';
 import { WARP_STORY } from './src/domain/warp-story.js';
 // Browser globals are resolved here, once, and injected everywhere else.
 
-/**
- * @template {Element} T
- * @param {string} selector
- * @param {{ new (): T }} type
- * @returns {T}
- */
-function requireElement(selector, type) {
-  const element = document.querySelector(selector);
-
-  if (!(element instanceof type)) {
-    throw new Error(`Paddle Noir could not start because ${selector} is missing from the page.`);
-  }
-
-  return element;
-}
-
-const arena = requireElement('[data-arena]', HTMLElement);
-const canvas = requireElement('[data-game-canvas]', HTMLCanvasElement);
+const arena = requireElement(document, '[data-arena]', HTMLElement);
+const canvas = requireElement(document, '[data-game-canvas]', HTMLCanvasElement);
 const preferences = new LocalPreferences(window);
 preferences.connect();
 const scheduler = new BrowserFrameScheduler(window);
@@ -48,6 +34,7 @@ const device = new BrowserDevice({ navigator: window.navigator, document, locati
 const audio = new AudioOutput(window);
 const music = new MusicPlayer({ audio, timers: window, preferences });
 
+const street = new Door(window);
 const controller = new GameController({
   catalog: MATCH_CATALOG,
   preferences,
@@ -67,6 +54,7 @@ const controller = new GameController({
   ],
   // A fresh seed per match keeps power-ups unpredictable; the core itself stays deterministic.
   seed: () => Math.floor(Math.random() * 2 ** 31),
+  street,
 });
 
 // The hangar and the den save what the player picks and have the menu drawn again, so the next
@@ -74,6 +62,7 @@ const controller = new GameController({
 const redraw = () => controller.handleCommand(GAME_COMMAND.RESET);
 const hangar = new DomHangar({ root: arena, catalog: MATCH_CATALOG.hangar, preferences, portrait: (stand, loadout) => renderer.portrait(stand, loadout), onChange: redraw });
 controller.connect();
+street.onReturn(() => controller.handleCommand(GAME_COMMAND.REFRESH));
 hangar.connect();
 new DomSignalLog({ root: arena, story: WARP_STORY, decals: MATCH_CATALOG.hangar.decals, preferences }).connect();
 new DomDen({ root: arena, rules: ABYSS, preferences, portrait: (canvas, creature) => renderer.creature(canvas, creature), timers: window, onChange: redraw }).connect();

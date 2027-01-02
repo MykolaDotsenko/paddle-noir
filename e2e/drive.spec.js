@@ -17,12 +17,26 @@ function listen(page) {
 }
 
 test('the arcade\'s menu leads to the street, and the street back', async ({ page }) => {
-  await page.addInitScript(() => window.localStorage.setItem('ping-pong-lab:preferences', '{"tutorialSeen":true}'));
+  await page.addInitScript(() => window.localStorage.getItem('ping-pong-lab:preferences') ?? window.localStorage.setItem('ping-pong-lab:preferences', '{"tutorialSeen":true}'));
+  await page.addInitScript(() => window.localStorage.setItem('paddle-noir:street-best', '4200'));
   await page.goto('/');
-  await page.getByRole('link', { name: 'Street' }).click();
+  const card = page.getByRole('button', { name: /^Street/ });
+  const play = page.getByRole('button', { name: 'Play', exact: true });
+  await card.click();
+  // Chosen like any other game: it tells about itself, and waits for Play.
+  await expect(card).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('[data-menu-meta]')).toHaveText('6 chapters · Best 4200 points');
+  await expect(page.getByText('One night, six deliveries')).toHaveCount(2);
+  await expect(play).toBeVisible();
+  await expect(page).toHaveURL(/\/$/);
+  await play.click();
   await expect(street(page)).toBeVisible();
   await page.getByRole('link', { name: 'Back to the arcade' }).click();
-  await expect(page.getByRole('button', { name: 'Play', exact: true })).toBeVisible();
+  await expect(play).toBeVisible();
+  await expect(card, 'and it is still the one chosen').toHaveAttribute('aria-pressed', 'true');
+  // Space starts it too.
+  await page.keyboard.press('Space');
+  await expect(street(page)).toBeVisible();
 });
 
 test('it drives by keys and by finger', async ({ page, hasTouch }) => {

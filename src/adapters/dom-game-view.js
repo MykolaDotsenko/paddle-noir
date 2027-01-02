@@ -27,9 +27,9 @@ import { finisherApplies, FINISHER_SECONDS } from './finisher.js';
 /** @type {readonly string[]} */
 const COMMANDS = Object.values(GAME_COMMAND);
 const DIFFICULTY_LABELS = Object.freeze({ easy: 'Easy', normal: 'Normal', hard: 'Hard' });
-const PLAYER_LABELS = Object.freeze({ solo: 'You', rush: 'Hits', duo: 'P1', career: 'You', bricks: 'Score', nova: 'Score', warp: 'Score', abyss: 'Score' });
+const PLAYER_LABELS = Object.freeze({ solo: 'You', rush: 'Hits', duo: 'P1', career: 'You', bricks: 'Score', nova: 'Score', warp: 'Score', abyss: 'Score', street: 'Score' });
 /** The modes in which the scoreboard names the player, by their initials once they have signed. */
-const NAMES_PLAYER = Object.freeze({ solo: true, rush: false, duo: false, career: true, bricks: false, nova: false, warp: false, abyss: false });
+const NAMES_PLAYER = Object.freeze({ solo: true, rush: false, duo: false, career: true, bricks: false, nova: false, warp: false, abyss: false, street: false });
 const TOGGLE_SETTINGS = /** @type {const} */ (['sound', 'music', 'vibration', 'powerUps', 'supers', 'jokes']);
 /** Where the arcade's "Continue?" countdown starts, a second a step, after a loss. */
 const CONTINUE_FROM = 9;
@@ -704,6 +704,7 @@ export class DomGameView {
       || presentation.nova?.best !== previous?.nova?.best
       || presentation.warp?.best !== previous?.warp?.best
       || presentation.abyss?.best !== previous?.abyss?.best
+      || presentation.street?.best !== previous?.street?.best
       || presentation.mode !== previous?.mode
       || presentation.rules !== previous?.rules
       || careerChanged
@@ -968,10 +969,17 @@ export class DomGameView {
    *
    * @param {Presentation} presentation
    */
-  showMenuMeta({ mode, rules, bestRally, bestRush, career, bricks, nova, warp, abyss }) {
+  showMenuMeta({ mode, rules, bestRally, bestRush, career, bricks, nova, warp, abyss, street }) {
     const goal = rules.kind === 'match' ? `First to ${rules.winningScore}` : `${rules.lives} lives`;
 
     for (const element of this.findAll('[data-menu-meta]')) {
+      if (street) {
+        const best = element.ownerDocument.createElement('strong');
+        best.textContent = String(street.best);
+        element.replaceChildren(`${street.chapters} chapters · Best `, best, street.best === 1 ? ' point' : ' points');
+        continue;
+      }
+
       if (abyss) {
         const best = element.ownerDocument.createElement('strong');
         best.textContent = String(abyss.best);

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
+import { Door } from '../drive/door.js';
 import { Hud } from '../drive/hud.js';
 import { Mission, tellAim } from '../drive/mission.js';
 import { Progress, STARS } from '../drive/progress.js';
@@ -421,4 +422,18 @@ test('what happens in the very frame of the last gate or the last second still c
   const won = late.run.go(FRAME, GAS);
   assert.ok(types(won).includes('ram'));
   assert.deepEqual([won.at(-1).won, late.run.mission.hits], [true, 4]);
+});
+
+test('the way in from the arcade knows the story\'s length and the record, and says when one is back', () => {
+  const window = Object.assign(new EventTarget(), { went: [], localStorage: { getItem: (key) => (key === 'paddle-noir:street-best' ? '4200' : null) } });
+  window.location = { assign: (to) => window.went.push(to) };
+  const door = new Door(window);
+  assert.deepEqual([door.chapters, door.best()], [CHAPTERS.length, 4200]);
+  door.open();
+  assert.deepEqual(window.went, ['drive/index.html']);
+  let back = 0;
+  door.onReturn(() => { back += 1; });
+  window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: false }));
+  window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true }));
+  assert.equal(back, 1, 'a fresh page has read it anyway');
 });

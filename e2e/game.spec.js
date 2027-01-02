@@ -290,7 +290,7 @@ test.describe('on the smallest phone held upright', () => {
     expect(await touchProblems(page)).toEqual(noTouchProblems);
 
     // Rush has its high-score card there, the career its rival, and Bricks a card of its own.
-    for (const mode of [/Rush/, /Career/, /Bricks/, /Nova/, /Warp/, /Abyss/]) {
+    for (const mode of [/Rush/, /Career/, /Bricks/, /Nova/, /Warp/, /Abyss/, /Street/]) {
       await page.getByRole('button', { name: mode }).tap();
       expect(await touchProblems(page), String(mode)).toEqual(noTouchProblems);
     }
@@ -314,7 +314,7 @@ test.describe('on a phone held sideways', () => {
     const menuFits = () => page.locator('[data-overlay="menu"]').evaluate((sheet) => sheet.scrollHeight <= sheet.clientHeight);
     expect(await menuFits()).toBe(true);
 
-    for (const mode of [/Rush/, /Career/, /Bricks/, /Nova/, /Warp/, /Abyss/, /Solo/]) {
+    for (const mode of [/Rush/, /Career/, /Bricks/, /Nova/, /Warp/, /Abyss/, /Street/, /Solo/]) {
       await page.getByRole('button', { name: mode }).tap();
       expect(await touchProblems(page), String(mode)).toEqual(noTouchProblems);
       expect(await menuFits(), String(mode)).toBe(true);
@@ -695,8 +695,8 @@ test('the menu stands still while the player looks through the modes, and no bal
   });
   const before = await places();
 
-  await expect(cards).toHaveCount(8);
-  for (let index = 0; index < 8; index += 1) {
+  await expect(cards).toHaveCount(9);
+  for (let index = 0; index < 9; index += 1) {
     await (hasTouch ? cards.nth(index).tap() : cards.nth(index).click());
     await expect(cards.nth(index)).toHaveAttribute('aria-pressed', 'true');
     expect(await places(), await cards.nth(index).textContent()).toEqual(before);

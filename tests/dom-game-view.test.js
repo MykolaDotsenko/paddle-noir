@@ -2127,12 +2127,20 @@ test('How to play tells of curving and angling the ball only where there is one'
   assert.deepEqual(['solo', 'rush', 'duo', 'career', 'bricks', 'nova', 'warp'].map(told), [true, true, true, true, true, false, false]);
 });
 
+test('the menu tells of Street how long its story is, and the best run', () => {
+  const { view, dom } = setup({ preferences: createPreferences({ mode: 'street' }) });
+  view.render(presentation({ mode: 'street', street: { chapters: 6, best: 0 } }));
+  assert.equal(dom.menuMeta.textContent, '6 chapters · Best 0 points');
+  view.render(presentation({ mode: 'street', street: { chapters: 6, best: 1 } }));
+  assert.equal(dom.menuMeta.textContent, '6 chapters · Best 1 point');
+});
+
 test('every line of the page that belongs to some of the games names games there are', async () => {
   const page = await readFile(new URL('../index.html', import.meta.url), 'utf8');
   const modes = [...page.matchAll(/data-mode="(\w+)" aria-pressed/g)].map(([, mode]) => mode);
   const named = [...page.matchAll(/data-for="([^"]*)"/g)].map(([, names]) => names.split(' '));
 
-  assert.equal(modes.length, 8);
+  assert.equal(modes.length, 9);
   assert.ok(named.flat().every((name) => modes.includes(name)));
 
   // Each game has something of its own in the menu, and at least three lines of How to play.

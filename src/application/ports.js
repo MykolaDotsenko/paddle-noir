@@ -41,7 +41,7 @@ export const DIFFICULTIES = Object.freeze(['easy', 'normal', 'hard']);
 export const WARP_STEERING_MODES = Object.freeze(['drag', 'buttons', 'stick']);
 
 /** @type {readonly Mode[]} */
-export const MODES = Object.freeze(['solo', 'rush', 'duo', 'career', 'bricks', 'nova', 'warp', 'abyss']);
+export const MODES = Object.freeze(['solo', 'rush', 'duo', 'career', 'bricks', 'nova', 'warp', 'abyss', 'street']);
 
 /**
  * The systems of a Warp craft that the hangar tunes, in the order it lists them.
@@ -60,10 +60,10 @@ export const TRACK_IDS = Object.freeze(['neon', 'arena', 'anthem', 'contender', 
  * @typedef {(command: GameCommand) => void} CommandHandler
  * @typedef {'easy' | 'normal' | 'hard'} Difficulty
  * @typedef {'drag' | 'buttons' | 'stick'} WarpSteeringMode
- * @typedef {'solo' | 'rush' | 'duo' | 'career' | 'bricks' | 'nova' | 'warp' | 'abyss'} Mode Solo against the computer,
+ * @typedef {'solo' | 'rush' | 'duo' | 'career' | 'bricks' | 'nova' | 'warp' | 'abyss' | 'street'} Mode Solo against the computer,
  *   a Rush survival run, two people, the career ladder of rivals, Bricks, the paddle against a
  *   wall, Nova, the paddle as a starship, Warp, the paddle as a racing craft,
- *   or the Abyss, a descent under the arcade.
+ *   the Abyss, a descent under the arcade, or Street, a drive through a city on a page of its own.
  * @typedef {'neon' | 'arena' | 'anthem' | 'contender' | 'iron' | 'eurodance' | 'rave' | 'trance' | 'rondo' | 'cancan' | 'ode' | 'shchedryk' | 'outlaw' | 'redline' | 'rift-rock' | 'night-shift'} TrackId
  *
  * @typedef {'engine' | 'nitro' | 'grip' | 'armor' | 'guns'} CraftSystem
@@ -293,6 +293,7 @@ export const TRACK_IDS = Object.freeze(['neon', 'arena', 'anthem', 'contender', 
  * @property {NovaView | null} nova in Nova
  * @property {WarpView | null} warp in Warp
  * @property {AbyssView | null} abyss in the Abyss
+ * @property {{ chapters: number, best: number } | null} street with Street chosen in the menu
  *
  * @typedef {object} InputPort
  * @property {(handler: CommandHandler) => void} onCommand
@@ -316,6 +317,11 @@ export const TRACK_IDS = Object.freeze(['neon', 'arena', 'anthem', 'contender', 
  * @typedef {object} FeedbackPort Turns game events into sound, vibration or visual effects.
  * @property {(events: readonly GameEvent[], state: GameState, config: GameConfig) => void} handle
  *   the events of one transition, with the state they produced and the match's tuning
+ *
+ * @typedef {object} StreetPort The game that is a page of its own.
+ * @property {number} chapters of its story
+ * @property {() => number} best the most points of its endless run
+ * @property {() => void} open leaves for it
  *
  * @typedef {object} FrameScheduler
  * @property {(callback: (timestamp: number) => void) => number} request

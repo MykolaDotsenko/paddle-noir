@@ -1250,7 +1250,7 @@ kbd {
 /* The modes as cards, all alike: an icon over a name, three to a row. The match in its four
    kinds comes first, and after it the arcade's other games, Bricks, Nova, Warp, the Abyss and
    Street. What each is stays in its name for screen readers; the line under the menu tells the
-   chosen one. Street is a link: it is a page of its own. */
+   chosen one. */
 .modes {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

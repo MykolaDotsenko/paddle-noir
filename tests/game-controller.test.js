@@ -125,6 +125,7 @@ function setup(preferenceValues) {
     },
   };
   let nextSeed = 100;
+  const street = { chapters: 6, best: () => 1234, opened: 0, open() { this.opened += 1; } };
   const controller = new GameController({
     catalog: MATCH_CATALOG,
     preferences,
@@ -134,10 +135,11 @@ function setup(preferenceValues) {
     scheduler,
     feedback: [feedback],
     seed: () => nextSeed++,
+    street,
   });
   controller.connect();
 
-  return { controller, scheduler, renderer, view, input, feedback, preferences };
+  return { controller, street, scheduler, renderer, view, input, feedback, preferences };
 }
 
 const lastOf = (items) => items[items.length - 1];
@@ -205,6 +207,7 @@ test('connecting draws the ready screen, sets up one player, and leaves the loop
     nova: null,
     warp: null,
     abyss: null,
+    street: null,
   });
   assert.equal(scheduler.pending.size, 0);
 });
@@ -1611,4 +1614,25 @@ test('between two steps the Abyss is told how far on it is, and nothing else cha
   const { state } = lastOf(renderer.frames);
   assert.ok(state.abyss.blend >= 0 && state.abyss.blend <= 1);
   assert.strictEqual(state.abyss.foes, controller.state.abyss.foes);
+});
+
+test('Street is chosen like any other game, and starting it leaves for its own page', () => {
+  const { controller, view, scheduler, street, preferences } = setup();
+  preferences.set({ mode: 'street' });
+  view.handler(GAME_COMMAND.RESET);
+  const { mode, phase, status, street: shown, abyss } = lastOf(view.presentations);
+  assert.deepEqual([mode, phase, shown, abyss], ['street', GAME_PHASE.READY, { chapters: 6, best: 1234 }, null]);
+  assert.match(status, /^Street: /);
+  assert.equal(street.opened, 0, 'choosing it opens nothing');
+
+  view.handler(GAME_COMMAND.START);
+  view.handler(GAME_COMMAND.PRIMARY);
+  assert.equal(street.opened, 2);
+  assert.equal(controller.state.phase, GAME_PHASE.READY, 'the menu stays as it is, for the way back');
+  assert.equal(scheduler.pending.size, 0);
+
+  preferences.set({ mode: 'solo' });
+  view.handler(GAME_COMMAND.RESET);
+  view.handler(GAME_COMMAND.START);
+  assert.deepEqual([street.opened, controller.state.phase, lastOf(view.presentations).street], [2, GAME_PHASE.RUNNING, null]);
 });
